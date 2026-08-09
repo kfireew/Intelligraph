@@ -4,7 +4,7 @@
 .DESCRIPTION
     This script:
     1. Downloads the agent guide (intelligraph-agent.md)
-    2. Updates the opencode plugin (no-op — grep/glob are allowed; guidance is in agent.md)
+    2. Updates the opencode plugin (blocks full-file reads after scout returns)
     3. Downloads the local MCP server script
     4. Syncs graph data from the pod (graph.db + graph.json)
     5. Configures opencode.json or Claude Code MCP settings
@@ -159,14 +159,14 @@ if ($Harness -eq "opencode") {
     }
 }
 
-# -- Download opencode plugin (no-op: grep/glob allowed) --
+# -- Download opencode plugin (blocks full-file reads after scout) --
 Write-Step "Updating opencode plugin..."
 if ($Harness -eq "opencode") {
     $enforceUrl = "$PodUrl/download/enforce-plugin"
     $enforcePath = Join-Path $PluginsDir "intelligraph-enforce.js"
     try {
         if ($SslVerify) { curl.exe -s -o "$enforcePath" "$enforceUrl" } else { curl.exe -k -s -o "$enforcePath" "$enforceUrl" }
-        Write-Ok "intelligraph-enforce.js saved (no-op: grep/glob allowed, guidance in agent.md)"
+        Write-Ok "intelligraph-enforce.js saved (blocks full-file reads after scout; offset+limit reads always allowed)"
     } catch {
         Write-Warn "Failed to update plugin: $_"
     }
@@ -301,8 +301,9 @@ if ($Harness -eq "opencode") {
     }
     
     # NOTE: The plugin at .opencode/plugins/intelligraph-enforce.js
-    # is AUTO-LOADED by opencode at startup. It is a NO-OP — grep/glob
-    # are allowed. Agent guidance is in intelligraph-agent.md.
+    # is AUTO-LOADED by opencode at startup. It blocks full-file reads
+    # after the scout subagent returns, forcing offset+limit reads on
+    # scout-provided line ranges. Resets on session idle.
     # Do NOT add it to the "plugin" key — that key is for npm package names
     # only. See https://opencode.ai/docs/plugins
     
@@ -457,7 +458,7 @@ Write-Host "  Setup Complete!" -ForegroundColor Green
 Write-Host "========================================" -ForegroundColor Green
 Write-Host "  Agent guide:     $RepoDir\intelligraph-agent.md"
 Write-Host "  Scout subagent:  $(if ($Harness -eq 'opencode') { $RepoDir + '\.opencode\agents\intelligraph-scout.md' } else { 'N/A (opencode only)' })"
-Write-Host "  Plugin:          $(if ($Harness -eq 'opencode') { $PluginsDir + '\intelligraph-enforce.js (no-op)' } else { $RepoDir + '\.claude\settings.json (no-op)' })"
+Write-Host "  Plugin:          $(if ($Harness -eq 'opencode') { $PluginsDir + '\intelligraph-enforce.js (blocks full reads after scout)' } else { $RepoDir + '\.claude\settings.json (no-op)' })"
 Write-Host "  Intelligraph MCP: $localMcpPath"
 Write-Host "  Graph cache:     $CacheDir"
 Write-Host "  MCP update:      mcp-update (re-syncs graph from pod)"
