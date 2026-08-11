@@ -19,8 +19,8 @@ export const IntelligraphEnforcePlugin = async ({ directory }) => {
         if (!hasOffset || !hasLimit) {
           throw new Error(
             "Scout has already investigated the codebase. " +
-            "Use Read with offset and limit on the specific line ranges the scout provided. " +
-            "Full file reads are blocked after scout."
+            "Write your plan now using the scout's findings. " +
+            "When editing, use Read with offset+limit on scout-provided line ranges."
           );
         }
       }

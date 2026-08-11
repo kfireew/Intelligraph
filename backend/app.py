@@ -858,6 +858,15 @@ def download_enforce_plugin():
                      mimetype="application/javascript")
 
 
+@app.route("/download/enforce-plugin-plan")
+def download_enforce_plugin_plan():
+    """Download the plan-gate enforcement plugin variant (JS)."""
+    plugin_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "intelligraph-enforce-plan.js")
+    return send_file(plugin_path, as_attachment=True,
+                     download_name="intelligraph-enforce-plan.js",
+                     mimetype="application/javascript")
+
+
 @app.route("/download/claude-hooks")
 def download_claude_hooks():
     """Download the Claude Code PreToolUse hooks config (JSON)."""
