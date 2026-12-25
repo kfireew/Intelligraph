@@ -171,3 +171,44 @@ def test_index_is_found_after_the_data_volume_moves(pod, project, tmp_path):
     finally:
         shutil.move(new_dir, old_dir)
         pod.ARTIFACTS_DIR = old_dir
+
+
+def test_stored_snapshot_survives_a_schema_change(tmp_path, monkeypatch):
+    """The pod deletes the checkout, so the snapshot is the only copy of the source. A new
+    version of the scanners must convert it, not empty it."""
+    import shutil
+    import sqlite3
+    from intelligraph import index as index_mod
+    from intelligraph.index import Index, LAYER_FILE_MTIME
+    from intelligraph.query import Engine
+
+    repo = write_tree(tmp_path / "shop", {
+        "tsconfig.json": '{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}',
+        "src/money.ts": "/** Formats cents. */\nexport function fmt(n: number) { return (n / 100).toFixed(2) }\n",
+        "src/cart.ts": "import { fmt } from '@/money'\nexport const total = (n: number) => fmt(n)\n",
+    })
+    db = str(tmp_path / "snap.db")
+    idx = Index(repo, db, name="shop", snapshot=True)
+    idx.build()
+    c = idx.conn()
+    # what a graph layer and the summary harvest add on top of the scan
+    c.execute("INSERT INTO files(path, lang, mtime, size, nlines, role) VALUES('svc/Pay.java','java',?,10,3,0)",
+              (LAYER_FILE_MTIME,))
+    jid = c.execute("SELECT id FROM files WHERE path='svc/Pay.java'").fetchone()[0]
+    c.execute("INSERT INTO symbols(file_id, name, lname, qname, kind, line, end, parent, sig, doc, exported, layer)"
+              " VALUES(?, 'Pay', 'pay', 'Pay', 'class', 1, 3, '', 'class Pay', '', 1, 'crg')", (jid,))
+    c.execute("INSERT INTO notes VALUES('src', 'area', 'Checkout maths', 'graphify')")
+    c.execute("UPDATE meta SET value='3' WHERE key='schema'")       # written by an older version
+    c.commit()
+    idx.close()
+    shutil.rmtree(repo)
+
+    again = Index(repo, db, name="shop")
+    assert again.snapshot and again.meta("schema") == index_mod.SCHEMA_VERSION
+    eng = Engine([again])
+    assert "toFixed(2)" in eng.show("fmt")                           # source text kept
+    assert "src/cart.ts:2" in eng.usages("fmt")                      # alias still resolves
+    assert "svc/Pay.java" in eng.find("Pay")                         # layer symbol carried over
+    raw = sqlite3.connect(db)
+    assert raw.execute("SELECT text FROM notes WHERE layer='graphify'").fetchone()[0] == "Checkout maths"
+    assert not [r for r in raw.execute("SELECT name FROM sqlite_master WHERE name LIKE 'old_%'")]

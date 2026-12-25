@@ -12,6 +12,7 @@ import os
 import re
 import sqlite3
 import subprocess
+import sys
 import threading
 import time
 import zlib
@@ -218,10 +219,140 @@ class Index:
                 row = conn.execute("SELECT value FROM meta WHERE key='schema'").fetchone()
                 version = row[0] if row else None
             if version != SCHEMA_VERSION:
-                self._reset(conn)
+                if version is not None and self._is_stored_snapshot(conn):
+                    try:
+                        self._migrate_snapshot(conn)
+                    except Exception as e:          # never leave a half-converted index behind
+                        sys.stderr.write(f"[intelligraph] snapshot {self.name}: could not convert "
+                                         f"from schema {version} ({type(e).__name__}: {e}); it must be rebuilt\n")
+                        conn.rollback()
+                        self._reset(conn)
+                else:
+                    self._reset(conn)
             if snapshot and self.meta("snapshot") != "1":
                 self.set_meta("snapshot", "1")
                 conn.commit()
+
+    def _is_stored_snapshot(self, conn) -> bool:
+        """True when this index holds the only copy of its source text (a pod's project after
+        the checkout was deleted, or a snapshot downloaded with `sync`)."""
+        if not self.remote and os.path.isdir(self.root):
+            return False
+        try:
+            row = conn.execute("SELECT value FROM meta WHERE key='snapshot'").fetchone()
+            return bool(row and row[0] == "1" and conn.execute("SELECT 1 FROM blobs LIMIT 1").fetchone())
+        except sqlite3.Error:
+            return False
+
+    def _migrate_snapshot(self, conn):
+        """Rebuild a stored snapshot under the current schema from its own file text.
+
+        A normal index is a cache and is simply dropped when the scanners change. A snapshot
+        cannot be: its checkout is gone. So the old tables are set aside, every file is scanned
+        again from the stored text, and what other tools contributed (graph layers, summaries,
+        path aliases) is carried over."""
+        olds = [r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()]
+        for (name,) in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='index' AND sql IS NOT NULL").fetchall():
+            conn.execute(f"DROP INDEX IF EXISTS {name}")
+        for t in olds:
+            conn.execute(f"DROP TABLE IF EXISTS old_{t}")
+            conn.execute(f"ALTER TABLE {t} RENAME TO old_{t}")
+        conn.commit()
+        conn.executescript(_SCHEMA)
+        conn.execute("INSERT OR REPLACE INTO meta VALUES('schema', ?)", (SCHEMA_VERSION,))
+
+        def cols(table):
+            return [r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
+
+        def common(table, skip=()):
+            new = cols(table)
+            return [c for c in cols("old_" + table) if c in new and c not in skip]
+
+        for k, v in conn.execute("SELECT key, value FROM old_meta").fetchall():
+            if k not in ("schema", "config_fingerprint"):
+                conn.execute("INSERT OR REPLACE INTO meta VALUES(?, ?)", (k, v))
+        self.snapshot = True
+        for t in ("aliases", "packages", "notes"):
+            if t in olds:
+                cs = ",".join(common(t))
+                conn.execute(f"INSERT INTO {t}({cs}) SELECT {cs} FROM old_{t}")
+
+        st = self.build_state
+        files = conn.execute("SELECT * FROM old_files").fetchall()
+        st.update(phase="converting", done=0, total=len(files))
+        idmap: dict[int, int] = {}
+        scans: dict[int, object] = {}
+        fcols = common("files", skip=("id",))
+        for i, f in enumerate(files):
+            st["done"] = i + 1
+            blob = conn.execute("SELECT data FROM old_blobs WHERE file_id=?", (f["id"],)).fetchone()
+            if blob is not None and f["mtime"] != LAYER_FILE_MTIME:
+                text = zlib.decompress(blob[0]).decode("utf-8", "replace")
+                self._scan_file(conn, f["path"], f["mtime"], f["size"], scans, text=text)
+            else:
+                # known only through a graph layer, or remembered as not worth scanning
+                conn.execute(f"INSERT INTO files({','.join(fcols)}) VALUES({','.join('?' * len(fcols))})",
+                             [f[c] for c in fcols])
+                if f["mtime"] == LAYER_FILE_MTIME:
+                    conn.executemany("INSERT INTO fterms VALUES(?, ?)", [
+                        (t, conn.execute("SELECT id FROM files WHERE path=?", (f["path"],)).fetchone()[0])
+                        for t in set(terms_of(os.path.splitext(f["path"])[0]))])
+            row = conn.execute("SELECT id FROM files WHERE path=?", (f["path"],)).fetchone()
+            if row:
+                idmap[f["id"]] = row[0]
+
+        if "symbols" in olds and "layer" in cols("old_symbols"):
+            scols = common("symbols", skip=("id",))
+            term_rows = []
+            for r in conn.execute("SELECT s.*, f.path AS _path FROM old_symbols s JOIN old_files f ON f.id = s.file_id"
+                                  " WHERE s.layer != 'scan'").fetchall():
+                fid = idmap.get(r["file_id"])
+                if fid is None:
+                    continue
+                cur = conn.execute(f"INSERT INTO symbols({','.join(scols)}) VALUES({','.join('?' * len(scols))})",
+                                   [fid if c == "file_id" else r[c] for c in scols])
+                seen = {t: 3 for t in terms_of(r["name"])}
+                for part in (r["parent"] or "", r["doc"] or "", os.path.splitext(r["_path"])[0]):
+                    for t in terms_of(part):
+                        seen.setdefault(t, 1)
+                term_rows.extend((t, cur.lastrowid, w) for t, w in seen.items())
+            conn.executemany("INSERT INTO terms VALUES(?,?,?)", term_rows)
+        if "refs" in olds and "layer" in cols("old_refs"):
+            rcols = common("refs")
+            for r in conn.execute("SELECT * FROM old_refs WHERE layer != 'scan'").fetchall():
+                fid = idmap.get(r["file_id"])
+                if fid is None:
+                    continue
+                vals = [fid if c == "file_id" else idmap.get(r[c]) if c == "to_file" else r[c] for c in rcols]
+                conn.execute(f"INSERT INTO refs({','.join(rcols)}) VALUES({','.join('?' * len(rcols))})", vals)
+        if "imports" in olds:
+            icols = common("imports")
+            for r in conn.execute("SELECT i.* FROM old_imports i JOIN old_files f ON f.id = i.file_id"
+                                  " WHERE f.mtime = ?", (LAYER_FILE_MTIME,)).fetchall():
+                fid = idmap.get(r["file_id"])
+                if fid is None:
+                    continue
+                vals = [fid if c == "file_id" else idmap.get(r[c]) if c == "target" else r[c] for c in icols]
+                conn.execute(f"INSERT INTO imports({','.join(icols)}) VALUES({','.join('?' * len(icols))})", vals)
+        for t in olds:
+            conn.execute(f"DROP TABLE IF EXISTS old_{t}")
+
+        st.update(phase="resolving")
+        self._resolve_imports(conn, None)
+        resolver = _ExportResolver(conn)
+        st.update(phase="references", done=0, total=len(scans))
+        for i, (fid, sc) in enumerate(scans.items()):
+            self._extract_refs(conn, fid, sc, resolver)
+            st["done"] = i + 1
+        self._recount(conn)
+        conn.commit()
+        st.update(phase="idle")
+        try:
+            conn.execute("VACUUM")
+        except sqlite3.Error:
+            pass
 
     def _discard_file(self):
         self._gen += 1                  # every thread reconnects on its next use
@@ -433,12 +564,13 @@ class Index:
             return None
         return scan_text(text, lang_of(rel))
 
-    def _scan_file(self, conn, rel: str, mtime: float, size: int, scans: dict):
+    def _scan_file(self, conn, rel: str, mtime: float, size: int, scans: dict, text: str | None = None):
         lang = lang_of(rel)
-        try:
-            text = read_text(self.abspath(rel))
-        except OSError:
-            return None
+        if text is None:
+            try:
+                text = read_text(self.abspath(rel))
+            except OSError:
+                return None
         skip = "\x00" in text[:2000] or (
             lang not in ("py", "md") and size > 20000 and text.count("\n") < size / 2000)   # binary / minified
         sc = None
