@@ -52,6 +52,9 @@ def _sig(path: str) -> str:
 
 def ingest_all(idx: Index) -> str:
     """Ingest whichever layers exist; returns e.g. "scan+crg+graphify"."""
+    if not os.path.isdir(idx.root):
+        # snapshot index (no checkout): its layers were ingested where it was built
+        return idx.meta("layers") or "scan"
     names = ["scan"]
     crg = _find(idx, ".code-review-graph/graph.db", "graph.db")
     if crg:

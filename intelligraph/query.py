@@ -26,6 +26,18 @@ KIND_WEIGHT = {
 ROLE_WEIGHT = {ROLE_SOURCE: 1.0, ROLE_SIDE: 0.6, ROLE_TEST: 0.45}
 CALLABLE = ("function", "method", "class")
 
+_SNAP_RE = re.compile(r"^snapshot://([^/\s]+)/?")
+
+
+def _unsnap(target: str, repo):
+    """`snapshot://name/path` (how files of a downloaded snapshot are shown)
+    -> (`path`, `name`)."""
+    m = _SNAP_RE.match(target or "")
+    if m:
+        return target[m.end():], m.group(1)
+    return target, repo
+
+
 _LOC_RE = re.compile(r"^(?P<path>[^:#]+?)(?::(?P<a>\d+)(?:-(?P<b>\d+))?)?$")
 _ALIAS_TMPL = (
     r"=\s*(?:readonly\s+)?(?:keyof\s+)?\(?\s*(?:typeof\s+)?{n}\b\s*\)?(?:\s*\[[^\]]*\])*\s*;?\s*$"
@@ -409,6 +421,7 @@ class Engine:
 
     # ── show ───────────────────────────────────────────────────────
     def show(self, target: str, repo: str | None = None, max_lines: int = 80) -> str:
+        target, repo = _unsnap((target or "").strip().strip("`'\""), repo)
         target = (target or "").strip().strip("`'\"")
         if not target:
             return "show: give a symbol name, or a file path (optionally path:start-end)."
@@ -565,12 +578,19 @@ class Engine:
             if kids:
                 lines.append("    " + clip(", ".join(f"{k['name']}:{k['line']}" for k in kids), 500))
                 budget -= 1
+        if 0 < row["nlines"] <= 30 and row["lang"] != "md":
+            # a file this small is cheaper to show than to describe
+            src = idx.read_lines(row["path"], 1, row["nlines"])
+            if src:
+                head = lines[0]
+                lines = [head] + [f"{i + 1}| {clip_code(l)}" for i, l in enumerate(src)]
         if others:
             lines.append("other matches: " + ", ".join(others))
         return "\n".join(lines)
 
     # ── usages ─────────────────────────────────────────────────────
     def usages(self, symbol: str, repo: str | None = None, tests: bool = False, limit: int = 12) -> str:
+        symbol, repo = _unsnap((symbol or "").strip().strip("`'\""), repo)
         symbol = (symbol or "").strip()
         if not symbol:
             return "usages: give a symbol name."
@@ -679,9 +699,19 @@ class Engine:
             more = f" · +{len(per_owner) - 6} more" if len(per_owner) > 6 else ""
             lines.append(f"{p}{tag} ({len(v)}): " + " · ".join(parts) + more)
         if len(groups) > limit:
+            # the remaining files, path only, grouped by directory: dir/{a.ts,b.ts}
             rest = groups[limit:]
-            names = ", ".join(self.path(v[0]["idx"], v[0]["path"]) for v in rest[:8])
-            lines.append(f"+{len(rest)} more files: {clip(names, 300)}" + (" …" if len(rest) > 8 else ""))
+            by_dir: dict = OrderedDict()
+            for v in rest[:150]:
+                p = self.path(v[0]["idx"], v[0]["path"])
+                d, _, base = p.rpartition("/")
+                by_dir.setdefault(d, []).append(base)
+            chunks = []
+            for d, names in by_dir.items():
+                pre = f"{d}/" if d else ""
+                chunks.append(f"{pre}{names[0]}" if len(names) == 1 else f"{pre}{{{','.join(names)}}}")
+            more = f" … and {len(rest) - 150} more" if len(rest) > 150 else ""
+            lines.append(f"+{len(rest)} more files: " + " ".join(chunks) + more)
         if test and not tests and prod:
             lines.append(f"tests: {len(test)} files hidden (usages with tests=true)")
         if by_name:
@@ -1072,6 +1102,7 @@ class Engine:
 
     # ── map ────────────────────────────────────────────────────────
     def map(self, path: str = "", repo: str | None = None) -> str:
+        path, repo = _unsnap((path or "").strip().strip("`'\""), repo)
         note = self._status_note()
         path = norm_path((path or "").strip().strip("`'\"")).rstrip("/")
         if path in (".", "/"):
@@ -1087,7 +1118,8 @@ class Engine:
                 for i in others:
                     nf = i.conn().execute("SELECT COUNT(*) FROM files").fetchone()[0]
                     pk = [p["name"] for p in i.conn().execute("SELECT name FROM packages WHERE name != '' LIMIT 4")]
-                    lines.append(f"  {i.name} — {i.root} · {nf} files" + (f" · provides {', '.join(pk)}" if pk else ""))
+                    where = "snapshot, not on disk: read it with show" if getattr(i, "remote", False) else i.root
+                    lines.append(f"  {i.name} — {where} · {nf} files" + (f" · provides {', '.join(pk)}" if pk else ""))
                 parts.append("\n".join(lines))
             return note + "\n\n".join(parts)
         for idx in self._select(repo):
@@ -1214,6 +1246,7 @@ class Engine:
 
     # ── trace ──────────────────────────────────────────────────────
     def trace(self, source: str, target: str = "", repo: str | None = None, depth: int = 2) -> str:
+        source, repo = _unsnap((source or "").strip().strip("`'\""), repo)
         source = (source or "").strip()
         if not source:
             return "trace: give a symbol (and optionally a second symbol to connect to)."

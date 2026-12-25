@@ -1,0 +1,41 @@
+{
+ "repo": "trpc",
+ "files_indexed": 1608,
+ "index_build_seconds": 2.77,
+ "symbols_sampled": 200,
+ "approaches": {
+  "new": {
+   "symbols": 200,
+   "locate_success": 0.965,
+   "locate_tokens_avg": 272,
+   "read_tokens_avg": 197,
+   "usages_tokens_avg": 133,
+   "usages_file_recall": 0.992,
+   "usages_file_precision": 0.865,
+   "errors": 0,
+   "ms_per_symbol": 10.4
+  },
+  "baseline": {
+   "symbols": 200,
+   "locate_success": 1.0,
+   "locate_tokens_avg": 2904,
+   "read_tokens_avg": 1940,
+   "usages_tokens_avg": 2904,
+   "usages_file_recall": 0.992,
+   "usages_file_precision": 0.092,
+   "errors": 0,
+   "ms_per_symbol": 17.4
+  },
+  "old": {
+   "symbols": 60,
+   "locate_success": 0.617,
+   "locate_tokens_avg": 118,
+   "read_tokens_avg": 855,
+   "usages_tokens_avg": 990,
+   "usages_file_recall": 0.744,
+   "usages_file_precision": 0.067,
+   "errors": 2,
+   "ms_per_symbol": 249.0
+  }
+ }
+}

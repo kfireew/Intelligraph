@@ -20,7 +20,7 @@ from bisect import bisect_right
 from . import scan_js, scan_md, scan_py
 from .textutil import norm_path, terms_of
 
-SCHEMA_VERSION = "8"
+SCHEMA_VERSION = "9"       # bump on any scanner or schema change: forces a clean rebuild
 
 LANG_BY_EXT = dict(scan_js.LANG_BY_EXT)
 LANG_BY_EXT.update({".py": "py", ".pyi": "py", ".md": "md", ".mdx": "md"})
@@ -31,6 +31,7 @@ node_modules .git .hg .svn dist build out target coverage .next .nuxt .nx .turbo
 .venv venv env __pycache__ .mypy_cache .pytest_cache .tox .idea .vscode .gradle bower_components
 .code-review-graph graphify-out .intelligraph storybook-static .angular .output tmp
 """.split())
+GIT_SKIP_DIRS = frozenset("node_modules bower_components .git __pycache__ .code-review-graph graphify-out .intelligraph storybook-static".split())
 MAX_FILE_BYTES = 1_500_000
 
 _TEST_RE = re.compile(
@@ -134,10 +135,12 @@ def list_source_files(root: str) -> list[str]:
     except Exception:
         paths = []
     if paths:
+        # git already applied the repository's ignore rules, so a tracked
+        # `build/` or `dist/` directory is source; only skip what never is
         out = []
         for p in paths:
             parts = p.split("/")
-            if any(part in SKIP_DIRS for part in parts[:-1]):
+            if any(part in GIT_SKIP_DIRS for part in parts[:-1]):
                 continue
             if lang_of(p):
                 out.append(p)
@@ -183,7 +186,9 @@ class Index:
         """`snapshot=True` also stores each file's text (compressed) in the
         index, so it keeps answering after the checkout is deleted — used by
         the pod, which does not keep cloned repositories."""
-        self.root = norm_path(os.path.abspath(root))
+        # "snapshot://name": an index downloaded from a pod; there is no checkout
+        self.remote = root.startswith("snapshot://")
+        self.root = root.rstrip("/") if self.remote else norm_path(os.path.abspath(root))
         self.db_path = db_path
         self.name = name or os.path.basename(self.root.rstrip("/")) or "repo"
         self._local = threading.local()

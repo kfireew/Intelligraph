@@ -7,7 +7,7 @@
   init                  write .intelligraph.json and print the client config
   docs [--out DIR]      generate Markdown documentation from the index
   ask "question"        answer a question with an OpenAI-compatible model
-  sync --pod URL --project ID      download graph layers built by a pod
+  sync --pod URL --project ID      download a repository snapshot built by a pod
 """
 
 from __future__ import annotations
@@ -164,11 +164,22 @@ def cmd_ask(args):
 def cmd_sync(args):
     from .sync import sync_from_pod
     ws = _workspace(args)
-    idx = ws.indexes[0]
-    info = sync_from_pod(idx, args.pod, args.project, token=args.token or os.environ.get("INTELLIGRAPH_TOKEN", ""))
-    _print(info)
-    for st in ws.build():
-        _print(f"{st['repo']}: layers {st.get('layers', 'scan')}")
+    try:
+        info = sync_from_pod(ws.primary_root, args.pod, args.project,
+                             token=args.token or os.environ.get("INTELLIGRAPH_TOKEN", ""),
+                             name=args.name or "", insecure=args.insecure,
+                             layers_for=ws.indexes[0] if args.layers and ws.indexes else None)
+    except (RuntimeError, ValueError) as e:
+        _print(f"sync failed: {e}")
+        return 1
+    if info.get("snapshot"):
+        _print(f"snapshot of {info['project']} saved to {info['snapshot']}")
+        _print(f"listed in {info.get('registered_in')} - the tools now also answer for it")
+    if info.get("note"):
+        _print(info["note"])
+    if args.layers:
+        for st in _workspace(args).build():
+            _print(f"{st['repo']}: layers {st.get('layers', 'scan')}")
     return 0
 
 
@@ -211,7 +222,13 @@ def main(argv=None) -> int:
     p.add_argument("--evidence", action="store_true", help="print the evidence pack instead of calling a model")
     p.set_defaults(fn=cmd_ask)
     p = sub.add_parser("sync", parents=[common], help="download graph layers from a pod")
-    p.add_argument("--pod", required=True); p.add_argument("--project", required=True); p.add_argument("--token")
+    p.add_argument("--pod", required=True, help="pod base URL")
+    p.add_argument("--project", required=True, help="project id on the pod")
+    p.add_argument("--token", help="MCP token of the project (or INTELLIGRAPH_TOKEN)")
+    p.add_argument("--name", help="name to give the repository locally")
+    p.add_argument("--layers", action="store_true",
+                   help="also attach the pod's graph.db / graph.json to the local index of this repository")
+    p.add_argument("--insecure", action="store_true", help="skip TLS verification (self-signed pod)")
     p.set_defaults(fn=cmd_sync)
 
     args = ap.parse_args(argv)

@@ -965,16 +965,23 @@ def project_sync(pid):
 
     crg_path = proj.get("crg_db_path")
     gf_path = proj.get("graphify_path")
+    import ig_bridge
+    ig_path = proj.get("ig_index_path") or ig_bridge.index_path(ARTIFACTS_DIR, pid)
+    has_crg = bool(crg_path and os.path.isfile(crg_path))
+    has_index = os.path.isfile(ig_path)
 
-    if not crg_path or not os.path.isfile(crg_path):
-        return jsonify({"error": "graph.db not available"}), 404
+    if not has_crg and not has_index:
+        return jsonify({"error": "nothing to sync yet - the project has not finished building"}), 404
 
     # Build zip in memory
     import io
     import zipfile
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.write(crg_path, "graph.db")
+        if has_index:
+            zf.write(ig_path, "intelligraph.db")
+        if has_crg:
+            zf.write(crg_path, "graph.db")
         if gf_path and os.path.isfile(gf_path):
             zf.write(gf_path, "graph.json")
         meta = {
@@ -997,7 +1004,7 @@ def project_sync(pid):
     buf.seek(0)
 
     _vmsg("SYNC pid=%d - sending zip (graph.db=%s, graph.json=%s)", pid,
-          os.path.getsize(crg_path) if os.path.isfile(crg_path) else 0,
+          os.path.getsize(crg_path) if has_crg else 0,
           os.path.getsize(gf_path) if gf_path and os.path.isfile(gf_path) else 0)
     return send_file(buf, as_attachment=True,
                      download_name=f"intelligraph-sync-{pid}.zip",
@@ -1906,6 +1913,14 @@ def _relocate_artifacts(pid, proj, repo_dir):
     if not repo_dir or not os.path.isdir(repo_dir):
         _vmsg("RELOCATE SKIP pid=%d - repo_dir missing or not a dir", pid)
         return
+
+    try:
+        import ig_bridge
+        ig_stats = ig_bridge.build_project_index(pid, proj, repo_dir, ARTIFACTS_DIR)
+        _vmsg("INDEX pid=%d - %s", pid, ig_stats)
+    except Exception as e:
+        app.logger.exception("intelligraph index build failed for project %s", pid)
+        _vmsg("INDEX FAILED pid=%d - %s", pid, e)
 
     _vmsg("RELOCATE START pid=%d - moving artifacts to %s", pid, ARTIFACTS_DIR)
     artifacts_proj_dir = os.path.join(ARTIFACTS_DIR, str(pid))
@@ -3536,10 +3551,14 @@ def project_completions(pid):
 def _stream_completions(pid, proj, data, prompt, uk="", auto_weight=0.4, conn=None):
     """Generator that yields NDJSON progress events + final answer.
 
-    Each yield is a JSON object on its own line:
-      {"type":"progress","step":"search","message":"Searching code graph..."}
+      {"type":"progress","step":"search","message":"Searching the code index..."}
       {"type":"answer","answer":"...","intent":"...",...}
       {"type":"error","step":"...","error":"..."}
+
+    Context comes from the project's intelligraph index as a small evidence
+    pack (see intelligraph/chat.py): the question's subject is located first,
+    and only that code is sent, with a prompt that asks for a short, cited
+    answer. `resolution_pct` scales the evidence budget (100 = 2,200 tokens).
     """
     def yield_progress(step, message):
         return json.dumps({"type": "progress", "step": step, "message": message}) + "\n"
@@ -3549,358 +3568,54 @@ def _stream_completions(pid, proj, data, prompt, uk="", auto_weight=0.4, conn=No
         payload.update(extra)
         return json.dumps(payload) + "\n"
 
-    conversation_history = data.get("conversation_history") or []
-    retrieval_query = prompt
+    import ig_bridge
+    from intelligraph import chat as ig_chat
 
+    conversation_history = data.get("conversation_history") or []
     include_context = data.get("include_context")
     if include_context is None:
         include_context = True
-    retrieved = ""
-    retrieved_files = []
-    context_stats = {}
-    matched_nodes = []
-    retrieval_strategy = "planner"
 
-    # LLM provider
     llm_url = (data.get("llm_url") or os.environ.get("INTELLIGRAPH_LLM_URL") or "").strip().rstrip("/")
     llm_token = data.get("llm_token") or os.environ.get("INTELLIGRAPH_LLM_TOKEN") or ""
-    model = data.get("model") or os.environ.get("INTELLIGRAPH_LLM_MODEL") or "Qwen/Qwen3.6-27B-FP8"
-    max_tokens = int(data.get("max_tokens") or 4096)
+    model = data.get("model") or os.environ.get("INTELLIGRAPH_LLM_MODEL") or ""
+    max_tokens = max(64, min(int(data.get("max_tokens") or 900), 4096))
 
     if not llm_url:
         yield yield_error("init", "llm_url required")
         return
-
+    if not model:
+        yield yield_error("init", "model required (set INTELLIGRAPH_LLM_MODEL or pass \"model\")")
+        return
     host = urlparse(llm_url).hostname
     if host not in ALLOWED_LLM_HOSTS:
         yield yield_error("init", "LLM provider not allowed")
         return
 
-    # ── Lightweight intent routing ──
-    if include_context and proj.get("graphify_data"):
+    evidence = None
+    context_stats = {}
+    retrieval_strategy = "none"
+    if include_context:
+        yield yield_progress("search", "Searching the code index...")
         try:
-            yield yield_progress("intent", "Analyzing your question...")
-            from planner import detect_intent
-            intent_info = detect_intent(prompt)
-            intent = intent_info.get("intent", "what_is")
-            target = intent_info.get("target", prompt[:80])
-            retrieval_strategy = intent
-
-            if intent in ("what_is", "coverage") and target:
-                embedding_weight = float(data.get("embedding_weight", auto_weight))
-                snippet_chars = int(data.get("snippet_chars", 800))
-                traversal_depth = int(data.get("traversal_depth", 1))
-
-                yield yield_progress("search", "Searching code graph...")
-                gf = proj["graphify_data"]
-                nodes = gf.get("nodes", [])
-                links = gf.get("links", [])
-                target_lower = target.lower().strip()
-
-                matched_node = None
-                for n in nodes:
-                    for key in (n.get("id"), n.get("label"), n.get("qualified_name")):
-                        if key and key.lower() == target_lower:
-                            matched_node = n
-                            break
-                    if matched_node:
-                        break
-                if not matched_node:
-                    for n in nodes:
-                        label = (n.get("label") or "").lower()
-                        if target_lower in label:
-                            matched_node = n
-                            break
-
-                if not matched_node and proj.get("crg_db_path"):
-                    try:
-                        from crg_intelligence import get_providers
-                        proj["id"] = pid
-                        providers = get_providers(proj)
-                        if providers:
-                            provider = providers[0]
-                            sem_results = provider.hybrid_search(target, max_results=5, embedding_weight=embedding_weight)
-                            for sr in sem_results:
-                                sem_name = sr.get("name", "")
-                                if sem_name:
-                                    for n in nodes:
-                                        for key in (n.get("id"), n.get("label"), n.get("qualified_name")):
-                                            if key and key.lower() == sem_name.lower():
-                                                matched_node = n
-                                                break
-                                        if matched_node:
-                                            break
-                                if matched_node:
-                                    break
-
-                            # CRG direct fallback: hybrid_search found results
-                            # in CRG but they're not in graphify (post-processed
-                            # nodes: type aliases, const objects, etc.). Build
-                            # context directly from CRG instead of falling to
-                            # the heavy pipeline.
-                            if not matched_node and sem_results:
-                                crg_best = sem_results[0]
-                                crg_name = crg_best.get("name", target)
-                                crg_file = crg_best.get("file_path", "")
-                                crg_kind = crg_best.get("kind", "Symbol")
-
-                                neighbors_raw = []
-                                try:
-                                    fc = provider.fast_connections(crg_name)
-                                    for e in fc.get("edges", []):
-                                        if e.get("target") == crg_name:
-                                            neighbors_raw.append(
-                                                f"  <- {e.get('source','?')} ({e.get('type','link')}) -- {e.get('source_file','')}")
-                                        elif e.get("source") == crg_name:
-                                            neighbors_raw.append(
-                                                f"  -> {e.get('target','?')} ({e.get('type','link')}) -- {e.get('target_file','')}")
-                                except Exception:
-                                    pass
-
-                                snippet_count = 0
-                                context_parts = [
-                                    f"Symbol: {crg_name}",
-                                    f"Kind: {crg_kind}",
-                                    f"File: {crg_file}",
-                                    f"Connections ({len(neighbors_raw)}):",
-                                    "\n".join(neighbors_raw[:20]),
-                                ]
-                                if snippet_chars > 0:
-                                    try:
-                                        snip_names = [crg_name] + [
-                                            n.split("(")[0].strip().replace("-> ", "").replace("<- ", "")
-                                            for n in neighbors_raw[:3]
-                                        ]
-                                        snippets = provider.get_snippets(snip_names, max_chars=snippet_chars // 3)
-                                        if snippets:
-                                            snip_lines = ["Source:"]
-                                            chars_used = 0
-                                            for sn, sd in snippets.items():
-                                                s = sd.get("snippet", "")
-                                                if s and chars_used + len(s) < snippet_chars:
-                                                    snip_lines.append(f"  {sn} ({sd.get('file_path','')}:{sd.get('line_start',0)}):")
-                                                    snip_lines.append(f"    {s[:snippet_chars // 3]}")
-                                                    chars_used += len(s)
-                                                    snippet_count += 1
-                                            if snippet_count > 0:
-                                                context_parts.append("\n".join(snip_lines))
-                                    except Exception:
-                                        pass
-
-                                retrieved_files = [crg_file] if crg_file else []
-                                retrieved = "\n".join(context_parts)
-                                context_stats = {
-                                    "mode": "lightweight+crg", "intent": intent,
-                                    "neighbors": len(neighbors_raw),
-                                    "snippets": snippet_count,
-                                    "rationale": 0,
-                                }
-                                matched_nodes = [{"id": crg_name, "label": crg_name}]
-
-                            # nm_index fallback: external package symbols (.d.ts)
-                            if not matched_node:
-                                nm_path = proj.get("nm_index_path")
-                                if nm_path and os.path.isfile(nm_path):
-                                    try:
-                                        import sqlite3 as _nmc
-                                        _nm_conn = _nmc.connect(f"file:{nm_path}?mode=ro", uri=True)
-                                        _nm_conn.row_factory = _nmc.Row
-                                        _nm_rows = _nm_conn.execute(
-                                            "SELECT name, kind, file_path, line_start, line_end, signature "
-                                            "FROM nm_symbols WHERE LOWER(name) = ? LIMIT 3",
-                                            (target_lower,)
-                                        ).fetchall()
-                                        if _nm_rows:
-                                            _r = _nm_rows[0]
-                                            _nm_name = _r["name"]
-                                            _nm_file = _r["file_path"]
-                                            _nm_kind = _r["kind"] or "External"
-                                            context_parts = [
-                                                f"Symbol: {_nm_name}",
-                                                f"Kind: {_nm_kind} (external package)",
-                                                f"File: {_nm_file}",
-                                                f"Signature: {_r['signature'] or 'N/A'}",
-                                            ]
-                                            retrieved_files = [_nm_file]
-                                            retrieved = "\n".join(context_parts)
-                                            context_stats = {
-                                                "mode": "lightweight+nm", "intent": intent,
-                                                "neighbors": 0, "snippets": 0, "rationale": 0,
-                                            }
-                                            matched_nodes = [{"id": _nm_name, "label": _nm_name}]
-                                        _nm_conn.close()
-                                    except Exception:
-                                        pass
-                    except Exception:
-                        pass
-
-                if matched_node:
-                    node_id = matched_node.get("id") or matched_node.get("label")
-                    neighbors_list = []
-                    for l in links:
-                        src = l.get("source") or l.get("from")
-                        tgt = l.get("target") or l.get("to")
-                        edge_type = l.get("type") or l.get("kind") or "link"
-                        conf = l.get("confidence", "")
-                        if src == node_id:
-                            tgt_node = next((n for n in nodes if (n.get("id") or n.get("label")) == tgt), {})
-                            fp = tgt_node.get("source_file", "")
-                            if not _is_junk_path(fp):
-                                neighbors_list.append(f"  -> {tgt} ({edge_type}) -- {fp}")
-                        elif tgt == node_id:
-                            src_node = next((n for n in nodes if (n.get("id") or n.get("label")) == src), {})
-                            fp = src_node.get("source_file", "")
-                            if not _is_junk_path(fp):
-                                neighbors_list.append(f"  <- {src} ({edge_type}) -- {fp}")
-
-                    retrieved_files = list(set(
-                        n.get("source_file", "") for n in nodes
-                        if (n.get("id") or n.get("label")) == node_id or
-                           any((n.get("id") or n.get("label")) == l.get("target", l.get("to")) and (l.get("source", l.get("from")) == node_id) for l in links)
-                    ))
-                    retrieved_files = [f for f in retrieved_files if f and not _is_junk_path(f)]
-
-                    comm_name = f"Community {matched_node.get('community', '?')}"
-                    crg_db = proj.get("crg_db_path")
-                    if crg_db and os.path.exists(crg_db) and matched_node.get("community") is not None:
-                        try:
-                            import sqlite3 as _sqlite3
-                            _conn = _sqlite3.connect(f"file:{crg_db}?mode=ro", uri=True)
-                            _conn.row_factory = _sqlite3.Row
-                            _row = _conn.execute("SELECT name FROM communities WHERE id = ?", (matched_node["community"],)).fetchone()
-                            if _row and _row["name"]:
-                                comm_name = _row["name"]
-                            _conn.close()
-                        except Exception:
-                            pass
-
-                    context_parts = [
-                        f"Symbol: {matched_node.get('label', node_id)}",
-                        f"File: {matched_node.get('source_file', 'unknown')}",
-                        f"Community: {comm_name}",
-                        f"Connections ({len(neighbors_list)}):",
-                        "\n".join(neighbors_list[:20]),
-                    ]
-
-                    snippet_count = 0
-                    if snippet_chars > 0 and crg_db and os.path.exists(crg_db):
-                        try:
-                            from crg_intelligence import get_providers
-                            providers = get_providers(proj)
-                            if providers:
-                                provider = providers[0]
-                                snippet_names = [matched_node.get("label", node_id)] + [n.split("(")[0].strip().replace("-> ", "").replace("<- ", "") for n in neighbors_list[:3]]
-                                snippets = provider.get_snippets(snippet_names, max_chars=snippet_chars // 3)
-                                if snippets:
-                                    snippet_lines = ["Source:"]
-                                    chars_used = 0
-                                    for sname, sdata in snippets.items():
-                                        snip = sdata.get("snippet", "")
-                                        if snip and chars_used + len(snip) < snippet_chars:
-                                            snippet_lines.append(f"  {sname} ({sdata.get('file_path', '')}:{sdata.get('line_start', 0)}):")
-                                            snippet_lines.append(f"    {snip[:snippet_chars // 3]}")
-                                            chars_used += len(snip)
-                                            snippet_count += 1
-                                    if snippet_count > 0:
-                                        context_parts.append("\n".join(snippet_lines))
-                        except Exception:
-                            pass
-
-                    rationale_count = 0
-                    try:
-                        rationale_nodes = {n.get("id") or n.get("label"): n for n in nodes if n.get("file_type") == "rationale"}
-                        if rationale_nodes:
-                            notes = []
-                            for l in links:
-                                src = l.get("source") or l.get("from")
-                                tgt = l.get("target") or l.get("to")
-                                rel = l.get("type") or l.get("kind") or ""
-                                rn = None
-                                if src == node_id and rel == "rationale_for" and tgt in rationale_nodes:
-                                    rn = rationale_nodes[tgt]
-                                elif tgt == node_id and rel == "rationale_for" and src in rationale_nodes:
-                                    rn = rationale_nodes[src]
-                                if rn:
-                                    text = rn.get("label") or rn.get("id") or ""
-                                    if text and len(notes) < 5:
-                                        notes.append(f"  {text[:200]}")
-                                        rationale_count += 1
-                            if notes:
-                                context_parts.append("Notes:")
-                                context_parts.extend(notes)
-                    except Exception:
-                        pass
-
-                    retrieved = "\n".join(context_parts)
-                    context_stats = {
-                        "mode": "lightweight", "intent": intent,
-                        "neighbors": len(neighbors_list),
-                        "snippets": snippet_count,
-                        "rationale": rationale_count,
-                    }
-                    matched_nodes = [{"id": node_id, "label": matched_node.get("label", node_id)}]
-                elif not retrieved:
-                    retrieval_strategy = "planner"
-                    raise RuntimeError("node not found, falling back to heavy pipeline")
-
-            if retrieval_strategy in ("what_is", "coverage") and retrieved:
-                pass
+            pct = max(1, min(int(data.get("resolution_pct") or 100), 200))
+            budget = max(500, min(int(2200 * pct / 100), 4400))
+            evidence = ig_bridge.evidence_for(pid, proj, ARTIFACTS_DIR, prompt, conversation_history, budget)
+            if evidence is None:
+                context_stats = {"mode": "none", "reason": "project has no index yet - pull or rebuild it"}
             else:
-                raise RuntimeError("use heavy pipeline")
-
-        except RuntimeError:
-            pass
+                retrieval_strategy = evidence.intent
+                context_stats = {"mode": "evidence", "intent": evidence.intent, "tokens": evidence.tokens,
+                                 "focus": evidence.focus[:6], "confident": evidence.confident}
         except Exception as e:
-            print(f"[stream] Lightweight intent routing failed: {e}", file=sys.stderr)
+            app.logger.exception("evidence build failed for project %s", pid)
+            context_stats = {"mode": "error", "error": str(e)[:200]}
 
-    # Heavy pipeline
-    if include_context and proj.get("graphify_data") and not retrieved:
-        try:
-            yield yield_progress("planning", "Planning retrieval strategy...")
-            from retrieval import retrieve_context
-            overrides = {}
-            budget_chars = data.get("budget_chars")
-            if budget_chars is not None:
-                try:
-                    overrides["budget_chars"] = max(3000, min(48000, int(budget_chars)))
-                except (ValueError, TypeError):
-                    pass
-            chunk_caps = data.get("chunk_caps")
-            if chunk_caps and isinstance(chunk_caps, dict):
-                overrides["chunk_caps"] = chunk_caps
-
-            yield yield_progress("retrieval", "Retrieving code context...")
-            result = retrieve_context(proj, retrieval_query, overrides=overrides if overrides else None)
-            retrieved = result.get("context", "")
-            retrieved_files = result.get("files", [])
-            retrieval_strategy = result.get("strategy", "planner")
-            context_stats = result.get("context_stats", {})
-            matched_nodes = result.get("matched_nodes", [])
-        except Exception as e:
-            print(f"[stream] Completions context retrieval failed: {e}", file=sys.stderr)
-
-    # ── Build LLM messages ──
-    system_msg = _build_system_prompt(retrieval_strategy)
-    messages = [{"role": "system", "content": system_msg}]
-
-    if retrieved:
-        messages.append({"role": "user", "content": f"Project context:\n{retrieved}"})
-
-    history = conversation_history[-4:] if conversation_history else []
-    for m in history:
-        role = m.get("role", "user")
-        content = (m.get("content") or "")[:2000]
-        if content:
-            messages.append({"role": role, "content": content})
-
-    messages.append({"role": "user", "content": prompt})
-
-    payload = {
-        "model": model,
-        "messages": messages,
-        "max_tokens": max_tokens,
-        "temperature": 0.2,
-    }
+    if evidence is None:
+        evidence = ig_chat.Evidence("(no code index is available for this project)", 0, "none", confident=False)
+    retrieved = evidence.text if evidence.tokens else ""
+    retrieved_files = sorted({s.split(":")[0] for s in evidence.sources})[:40]
+    matched_nodes = [{"id": f, "label": f} for f in evidence.focus[:8]]
 
     headers = {"Content-Type": "application/json"}
     if llm_token:
@@ -3908,57 +3623,63 @@ def _stream_completions(pid, proj, data, prompt, uk="", auto_weight=0.4, conn=No
     if host == "openrouter.ai":
         headers["HTTP-Referer"] = "https://localhost"
         headers["X-Title"] = "Intelligraph"
-
+    timeout = int(os.environ.get("INTELLIGRAPH_LLM_TIMEOUT", "120"))
     trace_id = f"req_{uuid.uuid4().hex[:12]}"
 
-    yield yield_progress("llm", "Generating answer...")
-
-    try:
-        resp = requests.post(llm_url, json=payload, headers=headers,
-                             timeout=int(os.environ.get("INTELLIGRAPH_LLM_TIMEOUT", "120")),
-                             verify=LLM_SSL_VERIFY)
+    def call_llm(messages, limit):
+        resp = requests.post(llm_url, json={"model": model, "messages": messages, "max_tokens": limit,
+                                            "temperature": 0.1, "stream": False},
+                             headers=headers, timeout=timeout, verify=LLM_SSL_VERIFY)
         resp.encoding = "utf-8"
+        return resp
+
+    err_ctx = dict(intent=retrieval_strategy, context_used=bool(retrieved), context_stats=context_stats,
+                   files=retrieved_files[:10], trace_id=trace_id)
+    try:
+        # a vague question that matched nothing confidently: let the model propose search terms once
+        if include_context and evidence.tokens and not evidence.confident:
+            try:
+                plan = call_llm([{"role": "system", "content": ig_chat.PLAN_PROMPT},
+                                 {"role": "user", "content": prompt}], 60)
+                if plan.status_code == 200:
+                    raw = ig_chat.strip_reasoning(plan.json()["choices"][0]["message"].get("content") or "")
+                    terms = [re.sub(r"^[-*\d.\s]+", "", t).strip("`\"' ") for t in raw.split("\n")]
+                    terms = [t for t in terms if 2 < len(t) < 60][:3]
+                    if terms:
+                        eng = ig_bridge.engine_for(pid, proj, ARTIFACTS_DIR)
+                        better = ig_chat.build_evidence(eng, prompt, conversation_history, evidence.tokens + 600,
+                                                        extra_terms=terms)
+                        if better.focus:
+                            evidence = better
+                            retrieved = evidence.text
+                            retrieved_files = sorted({s.split(":")[0] for s in evidence.sources})[:40]
+                            matched_nodes = [{"id": f, "label": f} for f in evidence.focus[:8]]
+                            context_stats.update(tokens=evidence.tokens, focus=evidence.focus[:6], planned_terms=terms)
+            except Exception:
+                pass
+
+        yield yield_progress("llm", "Generating answer...")
+        resp = call_llm(ig_chat.build_messages(prompt, evidence, conversation_history), max_tokens)
         if resp.status_code != 200:
-            yield yield_error("llm", f"LLM returned {resp.status_code}",
-                              intent=retrieval_strategy, context_used=bool(retrieved),
-                              context_preview=retrieved[:500] if retrieved else "",
-                              context_stats=context_stats, files=retrieved_files[:10], trace_id=trace_id,
-                              detail=resp.text[:1000])
+            yield yield_error("llm", f"LLM returned {resp.status_code}", detail=resp.text[:1000],
+                              context_preview=retrieved[:500], **err_ctx)
             return
         body = resp.json()
         choices = body.get("choices", [])
         if not choices:
-            yield yield_error("llm", "empty LLM response",
-                              intent=retrieval_strategy, context_used=bool(retrieved),
-                              context_preview=retrieved[:500] if retrieved else "",
-                              context_stats=context_stats, trace_id=trace_id)
+            yield yield_error("llm", "empty LLM response", context_preview=retrieved[:500], **err_ctx)
             return
-        answer = choices[0].get("message", {}).get("content", "")
-        if not answer.strip():
+        answer = ig_chat.strip_reasoning(choices[0].get("message", {}).get("content", "") or "")
+        if not answer:
             answer = "(No response content. Try rephrasing your question.)"
-        path_warnings = _verify_paths(pid, answer, uk=uk, proj=proj) or []
+        path_warnings = ig_chat.check_citations(answer, evidence) if retrieved else []
 
-        context_tokens = len(retrieved) // 4 if retrieved else 0
-        full_corpus_tokens = (proj.get("nodes", 0) * 200) // 4
-        reduction_factor = round(full_corpus_tokens / context_tokens, 1) if context_tokens > 0 else 0
-        context_savings = {
-            "context_tokens": context_tokens,
-            "full_corpus_tokens": full_corpus_tokens,
-            "reduction_factor": reduction_factor,
-            "baseline": "full_corpus",
-        }
-
+        context_tokens = evidence.tokens
         try:
-            log_id = secrets.token_hex(12)
             conn.execute(
-                "INSERT INTO query_logs(id, project_id, user_key, prompt, intent, strategy, context_tokens, answer_tokens, retrieval_mode, trace_id, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (log_id, pid, uk, prompt[:500], retrieval_strategy, context_stats.get("mode", "heavy"),
-                 context_tokens, len(answer) // 4, "lightweight" if context_stats.get("mode") == "lightweight" else "heavy",
-                 trace_id, datetime.now(timezone.utc).isoformat())
-            )
-            conn.execute(
-                "INSERT OR REPLACE INTO query_log_params(trace_id, embedding_weight, budget_chars, snippet_chars, intent, created_at) VALUES(?, ?, ?, ?, ?, ?)",
-                (trace_id, float(data.get("embedding_weight", 0.4)), int(data.get("budget_chars", 12000)), int(data.get("snippet_chars", 800)), retrieval_strategy, datetime.now(timezone.utc).isoformat())
+                "INSERT INTO query_logs(id, project_id, user_key, prompt, intent, strategy, context_tokens, answer_tokens, retrieval_mode, trace_id, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (secrets.token_hex(12), pid, uk, prompt[:500], retrieval_strategy, "evidence",
+                 context_tokens, len(answer) // 4, "evidence", trace_id, datetime.now(timezone.utc).isoformat())
             )
             conn.commit()
         except Exception:
@@ -3977,25 +3698,51 @@ def _stream_completions(pid, proj, data, prompt, uk="", auto_weight=0.4, conn=No
             "model": model,
             "trace_id": trace_id,
             "context_used": bool(retrieved),
-            "context_stats": context_stats if retrieved else {},
-            "context_savings": context_savings,
+            "context_stats": context_stats,
+            "context_savings": {"context_tokens": context_tokens},
             "path_warnings": path_warnings,
             "usage": body.get("usage", {}),
         }) + "\n"
 
     except requests.exceptions.Timeout:
-        yield yield_error("llm", "LLM request timed out",
-                          intent=retrieval_strategy, context_used=bool(retrieved),
-                          context_preview=retrieved[:500] if retrieved else "",
-                          context_stats=context_stats, files=retrieved_files[:10], trace_id=trace_id)
+        yield yield_error("llm", "LLM request timed out", context_preview=retrieved[:500], **err_ctx)
     except Exception as e:
-        yield yield_error("llm", str(e),
-                          intent=retrieval_strategy, context_used=bool(retrieved),
-                          context_preview=retrieved[:500] if retrieved else "",
-                          context_stats=context_stats, files=retrieved_files[:10], trace_id=trace_id)
+        yield yield_error("llm", str(e), context_preview=retrieved[:500], **err_ctx)
 
 
-# ── Conversation persistence (SQLite-backed) ────────────────────
+@app.route("/api/v1/projects/<int:pid>/evidence", methods=["POST"])
+def project_evidence(pid):
+    """The evidence pack a question would be answered from - no model call.
+    Useful for checking retrieval, and for callers that bring their own model."""
+    data = request.get_json(force=True) or {}
+    prompt = (data.get("prompt") or "").strip()
+    if not prompt:
+        return jsonify({"error": "prompt required"}), 400
+    proj = _projects().get(pid)
+    if not proj:
+        return jsonify({"error": "project not found"}), 404
+    import ig_bridge
+    ev = ig_bridge.evidence_for(pid, proj, ARTIFACTS_DIR, prompt, data.get("conversation_history") or [],
+                                int(data.get("budget_tokens") or 2200))
+    if ev is None:
+        return jsonify({"error": "project has no index yet - pull or rebuild it"}), 409
+    return jsonify({"evidence": ev.text, "tokens": ev.tokens, "intent": ev.intent, "focus": ev.focus,
+                    "sources": ev.sources, "confident": ev.confident})
+
+
+@app.route("/api/v1/projects/<int:pid>/docs", methods=["GET", "POST"])
+def project_docs(pid):
+    """Generate Markdown documentation for the project from its index.
+    Returns {"files": {"README.md": "...", "modules/<name>.md": "..."}}."""
+    proj = _projects().get(pid)
+    if not proj:
+        return jsonify({"error": "project not found"}), 404
+    import ig_bridge
+    files = ig_bridge.write_docs(pid, proj, ARTIFACTS_DIR)
+    if not files:
+        return jsonify({"error": "project has no index yet - pull or rebuild it"}), 409
+    return jsonify({"files": files, "count": len(files)})
+
 
 @app.route("/api/v1/projects/<int:pid>/conversations", methods=["GET"])
 def get_conversations(pid):

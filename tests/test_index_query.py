@@ -1,4 +1,5 @@
 import os
+import os
 import time
 
 from conftest import write_tree
@@ -45,9 +46,14 @@ def test_show_symbol_range_outline(shapes_repo, tmp_path):
     rng = eng.show("src/geometry.ts:11-12")
     assert rng.splitlines()[0] == "src/geometry.ts:11-12 (in area)"
     assert rng.splitlines()[1].startswith("11|")
+    small = eng.show("src/geometry.ts")
+    assert "3| export interface Point {" in small, "a file of a few lines is shown whole"
+    with open(os.path.join(shapes_repo, "src", "geometry.ts"), "a") as f:
+        f.write("\n" * 20 + "function tail() {}\n")
+    eng.indexes[0].build()
     outline = eng.show("src/geometry.ts")
     assert "interface Point" in outline and "function unused (private)" in outline
-    assert "imported by" in outline
+    assert "imported by" in outline and "3|" not in outline
 
 
 def test_usages_groups_flags_and_hides_tests(shapes_repo, tmp_path):

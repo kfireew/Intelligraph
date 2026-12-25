@@ -4,7 +4,11 @@ Repositories come from, in order:
   1. the project the agent is working in (git root of the working directory),
   2. `.intelligraph.json` in that project (`{"repos": ["../shared-lib", ...]}`),
   3. `INTELLIGRAPH_REPOS` (paths separated by the OS path separator),
-  4. explicit `--repo` arguments.
+  4. explicit `--repo` arguments,
+  5. snapshots: indexes built elsewhere (a pod) and downloaded with
+     `intelligraph sync` — `{"snapshots": ["~/.intelligraph/remote/api.db"]}`.
+     They carry the source text, so repositories that are not checked out on
+     this machine can still be searched and read through the tools.
 
 Indexes live under `~/.intelligraph/index/` (override with INTELLIGRAPH_HOME),
 never inside the repositories themselves.
@@ -129,6 +133,26 @@ class Workspace:
             add(p.strip())
         for p in extra_repos or []:
             add(p)
+        for entry in self.config.get("snapshots") or []:
+            path = entry if isinstance(entry, str) else str((entry or {}).get("path") or "")
+            name = "" if isinstance(entry, str) else str(entry.get("name") or "")
+            if not path:
+                continue
+            full = path if os.path.isabs(os.path.expanduser(path)) else os.path.join(self.primary_root, path)
+            full = os.path.abspath(os.path.expanduser(full))
+            if not os.path.isfile(full):
+                self.missing.append(norm_path(full))
+                continue
+            nm = name or os.path.splitext(os.path.basename(full))[0]
+            used = {i.name for i in self.indexes}
+            base, k = nm, 2
+            while nm in used:
+                nm, k = f"{base}-{k}", k + 1
+            try:
+                self.indexes.append(Index(f"snapshot://{nm}", full, nm))
+            except Exception as e:      # a damaged download must not stop the server
+                log(f"snapshot {full} skipped: {type(e).__name__}: {e}")
+                self.missing.append(norm_path(full))
         self.engine = Engine(self.indexes, primary=self.indexes[0] if self.indexes else None)
 
     # ── building ───────────────────────────────────────────────────

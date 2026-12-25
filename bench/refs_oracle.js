@@ -1,0 +1,102 @@
+// Independent ground truth: TypeScript's own language service.
+// usage: node refs_oracle.js <repoRoot> <sampleSize> <seed> <out.json> [extraPathsJson]
+const ts = require("typescript");
+const fs = require("fs");
+const path = require("path");
+const [root, nStr, seedStr, outFile, extraPaths] = process.argv.slice(2);
+const N = parseInt(nStr, 10);
+let seed = parseInt(seedStr, 10);
+const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+
+const SKIP = new Set(["node_modules", ".git", "dist", "build", "coverage", ".next", "out"]);
+const files = [];
+(function walk(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.isSymbolicLink()) continue;
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { if (!SKIP.has(e.name) && !e.name.startsWith(".")) walk(p); }
+    else if (/\.(ts|tsx)$/.test(e.name) && !/\.d\.ts$/.test(e.name)) files.push(p);
+  }
+})(root);
+
+const cfgPath = path.join(root, "tsconfig.json");
+let options = {};
+if (fs.existsSync(cfgPath)) {
+  const raw = ts.readConfigFile(cfgPath, ts.sys.readFile);
+  options = ts.parseJsonConfigFileContent(raw.config || {}, ts.sys, root).options;
+}
+options.noEmit = true; options.types = []; options.skipLibCheck = true; options.allowJs = false;
+if (extraPaths) { options.baseUrl = root; options.paths = Object.assign({}, options.paths, JSON.parse(extraPaths)); }
+
+const versions = new Map(files.map(f => [f, "1"]));
+const host = {
+  getScriptFileNames: () => files,
+  getScriptVersion: f => versions.get(f) || "1",
+  getScriptSnapshot: f => fs.existsSync(f) ? ts.ScriptSnapshot.fromString(fs.readFileSync(f, "utf8")) : undefined,
+  getCurrentDirectory: () => root,
+  getCompilationSettings: () => options,
+  getDefaultLibFileName: o => ts.getDefaultLibFilePath(o),
+  fileExists: ts.sys.fileExists, readFile: ts.sys.readFile, readDirectory: ts.sys.readDirectory,
+  directoryExists: ts.sys.directoryExists, getDirectories: ts.sys.getDirectories, realpath: ts.sys.realpath,
+};
+const ls = ts.createLanguageService(host, ts.createDocumentRegistry());
+const program = ls.getProgram();
+const isTest = f => /(^|\/)(tests?|__tests__|__mocks__|e2e|fixtures)(\/|$)|\.(test|spec|stories)\.[a-z]+$/.test(f);
+const rel = f => path.relative(root, f).split(path.sep).join("/");
+
+const candidates = [];
+for (const f of files) {
+  if (isTest(rel(f))) continue;
+  const sf = program.getSourceFile(f);
+  if (!sf) continue;
+  for (const st of sf.statements) {
+    const exported = (ts.getCombinedModifierFlags(st) & ts.ModifierFlags.Export) !== 0 ||
+      (st.modifiers || []).some(m => m.kind === ts.SyntaxKind.ExportKeyword);
+    if (!exported) continue;
+    const add = (nameNode, kind) => {
+      if (nameNode && ts.isIdentifier(nameNode))
+        candidates.push({ name: nameNode.text, kind, file: f, pos: nameNode.getStart(sf),
+                          line: sf.getLineAndCharacterOfPosition(nameNode.getStart(sf)).line + 1 });
+    };
+    if (ts.isFunctionDeclaration(st)) add(st.name, "function");
+    else if (ts.isClassDeclaration(st)) add(st.name, "class");
+    else if (ts.isInterfaceDeclaration(st)) add(st.name, "interface");
+    else if (ts.isTypeAliasDeclaration(st)) add(st.name, "type");
+    else if (ts.isEnumDeclaration(st)) add(st.name, "enum");
+    else if (ts.isVariableStatement(st)) for (const d of st.declarationList.declarations) add(d.name, "const");
+  }
+}
+for (let i = candidates.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [candidates[i], candidates[j]] = [candidates[j], candidates[i]]; }
+
+function nodeAt(sf, pos) {
+  let found = sf;
+  (function visit(n) { if (pos >= n.getStart(sf) && pos < n.getEnd()) { found = n; ts.forEachChild(n, visit); } })(sf);
+  return found;
+}
+function inImportExport(sf, pos) {
+  for (let n = nodeAt(sf, pos); n; n = n.parent)
+    if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n) || ts.isImportEqualsDeclaration(n) || ts.isExportAssignment(n)) return true;
+  return false;
+}
+const out = [];
+const t0 = Date.now();
+for (const c of candidates) {
+  if (out.length >= N) break;
+  let found;
+  try { found = ls.findReferences(c.file, c.pos); } catch (e) { continue; }
+  if (!found) continue;
+  const refs = new Set();
+  for (const group of found) for (const r of group.references) {
+    if (r.isDefinition) continue;
+    const sf = program.getSourceFile(r.fileName);
+    if (!sf || r.fileName.includes("node_modules")) continue;
+    if (inImportExport(sf, r.textSpan.start)) continue;
+    const line = sf.getLineAndCharacterOfPosition(r.textSpan.start).line + 1;
+    if (r.fileName === c.file && line === c.line) continue;
+    refs.add(rel(r.fileName) + ":" + line);
+  }
+  out.push({ name: c.name, kind: c.kind, file: rel(c.file), line: c.line, refs: [...refs].sort() });
+}
+fs.writeFileSync(outFile, JSON.stringify({ root, files: files.length, candidates: candidates.length,
+  seconds: (Date.now() - t0) / 1000, symbols: out }, null, 1));
+console.log(`files ${files.length}, exported candidates ${candidates.length}, sampled ${out.length}, ${(Date.now() - t0) / 1000}s`);

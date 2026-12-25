@@ -1,0 +1,41 @@
+{
+ "repo": "zustand",
+ "files_indexed": 58,
+ "index_build_seconds": 0.14,
+ "symbols_sampled": 33,
+ "approaches": {
+  "new": {
+   "symbols": 33,
+   "locate_success": 1.0,
+   "locate_tokens_avg": 222,
+   "read_tokens_avg": 156,
+   "usages_tokens_avg": 126,
+   "usages_file_recall": 1.0,
+   "usages_file_precision": 0.912,
+   "errors": 0,
+   "ms_per_symbol": 2.6
+  },
+  "baseline": {
+   "symbols": 33,
+   "locate_success": 1.0,
+   "locate_tokens_avg": 1043,
+   "read_tokens_avg": 1849,
+   "usages_tokens_avg": 1043,
+   "usages_file_recall": 1.0,
+   "usages_file_precision": 0.599,
+   "errors": 0,
+   "ms_per_symbol": 3.5
+  },
+  "old": {
+   "symbols": 33,
+   "locate_success": 0.364,
+   "locate_tokens_avg": 118,
+   "read_tokens_avg": 1566,
+   "usages_tokens_avg": 947,
+   "usages_file_recall": 1.0,
+   "usages_file_precision": 0.054,
+   "errors": 4,
+   "ms_per_symbol": 37.5
+  }
+ }
+}

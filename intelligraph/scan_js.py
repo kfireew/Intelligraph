@@ -19,8 +19,9 @@ _SQ_END = re.compile(r"(?:\\.|[^'\\\n])*'?")
 _NON_NL = re.compile(r"[^\n]")
 
 
-def strip_code(text: str) -> str:
+def strip_code(text: str, keep_strings: bool = False) -> str:
     """Blank out comments and string contents, keeping length and newlines.
+    With `keep_strings`, only comments are blanked (quoted strings survive).
 
     The result is safe to scan for identifiers and brackets: nothing inside a
     comment or a string literal survives. `${...}` parts of template literals
@@ -51,11 +52,11 @@ def strip_code(text: str) -> str:
             pos = end
         elif tok == '"':
             end = _DQ_END.match(text, start + 1).end()
-            out.append(" " * (end - start))
+            out.append(text[start:end] if keep_strings else " " * (end - start))
             pos = end
         elif tok == "'":
             end = _SQ_END.match(text, start + 1).end()
-            out.append(" " * (end - start))
+            out.append(text[start:end] if keep_strings else " " * (end - start))
             pos = end
         else:  # template literal
             pos = _strip_template(text, start, out)
@@ -295,7 +296,10 @@ def scan(text: str, lang: str = "ts") -> FileScan:
             _scan_members(sym, lines, src_lines, indents, i, end, depth_end, symbols)
 
     symbols = _merge_overloads(symbols)
-    imports = _scan_imports(text, code, line_starts, exports)
+    # import/export clauses are parsed from comment-free text (a `{@link x}` in a
+    # doc comment inside an export list must not end the list)
+    has_comments = "//" in text or "/*" in text
+    imports = _scan_imports(strip_code(text, keep_strings=True) if has_comments else text, code, line_starts, exports)
     for m in _CJS_EXPORT.finditer(code):
         exports.setdefault(m.group(1), m.group(1))
     for m in _CJS_EXPORT_OBJ.finditer(code):
