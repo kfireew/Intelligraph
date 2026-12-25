@@ -249,3 +249,40 @@ def test_the_same_alias_in_two_packages_resolves_inside_each(tmp_path):
         out = ws.engine.usages(f"apps/{app}/src/trpc/server.ts#HydrateClient")
         assert f"apps/{app}/src/page.ts:2" in out, out
         assert f"apps/{other}/src/page.ts" not in out, out
+
+
+def test_find_lists_every_definition_of_a_name_defined_many_times(tmp_path):
+    files = {f"apps/a{i:02d}/src/router.ts": f"export type AppRouter = {{ app: {i} }}\n" for i in range(14)}
+    ws = Workspace(write_tree(tmp_path / "many", files))
+    ws.build()
+    out = ws.engine.find("AppRouter")
+    assert "14 definitions" in out.splitlines()[0], out
+    for i in range(14):
+        assert f"apps/a{i:02d}/src/router.ts:1" in out, out
+    assert len(out) < 1500
+
+
+def test_exact_name_in_an_example_outranks_fuzzy_matches_in_source(tmp_path):
+    files = {
+        "packages/core/src/createTrpcReact.ts": "export function createTRPCReact() { return 1 }\n"
+                                                "export type CreateTRPCReactOptions = {}\n",
+        "packages/core/src/a.ts": "import { createTRPCReact } from './createTrpcReact'\nexport const a = createTRPCReact()\n",
+        "packages/core/src/b.ts": "import { createTRPCReact } from './createTrpcReact'\nexport const b = createTRPCReact()\n",
+        "examples/demo/src/setup.ts": "export const trpcReact = 1\n",
+    }
+    ws = Workspace(write_tree(tmp_path / "rank", files))
+    ws.build()
+    first = ws.engine.find("trpcReact").splitlines()[1]
+    assert "examples/demo/src/setup.ts:1" in first, first
+
+
+def test_show_names_the_files_using_a_symbol_when_they_are_few(tmp_path):
+    files = {
+        "src/money.ts": "export function fmt(n: number) { return n.toFixed(2) }\n",
+        "src/cart.ts": "import { fmt } from './money'\n\nexport const total = (n: number) => fmt(n)\nexport const tax = (n: number) => fmt(n * 0.2)\n",
+        "src/bill.ts": "import { fmt } from './money'\nexport const bill = (n: number) => fmt(n)\n",
+    }
+    ws = Workspace(write_tree(tmp_path / "few", files))
+    ws.build()
+    used = [l for l in ws.engine.show("fmt").splitlines() if l.startswith("used by:")][0]
+    assert "src/cart.ts:3 (+1)" in used and "src/bill.ts:2" in used, used

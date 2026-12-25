@@ -7,13 +7,13 @@
   "new": {
    "symbols": 33,
    "locate_success": 1.0,
-   "locate_tokens_avg": 222,
-   "read_tokens_avg": 156,
+   "locate_tokens_avg": 211,
+   "read_tokens_avg": 168,
    "usages_tokens_avg": 126,
    "usages_file_recall": 1.0,
    "usages_file_precision": 0.912,
    "errors": 0,
-   "ms_per_symbol": 2.5
+   "ms_per_symbol": 2.3
   },
   "baseline": {
    "symbols": 33,
@@ -24,18 +24,18 @@
    "usages_file_recall": 1.0,
    "usages_file_precision": 0.599,
    "errors": 0,
-   "ms_per_symbol": 3.4
+   "ms_per_symbol": 3.0
   },
   "old": {
    "symbols": 33,
    "locate_success": 0.364,
    "locate_tokens_avg": 118,
    "read_tokens_avg": 1566,
-   "usages_tokens_avg": 945,
+   "usages_tokens_avg": 946,
    "usages_file_recall": 1.0,
    "usages_file_precision": 0.054,
    "errors": 4,
-   "ms_per_symbol": 40.2
+   "ms_per_symbol": 35.5
   }
  }
 }

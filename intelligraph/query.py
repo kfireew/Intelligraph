@@ -247,7 +247,8 @@ class Engine:
                 if qset <= name_terms:
                     bonus *= 1.15          # the name contains every query word
                 add(idx, row, 55.0 * (sc / best) * bonus * (0.55 + 0.45 * nmatch / len(terms)), "words")
-        out = sorted(hits.values(), key=lambda h: -h.score)
+        # a symbol with exactly the name asked for outranks any fuzzier match, wherever it lives
+        out = sorted(hits.values(), key=lambda h: (h.why != "exact", -h.score))
         return out[:limit]
 
     def _resolve_symbol(self, target: str, repo: str | None = None):
@@ -337,7 +338,19 @@ class Engine:
                 if r["doc"] and i <= 3:
                     body.append(f"   // {clip(r['doc'], 100)}")
         lines[1:1] = body
-        # a single clear winner: include a short peek so no follow-up call is needed
+        if len(strong) > len(shown) and exact:
+            # a name defined in many places (one per app of a monorepo): list the rest as bare
+            # locations, so the right one is always in the answer
+            seen = {(id(h.idx), h.row["id"]) for h in shown}
+            rest = [h for h in self._search(query, repo=repo, kind=kind, limit=80, exact_only=True)
+                    if (id(h.idx), h.row["id"]) not in seen]
+            same = [h for h in rest if h.row["name"] == query]
+            rest = same or rest                     # `AppRouter` before `appRouter`
+            if rest:
+                locs = [f"{h.row['path']}:{h.row['line']}{self._repo_tag(h.idx)}" for h in rest[:24]]
+                more = f" (+{len(rest) - 24} more — add a directory word to narrow)" if len(rest) > 24 else ""
+                lines.insert(1 + len(body), f"also defined at: {', '.join(locs)}{more}")
+                lines[0] = f'{len(shown) + len(rest)} definitions match "{query}", {len(shown)} shown in full:'
         if len(exact) == 1 and shown[0] is exact[0] and (len(shown) == 1 or shown[1].score < shown[0].score * 0.8):
             peek = self._peek(exact[0], max_lines=14)
             if peek:
@@ -553,7 +566,21 @@ class Engine:
             lines.append(f"… {n - head_n} more lines — show {self.path(idx, r['path'])}:{r['line'] + head_n}-{r['end']}")
         # relations footer
         if r["nrefs"]:
-            lines.append(f"used by: {r['nrefs']} refs in {r['nfiles']} files → usages {r['qname']}")
+            users = []
+            if r["nfiles"] <= 4 and r["kind"] != "method":
+                # few enough to name here, which saves the follow-up `usages` call
+                users = idx.conn().execute(
+                    "SELECT f.path AS path, SUM(x.kind != 'import') AS n,"
+                    " COALESCE(MIN(CASE WHEN x.kind != 'import' THEN x.line END), MIN(x.line)) AS line"
+                    " FROM refs x JOIN files f ON f.id = x.file_id"
+                    " WHERE x.to_file = ? AND x.to_name = ? GROUP BY f.path ORDER BY n DESC, f.path",
+                    (r["file_id"], r["qname"])).fetchall()
+            if users and len(users) == r["nfiles"]:
+                lines.append("used by: " + ", ".join(
+                    f"{self.path(idx, u['path'])}:{u['line']}" + (f" (+{u['n'] - 1})" if u["n"] > 1 else "")
+                    for u in users) + f" → usages {r['qname']} for every line")
+            else:
+                lines.append(f"used by: {r['nrefs']} refs in {r['nfiles']} files → usages {r['qname']}")
         calls = self._callees(idx, r, limit=6 if r["kind"] == "class" else 10)
         if calls:
             lines.append("uses: " + ", ".join(calls))
