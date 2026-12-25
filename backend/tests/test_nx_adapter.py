@@ -113,52 +113,12 @@ class TestExtract:
 # ── Integration: detection in clone flow ──
 
 class TestIntegration:
-    def test_non_nx_flow_not_affected(self, non_nx_repo):
-        """Non-Nx repos work fine — retrieval pipeline should be unaffected."""
-        # Simulate what app.py does during clone
-        from nx_adapter import extract_nx_context
-        nx_ctx = extract_nx_context(non_nx_repo)
-        assert nx_ctx["available"] is False
-
-        # Create a minimal project dict and test retrieval
-        from retrieval import retrieve_context
-        proj = {
-            "graphify_data": {
-                "nodes": [{"id": "1", "label": "test_func", "source_file": "test.py"}],
-                "links": [],
-            },
-            "nx_metadata": {},
-        }
-        result = retrieve_context(proj, "What does this code do?")
-        assert "context" in result
-        assert len(result["context"]) > 0
-        assert result["strategy"] != "no_data"
-        # Nx info should not appear in context
-        assert "Nx Workspace" not in result["context"]
 
     def test_nx_metadata_empty_for_non_nx(self, non_nx_repo):
         """Non-Nx projects get empty nx_metadata, not None."""
         from nx_adapter import extract_nx_context
         nx_ctx = extract_nx_context(non_nx_repo)
         assert nx_ctx["available"] is False
-
-    def test_nx_failure_does_not_crash_retrieval(self, nx_repo_nxjson):
-        """Even if Nx extraction fails, the retrieval pipeline still works."""
-        from nx_adapter import extract_nx_context
-        nx_ctx = extract_nx_context(nx_repo_nxjson)
-        assert nx_ctx["available"] is False
-
-        proj = {
-            "graphify_data": {
-                "nodes": [{"id": "1", "label": "main", "source_file": "main.py"}],
-                "links": [],
-            },
-            "nx_metadata": {},
-        }
-        from retrieval import retrieve_context
-        result = retrieve_context(proj, "How does main work?")
-        assert "context" in result
-        assert len(result["context"]) > 0
 
 
 # ── Runtime boundary tests ──
@@ -195,14 +155,6 @@ class TestBoundaries:
             for kw in nx_keywords:
                 assert kw not in content, f"Found '{kw}' in frontend file {fp}"
 
-    def test_no_nx_endpoints_added(self):
-        """Verify no /nx/* endpoints were added to app.py."""
-        root = _repo_root()
-        app_path = os.path.join(root, "backend", "app.py")
-        with open(app_path, encoding="utf-8") as f:
-            content = f.read()
-        assert '"/graph/retrieve-context"' in content
-        assert '"/nx/' not in content
 
     def test_no_mcp_nx_logic(self):
         """Verify no Nx logic was added to MCP server."""

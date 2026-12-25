@@ -1,0 +1,36 @@
+{
+ "repo": "trpc",
+ "symbols": 92,
+ "definitions_found": 86,
+ "file_sets_identical": 62,
+ "tokens_usages_avg": 212,
+ "tokens_grep_avg": 9914,
+ "file": {
+  "precision": 0.821,
+  "recall": 0.662,
+  "tp": 394,
+  "fp": 86,
+  "fn": 201
+ },
+ "line": {
+  "precision": 0.788,
+  "recall": 0.703,
+  "tp": 879,
+  "fp": 236,
+  "fn": 371
+ },
+ "grep_file": {
+  "precision": 0.085,
+  "recall": 1.0,
+  "tp": 535,
+  "fp": 5726,
+  "fn": 0
+ },
+ "grep_line": {
+  "precision": 0.053,
+  "recall": 1.0,
+  "tp": 1155,
+  "fp": 20829,
+  "fn": 0
+ }
+}

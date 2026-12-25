@@ -177,7 +177,7 @@ def generate(idx: Index, out_dir: str, llm=None, max_modules: int = 80) -> list[
                 from .chat import strip_reasoning
                 text = strip_reasoning(llm.complete(
                     [{"role": "system", "content": SUMMARY_PROMPT}, {"role": "user", "content": page[:6000]}],
-                    max_tokens=160))
+                    max_tokens=600))
                 if text:
                     summaries[d] = clip(" ".join(text.split()), 400)
                     with idx._write_lock:

@@ -223,13 +223,8 @@ export function useChat({ activePid, llmUrl, llmToken, model, onMatchedNodes, on
     }
 
     // Read tuning settings directly from localStorage (not stale props)
-    const maxTokens = parseInt(localStorage.getItem("tuning-max-tokens") || "4096", 10);
-    const budgetChars = parseInt(localStorage.getItem("tuning-budget-chars") || "12000", 10);
-    const embeddingWeight = parseFloat(localStorage.getItem("tuning-embedding-weight") || "0.4");
-    const traversalDepth = parseInt(localStorage.getItem("tuning-traversal-depth") || "2", 10);
-    const snippetChars = parseInt(localStorage.getItem("tuning-snippet-chars") || "1500", 10);
-    let chunkCaps = null;
-    try { chunkCaps = JSON.parse(localStorage.getItem("tuning-chunk-caps") || "null"); } catch {}
+    const maxTokens = parseInt(localStorage.getItem("tuning-max-tokens") || "2048", 10);
+    const resolutionPct = parseInt(localStorage.getItem("tuning-resolution-pct") || "100", 10);
 
     // Single request to completions endpoint — backend does retrieval + LLM internally
     setStatus("answering");
@@ -277,11 +272,7 @@ export function useChat({ activePid, llmUrl, llmToken, model, onMatchedNodes, on
           llm_token: llmToken,
           model: model,
           max_tokens: maxTokens,
-          budget_chars: budgetChars,
-          chunk_caps: chunkCaps,
-          embedding_weight: embeddingWeight,
-          traversal_depth: traversalDepth,
-          snippet_chars: snippetChars,
+          resolution_pct: resolutionPct,
         }),
       });
 

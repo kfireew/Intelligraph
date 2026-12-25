@@ -4,7 +4,6 @@ $imageTag = "intelligraph-optimised:latest"
 $tarName = "intelligraph-optimised.tar"
 
 Write-Host "Building $imageTag from Dockerfile.base..."
-Write-Host "(CPU-only torch — first run takes ~5-10 min)"
 Write-Host ""
 
 docker build -f Dockerfile.base -t $imageTag .

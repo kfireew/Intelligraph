@@ -45,3 +45,5 @@ CONVO_TEXT_ONLY.txt
 USER_MESSAGES*.txt
 USER_PROMPTS*.txt
 CONVO_TEXT_ONLY.txt
+*.egg-info/
+build/

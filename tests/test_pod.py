@@ -153,3 +153,21 @@ def test_project_without_an_index_gets_a_clear_message(pod, monkeypatch):
         assert "no index" in a["context_stats"]["reason"]
     finally:
         pod._PROJECTS["local"].pop(42, None)
+
+
+def test_index_is_found_after_the_data_volume_moves(pod, project, tmp_path):
+    """The path stored with a project is absolute; a remounted volume must not orphan the index."""
+    import shutil
+    old_dir = pod.ARTIFACTS_DIR
+    new_dir = str(tmp_path / "moved")
+    shutil.move(old_dir, new_dir)
+    pod.ARTIFACTS_DIR = new_dir
+    try:
+        assert not os.path.exists(project["ig_index_path"])
+        with pod.app.test_client() as c:
+            r = c.post("/api/v1/projects/41/evidence", json={"prompt": "what uses ShapeKind?"})
+            assert r.status_code == 200 and "ShapeKind" in r.get_json()["evidence"]
+            assert c.get("/projects/41/sync").status_code == 200
+    finally:
+        shutil.move(new_dir, old_dir)
+        pod.ARTIFACTS_DIR = old_dir

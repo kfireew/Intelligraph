@@ -44,9 +44,19 @@ def build_project_index(pid, proj: dict, repo_dir: str, artifacts_dir: str) -> d
     return stats
 
 
+def resolve_index_path(pid, proj: dict, artifacts_dir: str) -> str:
+    """Where the project's index is now. The path stored with the project goes stale when the
+    data volume is mounted somewhere else, so the current artifacts directory is tried first."""
+    here = index_path(artifacts_dir, pid)
+    stored = proj.get("ig_index_path") or ""
+    if os.path.isfile(here) or not stored or not os.path.isfile(stored):
+        return here
+    return stored
+
+
 def engine_for(pid, proj: dict, artifacts_dir: str):
     """Query engine for a project, or None when it has no index yet."""
-    path = proj.get("ig_index_path") or index_path(artifacts_dir, pid)
+    path = resolve_index_path(pid, proj, artifacts_dir)
     root = proj.get("repo_dir") or proj.get("ig_root") or proj.get("original_repo_dir") or ""
     if not os.path.isfile(path):
         if root and os.path.isdir(root):

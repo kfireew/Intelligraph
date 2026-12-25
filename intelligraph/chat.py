@@ -115,6 +115,17 @@ def build_evidence(engine, question: str, history: list | None = None, budget_to
         hit, _ = engine._resolve_symbol(name, repo)
         if hit and (hit.row["name"].lower() == name.split(".")[-1].lower()):
             take(hit, "named")
+    # ... and plain words that are exactly the name of an exported symbol
+    # ("how does the persist middleware work" -> the function `persist`)
+    plain = 0
+    for word in re.findall(r"[A-Za-z_][\w]*", q):
+        if plain >= 2 or len(word) < 4 or word.lower() in STOPWORDS or word in names:
+            continue
+        hit, _ = engine._resolve_symbol(word, repo)
+        if (hit and hit.row["name"].lower() == word.lower() and not hit.row["parent"] and hit.row["exported"]
+                and hit.row["kind"] in ("function", "class", "const", "interface", "type", "enum")):
+            take(hit, "named")
+            plain += 1
     paths = [m.group(0) for m in _PATH_RE.finditer(q)]
     # 2. follow-ups ("where is it used?") inherit the previous question's subject
     if not hits and not paths and history:
@@ -169,7 +180,7 @@ def build_evidence(engine, question: str, history: list | None = None, budget_to
             confident = False
     for p in paths[:2]:
         push(engine.show(p, repo=repo, max_lines=60), 700)
-    if searched and not names:
+    if searched and not any(why == "named" for _, why in hits):
         # the question named nothing: give the model the candidate list, not just the top guess
         push(engine.find(searched, repo=repo, limit=6), 380)
     if intent == "trace" and len(hits) >= 2:
@@ -183,6 +194,19 @@ def build_evidence(engine, question: str, history: list | None = None, budget_to
         lines = 60 if i == 0 else (30 if i == 1 else 14)
         if not push(engine._show_symbol(hit, [], lines), 1000 if i == 0 else 500):
             break
+        if i == 0 and hit.row["end"] - hit.row["line"] <= 2 and hit.row["kind"] in ("const", "function", "var"):
+            # a thin wrapper (`export const persist = persistImpl as ...`): the substance is what it wraps
+            try:
+                callees = engine._callee_rows(hit.idx, hit.row["file_id"], qn, hit.row["kind"])
+            except Exception:
+                callees = []
+            for c in callees[:1]:
+                if c["to_file"] == hit.row["file_id"]:
+                    inner, _ = engine._resolve_symbol(f"{c['path']}#{c['to_name']}", repo)
+                    if inner and (id(inner.idx), inner.row["id"]) not in seen:
+                        seen.add((id(inner.idx), inner.row["id"]))
+                        focus.append(inner.row["qname"])
+                        push(engine._show_symbol(inner, [], 60), 900)
     if intent == "explain" and hits and remaining > 350:
         first = hits[0][0]
         if first.row["nfiles"] and first.row["kind"] != "section":
@@ -223,6 +247,11 @@ class LLM:
         if not url.endswith("/chat/completions"):
             url += "/chat/completions" if url.endswith("/v1") else "/v1/chat/completions"
         self.url, self.model, self.key, self.timeout = url, model, key, timeout
+        # extra request fields, e.g. {"chat_template_kwargs": {"enable_thinking": false}}
+        try:
+            self.extra = json.loads(os.environ.get("INTELLIGRAPH_LLM_EXTRA_BODY") or "{}")
+        except ValueError:
+            self.extra = {}
         self._ctx = None
         if not verify_tls:
             self._ctx = ssl.create_default_context()
@@ -235,7 +264,7 @@ class LLM:
         model = model or os.environ.get("INTELLIGRAPH_LLM_MODEL", "")
         if not url or not model:
             return None
-        return cls(url, model, key=os.environ.get("INTELLIGRAPH_LLM_KEY", ""),
+        return cls(url, model, key=os.environ.get("INTELLIGRAPH_LLM_TOKEN") or os.environ.get("INTELLIGRAPH_LLM_KEY", ""),
                    verify_tls=os.environ.get("INTELLIGRAPH_LLM_INSECURE", "") not in ("1", "true"))
 
     def _request(self, payload: dict):
@@ -246,7 +275,7 @@ class LLM:
         return urllib.request.urlopen(req, timeout=self.timeout, context=self._ctx)
 
     def complete(self, messages: list, max_tokens: int = 700, temperature: float = 0.1) -> str:
-        payload = {"model": self.model, "messages": messages, "max_tokens": max_tokens,
+        payload = {**self.extra, "model": self.model, "messages": messages, "max_tokens": max_tokens,
                    "temperature": temperature, "stream": False}
         with self._request(payload) as resp:
             data = json.loads(resp.read().decode("utf-8", "replace"))
@@ -256,7 +285,7 @@ class LLM:
             raise RuntimeError(f"unexpected reply from the model endpoint: {str(data)[:200]}")
 
     def stream(self, messages: list, max_tokens: int = 700, temperature: float = 0.1):
-        payload = {"model": self.model, "messages": messages, "max_tokens": max_tokens,
+        payload = {**self.extra, "model": self.model, "messages": messages, "max_tokens": max_tokens,
                    "temperature": temperature, "stream": True}
         with self._request(payload) as resp:
             for raw in resp:
@@ -281,7 +310,7 @@ def strip_reasoning(text: str) -> str:
 
 
 def answer(engine, question: str, llm: LLM, history: list | None = None, repo: str | None = None,
-           budget_tokens: int = 2200, max_tokens: int = 700) -> dict:
+           budget_tokens: int = 2200, max_tokens: int = 2048) -> dict:
     t0 = time.time()
     ev = build_evidence(engine, question, history, budget_tokens, repo)
     planned = []
@@ -289,7 +318,7 @@ def answer(engine, question: str, llm: LLM, history: list | None = None, repo: s
         # one cheap extra call: let the model turn a vague question into search terms
         try:
             raw = llm.complete([{"role": "system", "content": PLAN_PROMPT},
-                                {"role": "user", "content": question}], max_tokens=60)
+                                {"role": "user", "content": question}], max_tokens=400)
             planned = [re.sub(r"^[-*\d.\s]+", "", l).strip("`\"' ") for l in strip_reasoning(raw).split("\n")]
             planned = [p for p in planned if 2 < len(p) < 60][:3]
             if planned:

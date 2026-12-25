@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { llmService } from "../services/llmService";
 
 function normalizeModels(items) {
@@ -13,7 +13,7 @@ function normalizeModels(items) {
 
 export function useLLM() {
   const [llmUrl, setLlmUrl] = useState(
-    () => (localStorage.getItem("llm-url") || "https://llm.internal.example/v1/chat/completions").trim().replace(/\/+$/, "")
+    () => (localStorage.getItem("llm-url") || "").trim().replace(/\/+$/, "")
   );
   const [llmToken, setLlmToken] = useState(
     () => localStorage.getItem("llm-token") || ""
@@ -34,6 +34,18 @@ export function useLLM() {
   const savedTokenRef = useRef(null);
   const modelRef = useRef(model);
   if (model) modelRef.current = model;
+
+  // No URL saved in this browser yet: use the deployment's default (INTELLIGRAPH_LLM_URL on the pod)
+  useEffect(() => {
+    if (localStorage.getItem("llm-url")) return;
+    fetch("/status").then((r) => r.json()).then((d) => {
+      if (d.default_llm_url && !localStorage.getItem("llm-url")) setLlmUrl(d.default_llm_url);
+      if (d.default_llm_model && !localStorage.getItem("llm-model")) {
+        setModel(d.default_llm_model);
+        modelRef.current = d.default_llm_model;
+      }
+    }).catch(() => {});
+  }, []);
 
   const fetchModels = useCallback(async (url, token) => {
     if (!url || !token) return;

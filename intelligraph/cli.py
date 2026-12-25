@@ -91,15 +91,29 @@ opencode  (opencode.json in the project, or ~/.config/opencode/opencode.json):
     "mcp": {{
       "intelligraph": {{
         "type": "local",
-        "command": [{py}, "-m", "intelligraph", "serve"],
+        "command": {cmd_json},
         "enabled": true
       }}
     }}
   }}
 
 Claude Code:
-  claude mcp add intelligraph -- {py_plain} -m intelligraph serve
+  claude mcp add intelligraph -- {cmd_plain}
+
+Optional, for AGENTS.md / CLAUDE.md (the server already tells the agent this):
+  Use the intelligraph tools before grep or reading whole files: find -> show -> usages.
+  Run usages before changing or removing a symbol.
 """
+
+
+def serve_command() -> list[str]:
+    """The command an MCP client should launch, valid from any working directory."""
+    py = sys.executable.replace("\\", "/")
+    pkg_parent = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    launcher = os.path.join(pkg_parent, "run.py")
+    if os.path.isfile(launcher):            # unzipped download or a source checkout
+        return [py, launcher.replace("\\", "/"), "serve"]
+    return [py, "-m", "intelligraph", "serve"]   # installed with pip
 
 
 def cmd_init(args):
@@ -122,8 +136,19 @@ def cmd_init(args):
         json.dump(cfg, f, indent=2)
         f.write("\n")
     _print(f"wrote {path} ({len(repos)} extra repositor{'y' if len(repos) == 1 else 'ies'})")
-    py = sys.executable.replace("\\", "/")
-    _print(CLIENT_SNIPPET.format(py=json.dumps(py), py_plain=py))
+    ws = _workspace(args)
+    for st in ws.build():
+        if st.get("error"):
+            _print(f"{st['repo']}: ERROR {st['error']}")
+        else:
+            _print(f"{st['repo']}: indexed {st['files']} files, {st['symbols']} symbols in {st['seconds']}s"
+                   f" (layers: {st.get('layers', 'scan')})")
+    for m in ws.missing:
+        _print(f"missing: {m}")
+    cmd = serve_command()
+    quoted = " ".join(f'"{c}"' if " " in c else c for c in cmd)
+    _print("")
+    _print(CLIENT_SNIPPET.format(cmd_json=json.dumps(cmd), cmd_plain=quoted))
     return 0
 
 

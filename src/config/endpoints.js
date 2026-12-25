@@ -18,13 +18,9 @@ export const endpoints = {
   llmRelay: "/llm/ask",
 
   // Downloads
-  downloadMCPServer: "/download/mcp-server",
-  downloadGraphBuilder: "/download/graph-builder",
+  downloadIntelligraph: "/download/intelligraph",
   downloadAgent: "/download/agent",
-  downloadEnforcePlugin: "/download/enforce-plugin",
-  downloadClaudeHooks: "/download/claude-hooks",
-  downloadIntelligraphMcp: "/download/intelligraph-mcp",
-  downloadSetupPs1: "/download/setup-ps1",
+  projectDocs: (pid) => `/api/v1/projects/${pid}/docs`,
   projectSync: (pid) => `/projects/${pid}/sync`,
   projectMcpUpdate: (pid) => `/projects/${pid}/mcp-update`,
 };

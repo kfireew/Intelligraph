@@ -1,0 +1,36 @@
+{
+ "repo": "excalidraw",
+ "symbols": 200,
+ "definitions_found": 200,
+ "file_sets_identical": 194,
+ "tokens_usages_avg": 184,
+ "tokens_grep_avg": 808,
+ "file": {
+  "precision": 0.989,
+  "recall": 0.998,
+  "tp": 828,
+  "fp": 9,
+  "fn": 2
+ },
+ "line": {
+  "precision": 0.984,
+  "recall": 0.999,
+  "tp": 3467,
+  "fp": 58,
+  "fn": 4
+ },
+ "grep_file": {
+  "precision": 0.79,
+  "recall": 1.0,
+  "tp": 830,
+  "fp": 221,
+  "fn": 0
+ },
+ "grep_line": {
+  "precision": 0.712,
+  "recall": 1.0,
+  "tp": 3471,
+  "fp": 1405,
+  "fn": 0
+ }
+}

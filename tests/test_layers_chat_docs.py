@@ -283,6 +283,36 @@ def test_follow_up_question_inherits_the_subject(two_repo_engine):
     assert any("ShapeKind" in f for f in ev.focus)
 
 
+WRAPPER_REPO = {
+    "src/persist.ts": """
+        const persistImpl = (config, options) => (set, get) => {
+          const storage = options.storage
+          const save = () => storage.setItem(options.name, JSON.stringify(get()))
+          return config((...args) => { set(...args); save() }, get)
+        }
+
+        export const persist = persistImpl as unknown as Persist
+    """,
+    "src/app.ts": """
+        import { persist } from './persist'
+        export const store = persist(() => ({ count: 0 }), { name: 'app' })
+    """,
+}
+
+
+def test_plain_word_that_is_an_exported_symbol_anchors_the_question(tmp_path):
+    ws = Workspace(write_tree(tmp_path / "w", WRAPPER_REPO))
+    ws.build()
+    engine = ws.engine
+    ev = chat.build_evidence(engine, "how does the persist middleware save state?")
+    assert ev.confident
+    assert ev.focus[0] == "persist"
+    # the exported name is a one-line alias: the pack must carry the implementation it wraps
+    assert "persistImpl" in ev.focus
+    assert "storage.setItem" in ev.text
+    assert ev.tokens < 700
+
+
 def test_question_about_nothing_in_the_code_is_not_confident(two_repo_engine):
     ev = chat.build_evidence(two_repo_engine, "how do we deploy to kubernetes?")
     assert not ev.confident

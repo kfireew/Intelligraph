@@ -85,7 +85,7 @@ export function LLMSettings({ llmUrl, llmToken, model, models, modelsLoading, te
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             onBlur={triggerFetch}
-            placeholder="https://llm.internal.example/v1/chat/completions"
+            placeholder="https://your-llm-host/v1/chat/completions"
             className="w-full px-3 py-2 rounded-lg bg-white/5 border border-border text-text text-xs outline-none focus:border-accent transition-colors"
           />
         </div>

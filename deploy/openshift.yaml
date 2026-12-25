@@ -51,6 +51,10 @@ spec:
                   key: llm-token
             - name: INTELLIGRAPH_LLM_TIMEOUT
               value: "120"
+            # Optional: JSON merged into every model request. For thinking models on vLLM this
+            # turns reasoning off, which makes answers faster and stops empty replies:
+            # - name: INTELLIGRAPH_LLM_EXTRA_BODY
+            #   value: '{"chat_template_kwargs": {"enable_thinking": false}}'
             # ── Site URL (external route) ──
             - name: INTELLIGRAPH_SITE_URL
               value: "https://intelligraph.apps.your-cluster.domain"
@@ -60,8 +64,6 @@ spec:
             - name: SSO_CLIENT_ID
               value: "intelligraph"
             # ── Performance ──
-            - name: OMP_NUM_THREADS
-              value: "2"
             - name: GRAPHIFY_MAX_WORKERS
               value: "4"
             - name: CRG_PARSE_WORKERS

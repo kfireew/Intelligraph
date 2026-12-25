@@ -2,9 +2,9 @@ $ErrorActionPreference = "Stop"
 
 $outputTar = "intelligraph-app-context.tar"
 
-Write-Host "Creating small app context tar (excludes models, data, wheels, caches, logs)..."
+Write-Host "Creating small app context tar (excludes data, wheels, caches, logs)..."
 
-tar -cf $outputTar --exclude="backend/models" --exclude="backend/data" --exclude="backend/wheels" --exclude="__pycache__" --exclude=".pytest_cache" --exclude="*.pyc" --exclude="server.err" --exclude="server.log" backend dist Dockerfile
+tar -cf $outputTar --exclude="backend/data" --exclude="backend/wheels" --exclude="__pycache__" --exclude=".pytest_cache" --exclude="*.pyc" --exclude="server.err" --exclude="server.log" backend intelligraph AGENTS.md run.py dist Dockerfile
 
 if ($LASTEXITCODE -ne 0) {
     Write-Host "ERROR: tar creation failed." -ForegroundColor Red
@@ -21,5 +21,5 @@ Write-Host "  2. Extract: tar -xf $outputTar"
 Write-Host "  3. Build: docker build -t intelligraph:latest ."
 Write-Host "  4. Run:   docker run -p 5050:5050 intelligraph:latest"
 Write-Host ""
-Write-Host "Prerequisite: intelligraph-base:latest must already be loaded:"
-Write-Host "  docker load -i intelligraph-base.tar"
+Write-Host "Prerequisite: intelligraph-optimised:latest must already be loaded:"
+Write-Host "  docker load -i intelligraph-optimised.tar"
