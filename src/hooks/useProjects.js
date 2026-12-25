@@ -1,5 +1,4 @@
 import { useState, useCallback, useRef, useEffect } from "react";
-import { saveToIDB } from "../utils/idb";
 import { projectsService } from "../services/projectsService";
 
 export function useProjects() {

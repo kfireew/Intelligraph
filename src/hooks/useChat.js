@@ -211,13 +211,13 @@ export function useChat({ activePid, llmUrl, llmToken, model, onMatchedNodes, on
     let intent = "planner";
 
     if (!llmUrl) {
-      addMessage({ role: "assistant", content: "No LLM endpoint configured. Click the settings icon to set your LLM URL and token.", metadata: { intent, route: { category: intent, label: intent } } }, targetConvId);
+      addMessage({ role: "assistant", content: "No LLM endpoint configured. Open the Settings tab to set your LLM URL and token.", metadata: { intent, route: { category: intent, label: intent } } }, targetConvId);
       setStatus("idle");
       return;
     }
 
     if (!model) {
-      addMessage({ role: "assistant", content: "No model selected. Go to the LLM tab to select a model.", metadata: { intent, route: { category: intent, label: intent } } }, targetConvId);
+      addMessage({ role: "assistant", content: "No model selected. Open the Settings tab to choose a model.", metadata: { intent, route: { category: intent, label: intent } } }, targetConvId);
       setStatus("idle");
       return;
     }
