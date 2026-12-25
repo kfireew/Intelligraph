@@ -161,3 +161,70 @@ def test_snapshot_index_survives_deleted_checkout(shapes_repo, tmp_path):
     assert "src/geometry.ts:12" in eng.find("Math.PI")
     assert idx2.build()["files"] == 4                               # nothing dropped
     assert "src/geometry.ts:13 [member] in area: case ShapeKind.Square:" in eng.usages("ShapeKind")
+
+
+METHOD_REPO = {
+    "src/scene.ts": """
+        export class Scene {
+          insertAt(items: string[], index: number) { return items.length + index }
+          get(id: string) { return id }
+          create() { return new Scene() }
+        }
+    """,
+    "src/store.ts": """
+        export class Store {
+          get(id: string) { return id }
+          static create() { return new Store() }
+        }
+    """,
+    "src/app.ts": """
+        import { Scene } from './scene'
+        import { Store } from './store'
+
+        export class App {
+          scene = new Scene()
+          store = new Store()
+          boot() {
+            this.scene.get('a')
+            this.store.get('b')
+            return Store.create()
+          }
+        }
+    """,
+    "src/clipboard.ts": """
+        import type { App } from './app'
+
+        // never imports Scene: reaches it through a property chain
+        export class Clipboard {
+          constructor(private app: App) {}
+          paste() {
+            this.app.scene.insertAt(['x'], 0)
+            const cache = new Map<string, string>()
+            cache.get('k')
+            return this.app.scene
+              .create()
+          }
+        }
+    """,
+}
+
+
+def test_method_usages_through_property_chains(tmp_path):
+    root = write_tree(tmp_path / "m", METHOD_REPO)
+    eng = Engine([make(root, tmp_path)])
+    out = eng.usages("Scene.insertAt")
+    assert "src/clipboard.ts:7" in out, "a file that never imports the class still counts"
+    assert "~name" in out, "by-name matches are labelled as such"
+
+
+def test_shared_method_names_are_not_guessed(tmp_path):
+    root = write_tree(tmp_path / "m", METHOD_REPO)
+    eng = Engine([make(root, tmp_path)])
+    out = eng.usages("Scene.get")
+    assert "src/app.ts:8" in out                      # this.scene.get: the receiver is named after the class
+    assert "src/app.ts:9" not in out                  # this.store.get belongs to Store
+    assert "clipboard.ts:9" not in out                # cache.get is a Map
+    assert "also a member of" in out and "not listed" in out, "the tool says what it left out"
+    created = eng.usages("Scene.create")
+    assert "src/clipboard.ts:11" in created, "the reported line is the line of the call, not of the chain start"
+    assert "app.ts:10" not in created, "Store.create() is a static call on another class"

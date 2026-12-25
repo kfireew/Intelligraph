@@ -1,0 +1,41 @@
+{
+ "repo": "excalidraw",
+ "files_indexed": 911,
+ "index_build_seconds": 5.21,
+ "symbols_sampled": 150,
+ "approaches": {
+  "new": {
+   "symbols": 150,
+   "locate_success": 1.0,
+   "locate_tokens_avg": 232,
+   "read_tokens_avg": 375,
+   "usages_tokens_avg": 158,
+   "usages_file_recall": 0.928,
+   "usages_file_precision": 0.878,
+   "errors": 0,
+   "ms_per_symbol": 238.3
+  },
+  "baseline": {
+   "symbols": 150,
+   "locate_success": 1.0,
+   "locate_tokens_avg": 3990,
+   "read_tokens_avg": 9493,
+   "usages_tokens_avg": 3990,
+   "usages_file_recall": 1.0,
+   "usages_file_precision": 0.069,
+   "errors": 0,
+   "ms_per_symbol": 21.0
+  },
+  "old": {
+   "symbols": 40,
+   "locate_success": 0.95,
+   "locate_tokens_avg": 93,
+   "read_tokens_avg": 1133,
+   "usages_tokens_avg": 1046,
+   "usages_file_recall": 0.606,
+   "usages_file_precision": 0.035,
+   "errors": 0,
+   "ms_per_symbol": 507.3
+  }
+ }
+}

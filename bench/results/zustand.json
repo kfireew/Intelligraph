@@ -1,7 +1,7 @@
 {
  "repo": "zustand",
  "files_indexed": 58,
- "index_build_seconds": 0.14,
+ "index_build_seconds": 0.12,
  "symbols_sampled": 33,
  "approaches": {
   "new": {
@@ -13,7 +13,7 @@
    "usages_file_recall": 1.0,
    "usages_file_precision": 0.912,
    "errors": 0,
-   "ms_per_symbol": 2.6
+   "ms_per_symbol": 2.5
   },
   "baseline": {
    "symbols": 33,
@@ -24,18 +24,18 @@
    "usages_file_recall": 1.0,
    "usages_file_precision": 0.599,
    "errors": 0,
-   "ms_per_symbol": 3.5
+   "ms_per_symbol": 3.4
   },
   "old": {
    "symbols": 33,
    "locate_success": 0.364,
    "locate_tokens_avg": 118,
    "read_tokens_avg": 1566,
-   "usages_tokens_avg": 947,
+   "usages_tokens_avg": 945,
    "usages_file_recall": 1.0,
    "usages_file_precision": 0.054,
    "errors": 4,
-   "ms_per_symbol": 37.5
+   "ms_per_symbol": 40.2
   }
  }
 }

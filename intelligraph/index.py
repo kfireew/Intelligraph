@@ -20,7 +20,7 @@ from bisect import bisect_right
 from . import scan_js, scan_md, scan_py
 from .textutil import norm_path, terms_of
 
-SCHEMA_VERSION = "9"       # bump on any scanner or schema change: forces a clean rebuild
+SCHEMA_VERSION = "11"      # bump on any scanner or schema change: forces a clean rebuild
 
 LANG_BY_EXT = dict(scan_js.LANG_BY_EXT)
 LANG_BY_EXT.update({".py": "py", ".pyi": "py", ".md": "md", ".mdx": "md"})
@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS aliases(pattern TEXT, target TEXT, base TEXT);
 CREATE TABLE IF NOT EXISTS notes(key TEXT, kind TEXT, text TEXT, layer TEXT);
 CREATE INDEX IF NOT EXISTS notes_key ON notes(key);
 CREATE TABLE IF NOT EXISTS blobs(file_id INTEGER PRIMARY KEY, data BLOB);
+CREATE TABLE IF NOT EXISTS maccess(name TEXT, file_id INTEGER);
+CREATE INDEX IF NOT EXISTS maccess_name ON maccess(name);
 """
 
 
@@ -370,7 +372,7 @@ class Index:
 
     def _drop_file(self, conn, fid: int):
         conn.execute("DELETE FROM terms WHERE sym_id IN (SELECT id FROM symbols WHERE file_id=?)", (fid,))
-        for table in ("symbols", "exports", "imports", "refs", "fterms", "blobs"):
+        for table in ("symbols", "exports", "imports", "refs", "fterms", "blobs", "maccess"):
             conn.execute(f"DELETE FROM {table} WHERE file_id=?", (fid,))
         conn.execute("DELETE FROM files WHERE id=?", (fid,))
 
@@ -632,6 +634,11 @@ class Index:
         code = sc.code
         code_lines = None
         rows = []
+        # which member names this file accesses (`x.name`, `x?.name`): lets a
+        # method's usages be found in files that never import its class
+        accessed = {m.group(1).lstrip("#") for m in (_PY_ACCESS if is_py else _JS_ACCESS).finditer(code)}
+        conn.execute("DELETE FROM maccess WHERE file_id=?", (fid,))
+        conn.executemany("INSERT INTO maccess VALUES(?, ?)", [(n, fid) for n in accessed if len(n) > 1])
         names = [n for n in list(scope) + list(ns_scope) if n and n != "default"]
         if names:
             pat = re.compile(r"(?<![\w$])(?:" + "|".join(re.escape(n) for n in sorted(set(names), key=len, reverse=True))
@@ -751,6 +758,10 @@ class Index:
 def _chunks(seq, n):
     for i in range(0, len(seq), n):
         yield seq[i:i + n]
+
+
+_JS_ACCESS = re.compile(r"(?<![.\d])\.\s*([A-Za-z_$#][\w$]*)")
+_PY_ACCESS = re.compile(r"(?<![.\d])\.([A-Za-z_]\w*)")
 
 
 def _classify(before: str, after: str, lang: str, member: str) -> str:

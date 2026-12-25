@@ -49,6 +49,20 @@ for (const f of files) {
   if (isTest(rel(f))) continue;
   const sf = program.getSourceFile(f);
   if (!sf) continue;
+  if (process.env.ORACLE_MEMBERS) {
+    // class methods (and arrow-function properties) instead of top-level exports
+    for (const st of sf.statements) {
+      if (!ts.isClassDeclaration(st) || !st.name) continue;
+      for (const m of st.members) {
+        const isFn = ts.isMethodDeclaration(m) ||
+          (ts.isPropertyDeclaration(m) && m.initializer && (ts.isArrowFunction(m.initializer) || ts.isFunctionExpression(m.initializer)));
+        if (!isFn || !m.name || !ts.isIdentifier(m.name)) continue;
+        candidates.push({ name: m.name.text, parent: st.name.text, kind: "method", file: f, pos: m.name.getStart(sf),
+                          line: sf.getLineAndCharacterOfPosition(m.name.getStart(sf)).line + 1 });
+      }
+    }
+    continue;
+  }
   for (const st of sf.statements) {
     const exported = (ts.getCombinedModifierFlags(st) & ts.ModifierFlags.Export) !== 0 ||
       (st.modifiers || []).some(m => m.kind === ts.SyntaxKind.ExportKeyword);
@@ -95,7 +109,7 @@ for (const c of candidates) {
     if (r.fileName === c.file && line === c.line) continue;
     refs.add(rel(r.fileName) + ":" + line);
   }
-  out.push({ name: c.name, kind: c.kind, file: rel(c.file), line: c.line, refs: [...refs].sort() });
+  out.push({ name: c.name, parent: c.parent || "", kind: c.kind, file: rel(c.file), line: c.line, refs: [...refs].sort() });
 }
 fs.writeFileSync(outFile, JSON.stringify({ root, files: files.length, candidates: candidates.length,
   seconds: (Date.now() - t0) / 1000, symbols: out }, null, 1));

@@ -179,6 +179,7 @@ _NOT_MEMBER = frozenset(
     "if for while switch return catch else do try throw new typeof await yield case default break "
     "continue function const let var import export super this delete void in of".split()
 )
+_KEYWORD_METHODS = frozenset("catch delete default import export do try in of void new continue break typeof".split())
 _CONT_END = tuple("=([{,+-*/|&?:<.")
 _CONT_START = ("|", "&", ".", "?", ":", "+", "*", "/", "=", ")", "]", "extends", "implements", "{", "=>", ",")
 
@@ -414,7 +415,10 @@ def _scan_members(parent: Sym, lines, src_lines, indents, start, end, depth_end,
         name = m.group("name")
         rest = m.group("rest")
         if name in _NOT_MEMBER:
-            continue
+            # `catch(...)`, `delete(...)` are legal method names; statements
+            # cannot sit directly in a class or interface body
+            if not (name in _KEYWORD_METHODS and rest == "(" and parent.kind in ("class", "interface")):
+                continue
         nxt = member_lines[k + 1]
         j = nxt - 1 if nxt > i else i
         while j > i and (indents[j] < 0 or lines[j].strip().startswith("@")):

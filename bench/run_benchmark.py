@@ -16,6 +16,7 @@ Tasks:
 
 usage:
   node bench/refs_oracle.js <repo> 200 11 oracle.json
+  ORACLE_MEMBERS=1 node bench/refs_oracle.js <repo> 150 5 oracle-members.json     # class methods instead
   python bench/run_benchmark.py --repo <repo> --oracle oracle.json [--old-engine <old backend dir>] [--out result.json]
 """
 import argparse
@@ -130,12 +131,13 @@ def main():
         # ── new ──
         a = acc["new"]
         t = time.time()
-        out = eng.find(name)
+        qn = f"{s['parent']}.{name}" if s.get("parent") else name
+        out = eng.find(qn)
         a["locate_tok"] += est_tokens(out)
         a["locate_ok"] += located(out, dfile, dline)
-        out = eng.show(f"{dfile}#{name}")
+        out = eng.show(f"{dfile}#{qn}")
         a["read_tok"] += est_tokens(out)
-        out = eng.usages(f"{dfile}#{name}")
+        out = eng.usages(f"{dfile}#{qn}")
         a["usage_tok"] += est_tokens(out)
         got = files_in(out, known) - {dfile}
         want = truth_prod - {dfile}

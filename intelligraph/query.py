@@ -26,6 +26,21 @@ KIND_WEIGHT = {
 ROLE_WEIGHT = {ROLE_SOURCE: 1.0, ROLE_SIDE: 0.6, ROLE_TEST: 0.45}
 CALLABLE = ("function", "method", "class")
 
+# member names of built-in JavaScript / DOM / Python types: a `.then` or `.get`
+# somewhere says nothing about which class is meant
+BUILTIN_MEMBERS = frozenset("""
+then catch finally all race any resolve reject get set has add delete clear keys values entries forEach map filter
+find findIndex findLast some every reduce includes indexOf push pop shift unshift slice splice concat join sort
+reverse flat flatMap fill at length size toString valueOf toJSON normalize trim split replace replaceAll match test
+exec startsWith endsWith padStart padEnd repeat charAt substring toLowerCase toUpperCase localeCompare call apply
+bind next return throw on off once emit addEventListener removeEventListener dispatchEvent append appendChild
+remove removeChild contains querySelector querySelectorAll getAttribute setAttribute focus blur click close open
+send write read end abort signal parse stringify assign freeze create from of is name message stack type value key
+id data status headers body json text log warn error info debug now getTime update items copy extend insert index
+count format encode decode strip lower upper isdigit startswith endswith render init start stop reset run execute
+subscribe unsubscribe next complete pipe
+""".split())
+
 _SNAP_RE = re.compile(r"^snapshot://([^/\s]+)/?")
 
 
@@ -624,8 +639,13 @@ class Engine:
         if not sites:
             lines = [header + " — none found."]
             if r["kind"] in ("method", "prop", "member"):
-                lines.append("member accesses through instances are matched by name only; none in files that use "
-                             + (r["parent"] or "its parent") + ".")
+                ni = refs.get("name_info") or {}
+                if ni.get("skipped_files"):
+                    also = list(ni.get("shared_with") or [])[:5] + (["built-in types"] if ni.get("builtin") else [])
+                    lines.append(f"{ni['skipped_files']} files access .{r['name']}, but the name is also a member of "
+                                 + ", ".join(also) + f" and none of them names {r['parent']}.")
+                else:
+                    lines.append("member accesses are matched by name; no `." + r["name"] + "` access found.")
             if not r["exported"]:
                 lines.append("(not exported: only used inside its own file, if at all)")
             if alts:
@@ -633,6 +653,14 @@ class Engine:
                     self.loc(a.idx, a.row["path"], a.row["line"]) for a in alts[:4]))
             return note + "\n".join(lines)
         extra = []
+        ni = refs.get("name_info") or {}
+        if ni.get("shared_with") or ni.get("builtin"):
+            also = list(ni.get("shared_with") or [])[:5] + (["built-in types"] if ni.get("builtin") else [])
+            msg = f".{r['name']} is also a member of " + ", ".join(also)
+            if ni.get("skipped_files"):
+                msg += (f"; {ni['skipped_files']} more file{'s' if ni['skipped_files'] != 1 else ''} access"
+                        f" .{r['name']} without naming {r['parent']} and are not listed (check with grep if it matters)")
+            extra.append(msg)
         if alts:
             extra.append("same name elsewhere: " + "; ".join(
                 self.loc(a.idx, a.row["path"], a.row["line"]) for a in alts[:3]))
@@ -713,7 +741,7 @@ class Engine:
             more = f" … and {len(rest) - 150} more" if len(rest) > 150 else ""
             lines.append(f"+{len(rest)} more files: " + " ".join(chunks) + more)
         if test and not tests and prod:
-            lines.append(f"tests: {len(test)} files hidden (usages with tests=true)")
+            lines.append(f"tests: {len(test)} file{'s' if len(test) != 1 else ''} hidden (usages with tests=true)")
         if by_name:
             lines.append("~name = matched by member name, not by a resolved import")
         lines.extend(extra)
@@ -949,14 +977,26 @@ class Engine:
                 for row in rows_for(a["file_id"], a["qname"]):
                     add(idx, row["path"], row["role"], row["line"], row["from_name"], row["kind"], row["flags"])
         by_name = False
-        if r["parent"] and r["kind"] in ("method", "prop") and len(sites) < 40:
-            for s in self._member_by_name(idx, r):
+        name_info: dict = {}
+        if r["parent"] and r["kind"] in ("method", "prop"):
+            # exported instances (`export const api = new Parent()`): `api.member` is resolved through imports
+            for inst in c.execute(
+                    "SELECT DISTINCT s.file_id, s.qname FROM refs x JOIN symbols s ON s.file_id = x.file_id"
+                    " AND s.qname = x.from_name AND s.line = x.line"
+                    " WHERE x.to_file=? AND x.to_name=? AND x.kind IN ('new','type') AND s.parent=''"
+                    " AND s.kind IN ('const','var') LIMIT 20", (fid, r["parent"])).fetchall():
+                for row in rows_for(inst["file_id"], inst["qname"], member=r["name"]):
+                    add(idx, row["path"], row["role"], row["line"], row["from_name"],
+                        "call" if row["kind"] == "member" else row["kind"], row["flags"])
+            for s in self._member_by_name(idx, r, name_info):
+                if (id(idx), s["path"], s["line"]) in {(k[0], k[1], k[2]) for k in seen}:
+                    continue
                 add(idx, s["path"], s["role"], s["line"], s["from"], s["kind"], 0, s["text"], by_name=True)
                 by_name = True
         if r["exported"] and not r["parent"]:
             for s in self._cross_repo(idx, r):
                 add(s["idx"], s["path"], s["role"], s["line"], s["from"], s["kind"], s["flags"], s["text"])
-        return {"sites": sites, "via": via, "by_name": by_name}
+        return {"sites": sites, "via": via, "by_name": by_name, "name_info": name_info}
 
     def _scan(self, idx: Index, rel: str):
         """Cached (FileScan, mtime) for on-the-fly occurrence scans."""
@@ -992,8 +1032,9 @@ class Engine:
         owners = [(s.line, s.end, f"{s.parent}.{s.name}" if s.parent else s.name)
                   for s in sc.symbols if s.kind not in ("prop", "member")]
         out = []
+        at_name = "n" in pattern.groupindex
         for m in pattern.finditer(sc.code):
-            line = sc.line_of(m.start())
+            line = sc.line_of(m.start("n") if at_name else m.start())
             owner, best = "", 10 ** 9
             for a, b, q in owners:
                 if a <= line <= b and (b - a) < best:
@@ -1001,28 +1042,82 @@ class Engine:
             out.append((line, owner, src_lines[line - 1].strip() if line <= len(src_lines) else "", m))
         return out
 
-    def _member_by_name(self, idx: Index, r) -> list:
-        """`.method(` occurrences in files that reference the parent type."""
+    def _member_by_name(self, idx: Index, r, info: dict | None = None) -> list:
+        """`.name` occurrences that may be this member.
+
+        When no other type declares a member with this name, every access in
+        the repository is listed. When the name is shared (`render`, `get`),
+        only files that also reference the parent type are listed, and `info`
+        says how many other accessing files were left out."""
         c = idx.conn()
-        files = c.execute(
+        typed = c.execute(
             "SELECT DISTINCT f.id, f.path, f.role FROM refs x JOIN files f ON f.id = x.file_id"
-            " WHERE x.to_file=? AND x.to_name=? ORDER BY f.role LIMIT 120", (r["file_id"], r["parent"])).fetchall()
+            " WHERE x.to_file=? AND x.to_name=? ORDER BY f.role LIMIT 400", (r["file_id"], r["parent"])).fetchall()
+        accessing = c.execute(
+            "SELECT DISTINCT f.id, f.path, f.role FROM maccess a JOIN files f ON f.id = a.file_id"
+            " WHERE a.name=? ORDER BY f.role, f.path LIMIT 600", (r["name"],)).fetchall()
+        others = [x["parent"] for x in c.execute(
+            "SELECT DISTINCT parent FROM symbols WHERE name=? AND parent != '' AND parent != ?"
+            " AND kind IN ('method','prop','member') LIMIT 12", (r["name"], r["parent"]))]
         own = self._file(idx, r["file_id"])
+        name = r["name"]
+        builtin = name in BUILTIN_MEMBERS
+        ambiguous = bool(others) or builtin
+        typed_paths = {f["path"] for f in typed} | {own["path"]}
         cand = {own["path"]: own["role"]}
-        for f in files:
+        for f in accessing:
             cand[f["path"]] = f["role"]
-        pat = re.compile(r"(?<=[.])\s*" + re.escape(r["name"]) + r"(?![\w$])")
+        # how instances of the parent are usually named: `scene` for Scene,
+        # `wsClient` / `client` for WsClient, `trail` for AnimatedTrail
+        words = split_identifier(r["parent"])
+        tail = words[-1].lower() if words else ""
+        full = r["parent"].lower()
+        skipped = set()
+        receivers = set()
+        if ambiguous:
+            # names declared with the parent's type anywhere it is referenced:
+            # `bar = new Toolbar()`, `store: Store`, `(scene: Scene) =>`
+            decl = re.compile(r"([A-Za-z_$][\w$]*)\s*[?!]?\s*(?::\s*(?:readonly\s+)?|=\s*(?:await\s+)?(?:new\s+)?)"
+                              + re.escape(r["parent"]) + r"(?![\w$])")
+            for path in list(typed_paths)[:150]:
+                sc = self._scan(idx, path)
+                if sc is not None:
+                    receivers.update(m.group(1).lower() for m in decl.finditer(sc.code))
+            receivers -= {"this", "super", "return", "typeof", "extends", "new"}
+        pat = re.compile(r"([A-Za-z_$][\w$]*)?\s*\??\.\s*(?P<n>" + re.escape(name) + r")(?![\w$])")
+        other_tails = set()
+        for o in others:
+            ow = split_identifier(o)
+            other_tails.add(o.lower())
+            if ow and len(ow[-1]) > 2:
+                other_tails.add(ow[-1].lower())
+        other_tails -= {tail, full}
         out = []
         for path, role in cand.items():
             for line, owner, text, m in self._occurrences(idx, path, pat):
                 if path == own["path"] and line == r["line"]:
                     continue
+                raw = m.group(1) or ""
+                recv = raw.lower()
+                if raw[:1].isupper() and raw != r["parent"] and recv not in receivers:
+                    continue            # `OtherClass.name(...)`: a static member of something else
+                if ambiguous:
+                    rwords = split_identifier(raw)
+                    rtail = rwords[-1].lower() if rwords else ""
+                    named = bool(recv) and (recv == full or recv in receivers or (len(tail) > 2 and rtail == tail))
+                    theirs = bool(recv) and not named and (recv in other_tails or rtail in other_tails)
+                    if theirs or (not named and (builtin or path not in typed_paths or recv in ("this", "super", ""))):
+                        skipped.add(path)
+                        continue
                 sc = self._occ_cache[(idx.db_path, path)][1]
                 after = sc.code[m.end():m.end() + 3].lstrip()
                 out.append({"path": path, "role": role, "line": line, "from": owner,
                             "kind": "call" if after.startswith("(") else "ref", "text": text})
-                if len(out) >= 200:
-                    return out
+                if len(out) >= 3000:
+                    break
+        if info is not None and ambiguous:
+            info.update(shared_with=others, builtin=builtin,
+                        skipped_files=len(skipped - {s["path"] for s in out}))
         return out
 
     def _foreign_imports(self, idx: Index, other: Index) -> list:
