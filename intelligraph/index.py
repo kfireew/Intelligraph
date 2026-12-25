@@ -16,13 +16,13 @@ import threading
 import time
 from bisect import bisect_right
 
-from . import scan_js, scan_py
+from . import scan_js, scan_md, scan_py
 from .textutil import norm_path, terms_of
 
-SCHEMA_VERSION = "6"
+SCHEMA_VERSION = "7"
 
 LANG_BY_EXT = dict(scan_js.LANG_BY_EXT)
-LANG_BY_EXT.update({".py": "py", ".pyi": "py"})
+LANG_BY_EXT.update({".py": "py", ".pyi": "py", ".md": "md", ".mdx": "md"})
 JS_EXTS = (".ts", ".tsx", ".d.ts", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
 
 SKIP_DIRS = frozenset("""
@@ -44,6 +44,7 @@ _SIDE_RE = re.compile(
 )
 
 ROLE_SOURCE, ROLE_TEST, ROLE_SIDE = 0, 1, 2
+LAYER_FILE_MTIME = -1.0      # files.mtime marker for files known only through an ingested layer
 
 _EXHAUSTIVE_BEFORE = re.compile(
     r"(?:Record<\s*|\bin\s+(?:keyof\s+)?(?:typeof\s+)?|Object\.(?:keys|values|entries)\(\s*"
@@ -66,7 +67,7 @@ CREATE TABLE IF NOT EXISTS exports(file_id INTEGER, name TEXT, local TEXT);
 CREATE INDEX IF NOT EXISTS exports_file ON exports(file_id);
 CREATE TABLE IF NOT EXISTS imports(
   file_id INTEGER, line INTEGER, spec TEXT, target INTEGER, names TEXT,
-  reexport INTEGER, star INTEGER);
+  reexport INTEGER, star INTEGER, end INTEGER);
 CREATE INDEX IF NOT EXISTS imports_file ON imports(file_id);
 CREATE INDEX IF NOT EXISTS imports_target ON imports(target);
 CREATE INDEX IF NOT EXISTS imports_spec ON imports(spec);
@@ -89,7 +90,7 @@ CREATE INDEX IF NOT EXISTS notes_key ON notes(key);
 def file_role(path: str) -> int:
     if _TEST_RE.search(path):
         return ROLE_TEST
-    if _SIDE_RE.search(path):
+    if _SIDE_RE.search(path) or path.lower().endswith((".md", ".mdx")):
         return ROLE_SIDE
     return ROLE_SOURCE
 
@@ -99,6 +100,14 @@ def lang_of(path: str) -> str:
     if low.endswith(".d.ts"):
         return "ts"
     return LANG_BY_EXT.get(os.path.splitext(low)[1], "")
+
+
+def scan_text(text: str, lang: str):
+    if lang == "py":
+        return scan_py.scan(text, lang)
+    if lang == "md":
+        return scan_md.scan(text, lang)
+    return scan_js.scan(text, lang)
 
 
 def read_text(path: str) -> str:
@@ -241,7 +250,7 @@ class Index:
             known = {r["path"]: (r["id"], r["mtime"], r["size"])
                      for r in conn.execute("SELECT id, path, mtime, size FROM files")}
             present = set(paths)
-            removed = [p for p in known if p not in present]
+            removed = [p for p in known if p not in present and known[p][1] != LAYER_FILE_MTIME]
             for p in removed:
                 self._drop_file(conn, known[p][0])
             changed: list[tuple] = []
@@ -346,8 +355,7 @@ class Index:
             text = read_text(self.abspath(rel))
         except OSError:
             return None
-        lang = lang_of(rel)
-        return scan_py.scan(text, lang) if lang == "py" else scan_js.scan(text, lang)
+        return scan_text(text, lang_of(rel))
 
     def _scan_file(self, conn, rel: str, mtime: float, size: int, scans: dict):
         lang = lang_of(rel)
@@ -357,10 +365,10 @@ class Index:
             return None
         if "\x00" in text[:2000]:
             return None
-        if lang != "py" and size > 20000 and text.count("\n") < size / 2000:
+        if lang not in ("py", "md") and size > 20000 and text.count("\n") < size / 2000:
             return None     # minified bundle
         try:
-            sc = scan_py.scan(text, lang) if lang == "py" else scan_js.scan(text, lang)
+            sc = scan_text(text, lang)
         except RecursionError:
             return None
         row = conn.execute("SELECT id FROM files WHERE path=?", (rel,)).fetchone()
@@ -410,8 +418,9 @@ class Index:
                 names.append(["*", im.ns])
             elif im.ns and lang == "py":
                 names.append(["*", im.ns])
-            imp_rows.append((fid, im.line, im.spec, None, json.dumps(names), int(im.reexport), int(im.star)))
-        conn.executemany("INSERT INTO imports VALUES(?,?,?,?,?,?,?)", imp_rows)
+            imp_rows.append((fid, im.line, im.spec, None, json.dumps(names), int(im.reexport), int(im.star),
+                             max(im.end, im.line)))
+        conn.executemany("INSERT INTO imports VALUES(?,?,?,?,?,?,?,?)", imp_rows)
         scans[fid] = sc
         return fid
 
@@ -536,12 +545,15 @@ class Index:
     def _extract_refs(self, conn, fid: int, sc, resolver: "_ExportResolver"):
         conn.execute("DELETE FROM refs WHERE file_id=? AND layer='scan'", (fid,))
         lang = sc.lang
+        if lang == "md":
+            return
         is_py = lang == "py"
         scope: dict[str, tuple] = {}      # local name -> (file_id, qname)
         ns_scope: dict[str, int] = {}     # namespace local -> file id
         import_lines: dict[int, None] = {}
-        for r in conn.execute("SELECT line, target, names, reexport FROM imports WHERE file_id=?", (fid,)).fetchall():
-            import_lines[r["line"]] = None
+        for r in conn.execute("SELECT line, end, target, names, reexport FROM imports WHERE file_id=?", (fid,)).fetchall():
+            for ln in range(r["line"], (r["end"] or r["line"]) + 1):
+                import_lines[ln] = None
             target = r["target"]
             if target is None or r["reexport"]:
                 continue
@@ -608,18 +620,29 @@ class Index:
                 after = text[col + len(name):]
                 member = ""
                 if name in ns_scope:
-                    mm = re.match(r"\s*\.\s*([A-Za-z_$][\w$]*)", after)
-                    if not mm:
-                        if line in import_lines:
-                            continue
-                        rows.append((fid, line, owner[line], ns_scope[name], "", "", "ref", 0))
+                    cur, rest, done = ns_scope[name], after, False
+                    for _ in range(5):
+                        mm = re.match(r"\s*\.\s*([A-Za-z_$][\w$]*)", rest)
+                        if not mm:
+                            if line not in import_lines:
+                                rows.append((fid, line, owner[line], cur, "", "", "ref", 0))
+                            done = True
+                            break
+                        hit = resolver.resolve(cur, mm.group(1))
+                        if hit and hit[1] != "*":
+                            to_file, to_name = hit
+                            after = rest[mm.end():]
+                            break
+                        nxt = hit[0] if hit else (resolver.py_submodule(cur, mm.group(1)) if is_py else None)
+                        if nxt is None:
+                            rows.append((fid, line, owner[line], cur, "", mm.group(1), "member", 0))
+                            done = True
+                            break
+                        cur, rest = nxt, rest[mm.end():]
+                    else:
+                        done = True
+                    if done:
                         continue
-                    hit = resolver.resolve(ns_scope[name], mm.group(1))
-                    if not hit or hit[1] == "*":
-                        rows.append((fid, line, owner[line], ns_scope[name], "", mm.group(1), "member", 0))
-                        continue
-                    to_file, to_name = hit
-                    after = after[mm.end():]
                 else:
                     to_file, to_name = scope[name]
                     mm = re.match(r"\s*\??\.\s*([A-Za-z_$][\w$]*)", after)
@@ -689,8 +712,11 @@ def _classify(before: str, after: str, lang: str, member: str) -> str:
     a = after.lstrip()
     if b.endswith("new"):
         return "new"
-    if b.endswith(("extends", "implements")) or (lang == "py" and re.search(r"class\s+\w+\([^)]*$", b)):
-        return "extends"
+    if lang == "py":
+        if re.search(r"class\s+\w+\([^)]*$", b):
+            return "extends"
+    elif b.endswith(("extends", "implements")):
+        return "extends" if re.search(r"\b(?:class|interface)\b", b) else "type"
     if b.endswith("<") or b.endswith("</"):
         if lang in ("tsx", "jsx") and (b.endswith("</") or not re.search(r"[\w$>\])]\s*<$", b)):
             return "jsx"
@@ -826,21 +852,33 @@ class SpecResolver:
         cands = self.py_suffix.get(spec)
         if not cands:
             return None
-        if len(cands) == 1:
-            return cands[0][1]
-        # several modules share this dotted suffix: prefer the closest one
-        best, best_score = None, -1
+        # An absolute import names a top-level package: the directory that
+        # holds it must be an import root (not itself a package), or the
+        # importing script's own directory.
+        from_dir = from_path.rsplit("/", 1)[0] if "/" in from_path else ""
         fparts = from_path.split("/")
+        depth = spec.count(".") + 1
+        best, best_key = None, None
         for p, i in cands:
-            score = 0
-            for a, b in zip(p.split("/"), fparts):
+            mod = p.rsplit(".", 1)[0]
+            if mod.endswith("/__init__"):
+                mod = mod[: -len("/__init__")]
+            mparts = mod.split("/")
+            prefix = "/".join(mparts[: len(mparts) - depth])
+            if prefix == from_dir:
+                rank = 0
+            elif prefix and f"{prefix}/__init__.py" in self.files:
+                continue
+            else:
+                rank = 1 if prefix in ("", "src", "lib", "python") else 2
+            common = 0
+            for a, b in zip(mparts, fparts):
                 if a != b:
                     break
-                score += 1
-            exact = p.rsplit(".", 1)[0].replace("/__init__", "").replace("/", ".") == spec
-            score = score * 2 + (1 if exact else 0)
-            if score > best_score:
-                best, best_score = i, score
+                common += 1
+            key = (rank, -common, len(prefix))
+            if best_key is None or key < best_key:
+                best, best_key = i, key
         return best
 
 

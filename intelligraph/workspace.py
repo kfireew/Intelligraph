@@ -1,0 +1,205 @@
+"""A workspace: the set of repositories one server (or CLI call) answers for.
+
+Repositories come from, in order:
+  1. the project the agent is working in (git root of the working directory),
+  2. `.intelligraph.json` in that project (`{"repos": ["../shared-lib", ...]}`),
+  3. `INTELLIGRAPH_REPOS` (paths separated by the OS path separator),
+  4. explicit `--repo` arguments.
+
+Indexes live under `~/.intelligraph/index/` (override with INTELLIGRAPH_HOME),
+never inside the repositories themselves.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sys
+import threading
+import time
+
+from .index import Index
+from .query import Engine
+from .textutil import norm_path
+
+CONFIG_NAME = ".intelligraph.json"
+STALE_AFTER_S = 20.0
+
+
+def home_dir() -> str:
+    return os.environ.get("INTELLIGRAPH_HOME") or os.path.join(os.path.expanduser("~"), ".intelligraph")
+
+
+def log(msg: str):
+    """Diagnostics go to stderr and a log file — never to stdout, which the
+    MCP transport owns."""
+    line = f"[intelligraph {time.strftime('%H:%M:%S')}] {msg}"
+    try:
+        print(line, file=sys.stderr, flush=True)
+    except Exception:
+        pass
+    try:
+        d = os.path.join(home_dir(), "logs")
+        os.makedirs(d, exist_ok=True)
+        path = os.path.join(d, "server.log")
+        if os.path.exists(path) and os.path.getsize(path) > 2_000_000:
+            os.replace(path, path + ".1")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+
+def find_project_root(start: str) -> str:
+    """Nearest ancestor holding `.intelligraph.json` or `.git`; else `start`."""
+    cur = os.path.abspath(start)
+    first_git = None
+    while True:
+        if os.path.exists(os.path.join(cur, CONFIG_NAME)):
+            return cur
+        if first_git is None and os.path.exists(os.path.join(cur, ".git")):
+            first_git = cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    return first_git or os.path.abspath(start)
+
+
+def load_config(root: str) -> dict:
+    path = os.path.join(root, CONFIG_NAME)
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def index_path(root: str) -> str:
+    root = norm_path(os.path.abspath(root))
+    digest = hashlib.sha1(root.lower().encode("utf-8")).hexdigest()[:10]
+    base = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in os.path.basename(root.rstrip("/")) or "repo")
+    return os.path.join(home_dir(), "index", f"{base}-{digest}.db")
+
+
+class Workspace:
+    def __init__(self, cwd: str | None = None, extra_repos: list[str] | None = None, use_config: bool = True):
+        self.cwd = os.path.abspath(cwd or os.getcwd())
+        self.primary_root = find_project_root(self.cwd)
+        self.config = load_config(self.primary_root) if use_config else {}
+        self.indexes: list[Index] = []
+        self.missing: list[str] = []
+        self._lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+        self._last_check = 0.0
+        self._ready = threading.Event()
+        seen = set()
+
+        def add(path: str, name: str = ""):
+            if not path:
+                return
+            full = path if os.path.isabs(path) else os.path.join(self.primary_root, path)
+            full = norm_path(os.path.abspath(os.path.expanduser(full)))
+            key = full.lower()
+            if key in seen:
+                return
+            if not os.path.isdir(full):
+                self.missing.append(full)
+                return
+            seen.add(key)
+            used = {i.name for i in self.indexes}
+            nm = name or os.path.basename(full.rstrip("/")) or "repo"
+            base, k = nm, 2
+            while nm in used:
+                nm, k = f"{base}-{k}", k + 1
+            self.indexes.append(Index(full, index_path(full), nm))
+
+        add(self.primary_root, str(self.config.get("name") or ""))
+        for entry in self.config.get("repos") or []:
+            if isinstance(entry, str):
+                add(entry)
+            elif isinstance(entry, dict):
+                add(str(entry.get("path") or ""), str(entry.get("name") or ""))
+        for p in (os.environ.get("INTELLIGRAPH_REPOS") or "").split(os.pathsep):
+            add(p.strip())
+        for p in extra_repos or []:
+            add(p)
+        self.engine = Engine(self.indexes, primary=self.indexes[0] if self.indexes else None)
+
+    # ── building ───────────────────────────────────────────────────
+    def build(self, full: bool = False, layers: bool = True) -> list[dict]:
+        """Synchronous build of every repository (CLI use)."""
+        out = []
+        for idx in self.indexes:
+            out.append(self._build_one(idx, full, layers))
+        self._last_check = time.time()
+        self._ready.set()
+        return out
+
+    def _build_one(self, idx: Index, full: bool = False, layers: bool = True) -> dict:
+        stats = {"repo": idx.name, "root": idx.root}
+        try:
+            stats.update(idx.build(full=full))
+            if layers:
+                from . import layers as _layers
+                stats["layers"] = _layers.ingest_all(idx)
+        except Exception as e:  # a broken repo must not take the others down
+            idx.build_state.update(phase="idle", error=f"{type(e).__name__}: {e}")
+            stats["error"] = f"{type(e).__name__}: {e}"
+            log(f"build failed for {idx.name}: {type(e).__name__}: {e}")
+        return stats
+
+    def build_async(self):
+        """Start (or re-start) an incremental build in the background."""
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                return
+            self._last_check = time.time()
+
+            def run():
+                t0 = time.time()
+                for idx in self.indexes:
+                    st = self._build_one(idx)
+                    if st.get("scanned") or st.get("error"):
+                        log(f"indexed {st}")
+                self._ready.set()
+                self._last_check = time.time()
+                if time.time() - t0 > 1:
+                    log(f"build pass took {time.time() - t0:.1f}s")
+
+            self._thread = threading.Thread(target=run, name="intelligraph-build", daemon=True)
+            self._thread.start()
+
+    def wait_ready(self, timeout: float) -> bool:
+        """Block until the first build pass has finished (or timeout)."""
+        return self._ready.wait(timeout)
+
+    def building(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def touch(self):
+        """Called before each query: re-check for changed files when the last
+        check is older than a few seconds. Non-blocking."""
+        if not self._ready.is_set():
+            return
+        if time.time() - self._last_check > STALE_AFTER_S:
+            self.build_async()
+
+    def status(self) -> str:
+        lines = []
+        for idx in self.indexes:
+            c = idx.conn()
+            nf = c.execute("SELECT COUNT(*) FROM files").fetchone()[0]
+            ns = c.execute("SELECT COUNT(*) FROM symbols").fetchone()[0]
+            nr = c.execute("SELECT COUNT(*) FROM refs").fetchone()[0]
+            st = idx.build_state
+            state = "ready" if st["phase"] == "idle" and idx.is_built() else st["phase"]
+            if st.get("error"):
+                state = "error: " + st["error"]
+            layers = idx.meta("layers") or "scan"
+            lines.append(f"{idx.name}: {idx.root} — {nf} files, {ns} symbols, {nr} references [{state}; layers: {layers}]")
+        for m in self.missing:
+            lines.append(f"missing: {m} (listed in the configuration but not found)")
+        return "\n".join(lines) or "no repositories"

@@ -132,6 +132,7 @@ class Imp:
     reexport: bool = False                      # `export ... from`
     star: bool = False                          # `export * from`
     type_only: bool = False
+    end: int = 0                                # last line of the statement
 
 
 @dataclass
@@ -150,7 +151,7 @@ class FileScan:
 
 _DECL = re.compile(
     r"^(?P<export>export\s+)?(?P<default>default\s+)?(?:declare\s+)?(?:abstract\s+)?(?P<async>async\s+)?"
-    r"(?P<kw>function\s*\*?|class|interface|type|const\s+enum|enum|namespace|module|const|let|var)"
+    r"(?P<kw>function(?:\s*\*)?|class|interface|type|const\s+enum|enum|namespace|module|const|let|var)"
     r"(?:\s+(?P<name>" + IDENT + r"))?"
 )
 _EXPORT_DEFAULT_EXPR = re.compile(r"^export\s+default\s+(?:new\s+)?(?:[\w$.]+\()*\s*(" + IDENT + r")")
@@ -164,7 +165,8 @@ _REQUIRE = re.compile(
 _CJS_EXPORT = re.compile(r"^(?:module\.)?exports\.(" + IDENT + r")\s*=", re.M)
 _CJS_EXPORT_OBJ = re.compile(r"^module\.exports\s*=\s*\{([^}]*)\}", re.M)
 _ARROW_FN = re.compile(
-    r"=\s*(?:async\s*)?(?:<[^=>]*>\s*)?(?:\([^)]*\)|\(|" + IDENT + r")\s*(?::[^=]*)?=>"
+    r"=\s*(?:async\s*)?(?:<[^()]*>\s*)?(?:\([^)]*\)|\(|" + IDENT + r")\s*(?::[^=]*)?=>"
+    r"|=\s*(?:async\s*)?(?:<[^()]*>\s*)?\(\s*$"
     r"|=\s*(?:async\s+)?function\b"
     r"|=\s*[\w$.]+(?:<[^>]*>)?\(\s*(?:async\s*)?(?:function\b|\(|" + IDENT + r"\s*=>)"
 )
@@ -222,7 +224,9 @@ def scan(text: str, lang: str = "ts") -> FileScan:
         while i < limit:
             if depth_end[i] <= base:
                 tail = lines[i].rstrip()
-                if not tail.endswith(_CONT_END) or tail.endswith(("++", "--")):
+                if tail.endswith("=>"):
+                    pass
+                elif not tail.endswith(_CONT_END) or tail.endswith(("++", "--")):
                     j = next_code_line(i)
                     if j >= limit or not lines[j].lstrip().startswith(_CONT_START):
                         return i
@@ -268,7 +272,8 @@ def scan(text: str, lang: str = "ts") -> FileScan:
             kind = "function"
         elif kw in ("const", "let", "var"):
             code_header = " ".join(l.strip() for l in lines[i:min(end, i + 5) + 1])
-            kind = "function" if _ARROW_FN.search(code_header) else ("const" if kw == "const" else "var")
+            is_fn = _ARROW_FN.search(code_header) or _ARROW_FN.search(lines[i].rstrip())
+            kind = "function" if is_fn else ("const" if kw == "const" else "var")
         elif kw == "const enum":
             kind = "enum"
         elif kw == "module":
@@ -388,7 +393,8 @@ def _scan_members(parent: Sym, lines, src_lines, indents, start, end, depth_end,
     is_enum = parent.kind == "enum"
     is_data = parent.kind in ("interface", "type", "const")
     count = 0
-    member_lines = [i for i in range(body + 1, end) if indents[i] == member_indent]
+    member_lines = [i for i in range(body + 1, end)
+                    if indents[i] == member_indent and lines[i].lstrip()[0] not in "})]"]
     member_lines.append(end)
     for k, i in enumerate(member_lines[:-1]):
         ln = lines[i].strip()
@@ -401,9 +407,16 @@ def _scan_members(parent: Sym, lines, src_lines, indents, start, end, depth_end,
         rest = m.group("rest")
         if name in _NOT_MEMBER:
             continue
+        nxt = member_lines[k + 1]
+        j = nxt - 1 if nxt > i else i
+        while j > i and (indents[j] < 0 or lines[j].strip().startswith("@")):
+            j -= 1
         if is_enum:
             kind = "member"
         elif rest in ("(", "<"):
+            kind = "method"
+        elif rest in ("=", ":") and parent.kind == "class" and (
+                _ARROW_FN.search(ln) or (j > i and _ARROW_FN.search(" ".join(x.strip() for x in lines[i:min(j, i + 8) + 1])))):
             kind = "method"
         elif rest == "=" and _ARROW_FN.search(ln):
             kind = "method"
@@ -413,11 +426,6 @@ def _scan_members(parent: Sym, lines, src_lines, indents, start, end, depth_end,
                 continue
         if parent.kind == "const" and rest not in (":", "(", ",", ""):
             continue
-        # end of this member: the line before the next member at the same indent
-        nxt = member_lines[k + 1]
-        j = nxt - 1 if nxt > i else i
-        while j > i and (indents[j] < 0 or lines[j].strip().startswith("@")):
-            j -= 1
         if kind in ("member", "prop") and j > i and depth_end[i] <= (depth_end[i - 1] if i else 0):
             j = i
         out.append(Sym(name=name, kind=kind, line=i + 1, end=j + 1, parent=parent.name,
@@ -458,7 +466,7 @@ def _scan_imports(text: str, code: str, line_starts: list, exports: dict) -> lis
         if not live(m, "import"):
             continue
         clause = m.group(2).strip()
-        imp = Imp(spec=m.group(4), line=line_of(m.start()), type_only=bool(m.group(1)))
+        imp = Imp(spec=m.group(4), line=line_of(m.start()), type_only=bool(m.group(1)), end=line_of(m.end() - 1))
         brace = re.search(r"\{([^}]*)\}", clause, re.S)
         if brace:
             imp.names = _parse_names(brace.group(1))
@@ -477,7 +485,7 @@ def _scan_imports(text: str, code: str, line_starts: list, exports: dict) -> lis
     for m in _EXPORT_STAR.finditer(text):
         if not live(m, "export"):
             continue
-        imp = Imp(spec=m.group(3), line=line_of(m.start()), reexport=True)
+        imp = Imp(spec=m.group(3), line=line_of(m.start()), reexport=True, end=line_of(m.end() - 1))
         if m.group(1):
             imp.ns = m.group(1)
             exports[m.group(1)] = m.group(1)
@@ -490,7 +498,7 @@ def _scan_imports(text: str, code: str, line_starts: list, exports: dict) -> lis
         names = _parse_names(m.group(2))
         if m.group(4):
             imports.append(Imp(spec=m.group(4), line=line_of(m.start()), names=names,
-                               reexport=True, type_only=bool(m.group(1))))
+                               reexport=True, type_only=bool(m.group(1)), end=line_of(m.end() - 1)))
         else:
             for local, exported in names:
                 exports[exported] = local

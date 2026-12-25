@@ -159,13 +159,20 @@ def scan(text: str, lang: str = "py") -> FileScan:
             if not bits:
                 continue
             mod = bits[0]
-            local = bits[2] if len(bits) >= 3 and bits[1] == "as" else mod.split(".")[0]
-            if re.fullmatch(r"[\w.]+", mod):
-                imports.append(Imp(spec=mod, line=line_of(m.start()), ns=local))
+            if not re.fullmatch(r"[\w.]+", mod):
+                continue
+            if len(bits) >= 3 and bits[1] == "as":
+                imports.append(Imp(spec=mod, line=line_of(m.start()), ns=bits[2]))
+            else:
+                # `import a.b.c` binds the name `a`; a.b.c is still a dependency
+                top = mod.split(".")[0]
+                imports.append(Imp(spec=top, line=line_of(m.start()), ns=top))
+                if top != mod:
+                    imports.append(Imp(spec=mod, line=line_of(m.start())))
     for m in _FROM.finditer(code):
         mod = m.group(1)
         clause = m.group(2).strip("()")
-        imp = Imp(spec=mod, line=line_of(m.start()))
+        imp = Imp(spec=mod, line=line_of(m.start()), end=line_of(m.end() - 1))
         for part in clause.replace("\n", " ").split(","):
             bits = part.strip().split()
             if not bits:

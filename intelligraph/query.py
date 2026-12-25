@@ -16,12 +16,12 @@ import time
 from collections import OrderedDict, defaultdict
 
 from . import scan_js, scan_py
-from .index import ROLE_SIDE, ROLE_SOURCE, ROLE_TEST, Index, lang_of, read_text
+from .index import ROLE_SIDE, ROLE_SOURCE, ROLE_TEST, Index, lang_of, read_text, scan_text
 from .textutil import clip, est_tokens, identifiers_in, norm_path, query_terms, split_identifier, stem
 
 KIND_WEIGHT = {
     "class": 1.0, "function": 1.0, "interface": 1.0, "type": 1.0, "enum": 1.0, "namespace": 0.9,
-    "const": 0.9, "var": 0.8, "method": 0.85, "prop": 0.55, "member": 0.6,
+    "const": 0.9, "var": 0.8, "method": 0.85, "prop": 0.55, "member": 0.6, "section": 0.5,
 }
 ROLE_WEIGHT = {ROLE_SOURCE: 1.0, ROLE_SIDE: 0.6, ROLE_TEST: 0.45}
 CALLABLE = ("function", "method", "class")
@@ -209,7 +209,7 @@ class Engine:
         if not hits:
             return None, []
         top = hits[0]
-        alts = [h for h in hits[1:] if h.row["name"].lower() == top.row["name"].lower()][:6]
+        alts = [h for h in hits[1:] if h.row["name"] == top.row["name"] and h.row["parent"] == top.row["parent"]][:6]
         return top, alts
 
     def _refresh(self, idx: Index, rels):
@@ -444,18 +444,22 @@ class Engine:
         elif members and r["kind"] == "class":
             head = idx.read_lines(r["path"], r["line"], r["line"] + 2)
             lines.extend(f"{r['line'] + i}| {clip_code(l)}" for i, l in enumerate(head))
-            lines.append(f"… {n} lines; members:")
-            shown = 0
-            budget = max_lines
             methods = [m for m in members if m["kind"] == "method"]
             props = [m for m in members if m["kind"] != "method"]
-            for m in methods[:budget]:
-                lines.append(f"  {m['name']}  {m['line']}-{m['end']}")
-                shown += 1
-            if len(methods) > budget:
-                lines.append(f"  … {len(methods) - budget} more methods")
+            lines.append(f"… {n} lines, {len(methods)} methods (name:line):")
+            cap = 70
+            row = []
+            for m in methods[:cap]:
+                row.append(f"{m['name']}:{m['line']}")
+                if len(row) == 6:
+                    lines.append("  " + ", ".join(row))
+                    row = []
+            if row:
+                lines.append("  " + ", ".join(row))
+            if len(methods) > cap:
+                lines.append(f"  … {len(methods) - cap} more — find <name> to locate one")
             if props:
-                lines.append("  props: " + clip(", ".join(p["name"] for p in props), 300))
+                lines.append("  props: " + clip(", ".join(p["name"] for p in props), 240))
             lines.append(f"→ show {r['name']}.<member> for one member")
         else:
             head_n = max_lines - 8
@@ -465,7 +469,7 @@ class Engine:
         # relations footer
         if r["nrefs"]:
             lines.append(f"used by: {r['nrefs']} refs in {r['nfiles']} files → usages {r['qname']}")
-        calls = self._callees(idx, r, limit=10)
+        calls = self._callees(idx, r, limit=6 if r["kind"] == "class" else 10)
         if calls:
             lines.append("uses: " + ", ".join(calls))
         if alts:
@@ -495,7 +499,7 @@ class Engine:
             " AND r.kind != 'import' AND NOT (r.to_file = ? AND r.to_name = ?)"
             " AND s.kind IN ('function','method','class','const','var','enum')"
             " GROUP BY r.to_file, r.to_name ORDER BY (r.kind IN ('call','new','jsx')) DESC, first LIMIT 40",
-            (fid, qname, like if kind in ("class", "namespace") else "\x00", fid, qname)).fetchall()
+            (fid, qname, like if kind in ("class", "namespace") else qname, fid, qname)).fetchall()
 
     def _outline(self, idx: Index, row, others=()) -> str:
         c = idx.conn()
@@ -610,13 +614,16 @@ class Engine:
                     lines.append(f"{p}:{s['line']}{tag} [{s['kind']}{by}]"
                                  f"{' in ' + s['from'] if s['from'] else ''}: {clip(self._line_text(s), 100)}")
                 continue
-            parts = []
             per_owner: dict = OrderedDict()
             for s in v:
-                per_owner.setdefault((s["from"], s["kind"]), []).append(s["line"])
-            for (owner, kind), lns in list(per_owner.items())[:6]:
-                lnstr = ",".join(str(x) for x in lns[:4]) + ("…" if len(lns) > 4 else "")
-                parts.append(f"{lnstr} {kind}" + (f" in {owner}" if owner else ""))
+                per_owner.setdefault(s["from"], []).append(s)
+            parts = []
+            for owner, ss in list(per_owner.items())[:6]:
+                lns = sorted({s["line"] for s in ss})
+                lnstr = ",".join(str(x) for x in lns[:5]) + ("…" if len(lns) > 5 else "")
+                kinds = {s["kind"] for s in ss}
+                note = " extends" if "extends" in kinds else ""
+                parts.append(f"{owner or '(top level)'} {lnstr}{note}")
             more = f" · +{len(per_owner) - 6} more" if len(per_owner) > 6 else ""
             lines.append(f"{p}{tag} ({len(v)}): " + " · ".join(parts) + more)
         if len(groups) > limit:
@@ -709,8 +716,7 @@ class Engine:
             text = read_text(full)
         except OSError:
             return None
-        lang = lang_of(rel)
-        sc = scan_py.scan(text, lang) if lang == "py" else scan_js.scan(text, lang)
+        sc = scan_text(text, lang_of(rel))
         self._occ_cache[key] = (mtime, sc, text)
         while len(self._occ_cache) > 300:
             self._occ_cache.popitem(last=False)
@@ -759,43 +765,79 @@ class Engine:
                     return out
         return out
 
+    def _foreign_imports(self, idx: Index, other: Index) -> list:
+        """Imports in `other` that are unresolved there but resolve into `idx`
+        (through one of its package names, or a Python top-level package)."""
+        key = ("fi", idx.db_path, other.db_path, idx.meta("built_at"), other.meta("built_at"))
+        cached = self._occ_cache.get(key)
+        if cached is not None:
+            return cached
+        from .index import SpecResolver
+        conn = idx.conn()
+        files = {r["path"]: r["id"] for r in conn.execute("SELECT id, path FROM files")}
+        resolver = SpecResolver(conn, files)
+        pkgs = [p["name"] for p in conn.execute("SELECT name FROM packages") if p["name"]]
+        out = []
+        for row in other.conn().execute(
+                "SELECT i.spec, i.names, f.path, f.role, f.lang FROM imports i JOIN files f ON f.id = i.file_id"
+                " WHERE i.target IS NULL").fetchall():
+            spec = row["spec"]
+            if not spec or spec.startswith("."):
+                continue
+            if row["lang"] == "py":
+                tgt = resolver.resolve("", spec, "py")
+            elif any(spec == p or spec.startswith(p + "/") for p in pkgs):
+                tgt = resolver.resolve("", spec, row["lang"])
+            else:
+                continue
+            if tgt is not None:
+                out.append((row["path"], row["role"], json.loads(row["names"]), tgt))
+        self._occ_cache[key] = out
+        return out
+
+    def _export_resolver(self, idx: Index):
+        key = ("er", idx.db_path, idx.meta("built_at"))
+        res = self._occ_cache.get(key)
+        if res is None:
+            from .index import _ExportResolver
+            res = self._occ_cache[key] = _ExportResolver(idx.conn())
+        return res
+
     def _cross_repo(self, idx: Index, r) -> list:
-        """Usages in *other* registered repositories that import this symbol
-        through one of this repository's package names."""
+        """Usages in *other* repositories of the workspace that import this
+        symbol from this repository."""
         if len(self.indexes) < 2:
             return []
-        pkgs = [p["name"] for p in idx.conn().execute("SELECT name FROM packages").fetchall() if p["name"]]
-        if not pkgs:
-            return []
-        out = []
+        from .index import _EXHAUSTIVE_BEFORE, _classify
+        want = (r["file_id"], r["qname"])
         name = r["name"]
+        resolver = self._export_resolver(idx)
+        out = []
         for other in self.indexes:
             if other is idx:
                 continue
-            oc = other.conn()
-            for pkg in pkgs:
-                rows = oc.execute(
-                    "SELECT i.file_id, i.names, f.path, f.role FROM imports i JOIN files f ON f.id = i.file_id"
-                    " WHERE i.target IS NULL AND (i.spec = ? OR i.spec LIKE ?)", (pkg, pkg + "/%")).fetchall()
-                for row in rows:
-                    locals_ = [loc for imp, loc in json.loads(row["names"]) if imp == name]
-                    ns = [loc for imp, loc in json.loads(row["names"]) if imp == "*"]
-                    pats = [re.escape(l) for l in locals_] + [re.escape(n) + r"\s*\.\s*" + re.escape(name) for n in ns]
-                    if not pats:
+            for path, role, names, tgt in self._foreign_imports(idx, other):
+                pats = []
+                for imported, local in names:
+                    if imported == "*":
+                        if resolver.resolve(tgt, name) == want:
+                            pats.append(re.escape(local) + r"\s*\.\s*" + re.escape(name))
+                    elif resolver.resolve(tgt, imported) == want:
+                        pats.append(re.escape(local))
+                if not pats:
+                    continue
+                pat = re.compile(r"(?<![\w$.])(?:" + "|".join(pats) + r")(?![\w$])")
+                for line, owner, text, m in self._occurrences(other, path, pat):
+                    sc = self._occ_cache[(other.db_path, path)][1]
+                    ls = sc.line_starts[line - 1]
+                    code_line = sc.code[ls:].split("\n", 1)[0]
+                    if re.match(r"\s*(import|export|from)\b", code_line):
                         continue
-                    pat = re.compile(r"(?<![\w$.])(?:" + "|".join(pats) + r")(?![\w$])")
-                    for line, owner, text, m in self._occurrences(other, row["path"], pat):
-                        sc = self._occ_cache[(other.db_path, row["path"])][1]
-                        ls = sc.line_starts[line - 1]
-                        before = sc.code[ls:m.start()]
-                        after = sc.code[m.end():m.end() + 80].split("\n")[0]
-                        if re.match(r"\s*(import|export)\b", sc.code[ls:ls + 200].split("\n")[0]):
-                            continue
-                        from .index import _EXHAUSTIVE_BEFORE, _classify
-                        kind = _classify(before, after, sc.lang, "")
-                        flags = 1 if _EXHAUSTIVE_BEFORE.search(before) else 0
-                        out.append({"idx": other, "path": row["path"], "role": row["role"], "line": line,
-                                    "from": owner, "kind": kind, "flags": flags, "text": text})
+                    col = m.start() - ls
+                    kind = _classify(code_line[:col], code_line[col + len(m.group(0)):], sc.lang, "")
+                    flags = 1 if _EXHAUSTIVE_BEFORE.search(code_line[:col]) else 0
+                    out.append({"idx": other, "path": path, "role": role, "line": line,
+                                "from": owner, "kind": kind, "flags": flags, "text": text})
         return out
 
     # ── map ────────────────────────────────────────────────────────
@@ -805,7 +847,18 @@ class Engine:
         if path in (".", "/"):
             path = ""
         if not path:
-            parts = [self._map_repo(idx) for idx in self._select(repo)]
+            chosen = self._select(repo)
+            if repo or len(chosen) == 1:
+                return note + "\n\n".join(self._map_repo(idx) for idx in chosen)
+            parts = [self._map_repo(self.primary)]
+            others = [i for i in chosen if i is not self.primary]
+            if others:
+                lines = ["other repositories in this workspace (pass repo=<name> to any tool):"]
+                for i in others:
+                    nf = i.conn().execute("SELECT COUNT(*) FROM files").fetchone()[0]
+                    pk = [p["name"] for p in i.conn().execute("SELECT name FROM packages WHERE name != '' LIMIT 4")]
+                    lines.append(f"  {i.name} — {i.root} · {nf} files" + (f" · provides {', '.join(pk)}" if pk else ""))
+                parts.append("\n".join(lines))
             return note + "\n\n".join(parts)
         for idx in self._select(repo):
             rel = path
@@ -855,6 +908,13 @@ class Engine:
         if hubs:
             lines.append("most used: " + " · ".join(
                 f"{h['qname']} ({h['nfiles']} files, {self.path(idx, h['path'])}:{h['line']})" for h in hubs))
+        flows = [n["text"] for n in c.execute("SELECT text FROM notes WHERE kind='flow' LIMIT 4")]
+        if flows:
+            lines.append("main flows: " + " | ".join(flows))
+        areas = [n["text"] for n in c.execute("SELECT text FROM notes WHERE kind='area' LIMIT 8")]
+        if areas:
+            lines.append("areas:")
+            lines.extend("  " + clip(a, 160) for a in areas)
         entries = c.execute(
             "SELECT f.path, COUNT(*) n FROM files f LEFT JOIN imports i ON i.target = f.id"
             " WHERE f.role=0 AND (f.path LIKE '%main.%' OR f.path LIKE '%index.%' OR f.path LIKE '%app.%'"
