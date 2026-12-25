@@ -192,7 +192,12 @@ class _Module:
     def fact_sheet(self, budget_tokens: int) -> str:
         """What the model is shown about this module. Also the yardstick its text is checked against."""
         d = self.dir
-        out = [f"MODULE {d or '.'} ({len(self.files)} file{'s' if len(self.files) != 1 else ''})", "FILES"]
+        # what the whole code base is: without it a small model names the module after whatever
+        # library its files mention ("middleware for a Redux store")
+        about = self.idx.conn().execute(
+            "SELECT text FROM notes WHERE key='' AND kind='summary' AND layer!='llm' LIMIT 1").fetchone()
+        out = [f"PROJECT {self.idx.name}" + (f": {clip(about['text'], 160)}" if about else ""),
+               f"MODULE {d or '.'} ({len(self.files)} file{'s' if len(self.files) != 1 else ''})", "FILES"]
         for f in self.files[:25]:
             out.append(f"- {os.path.basename(f['path'])} ({f['nlines']} lines): {', '.join(self.tops[f['id']])}")
         if len(self.files) > 25:
@@ -246,13 +251,14 @@ BRIEF_PROMPT = """You document one module of a codebase for a developer who has 
 Use only the LISTING in the user message. Do not guess. Do not mention anything that is not in the listing.
 
 Reply in exactly this form and nothing else:
-PURPOSE: one or two plain sentences saying what the module is for.
+PURPOSE: one or two plain sentences saying what this module is for within the PROJECT named in the listing.
 - three to five short points on how it works or how it is used, one per line
 Put code names in `backticks`, spelled exactly as in the listing. No headings, no praise, no advice."""
 
-API_PROMPT = """For each definition below, write one line saying what it does:
-NAME: at most 20 plain words, based only on the code shown.
-If the code shown is not enough to tell, write NAME: ?
+API_PROMPT = """Each "### name" block below shows one definition. For each, write one line: the name, a colon,
+then at most 20 plain words saying what it does, based only on the code shown. Example of the form:
+parseDate: Turns an ISO date string into a Date, or returns null when it is not valid.
+If the code shown is not enough to tell, write the name, a colon and a question mark.
 One line per definition, in the same order, nothing else."""
 
 OVERVIEW_PROMPT = """You describe the architecture of a codebase from the LISTING of its modules in the user message.
@@ -269,19 +275,33 @@ _PATHISH = re.compile(r"[\w@.-]+(?:/[\w@.-]+)+")
 _WORD = re.compile(r"[A-Za-z_$][\w$]*")
 
 
+# words with a capital inside that are ordinary prose, not names of this code base
+_PROSE_WORDS = {"javascript", "typescript", "ecmascript", "nodejs", "github", "gitlab", "devtools", "websocket",
+                "websockets", "webassembly", "openapi", "graphql", "localstorage", "sessionstorage", "indexeddb"}
+
+
 def _unknown_names(text: str, sheet_words: set[str], sheet: str) -> list[str]:
-    """Code names and paths the text mentions that the model was never shown."""
+    """Code names and paths the text mentions that the model was never shown.
+
+    A name in `backticks` must be in the fact sheet exactly. A capitalised word in running text
+    ("DevTools", "JavaScript") only has to appear in it in some spelling, or be an ordinary word."""
     bad = []
-    names = [m.group(1) for m in _TICK.finditer(text)]
+    ticked = [m.group(1) for m in _TICK.finditer(text)]
     plain = _TICK.sub(" ", text)
-    names += _CODEISH.findall(plain) + _PATHISH.findall(plain)
-    for n in names:
+    low_sheet = None
+    for n in ticked + _CODEISH.findall(plain) + _PATHISH.findall(plain):
+        strict = n in ticked
         n = n.strip().strip("()").rstrip(".,;:")
         if not n or n in sheet:
             continue
         parts = _WORD.findall(n)
         if parts and all(p in sheet_words or len(p) < 3 for p in parts):
             continue
+        if not strict and "/" not in n:
+            if low_sheet is None:
+                low_sheet = sheet.lower()
+            if n.lower() in _PROSE_WORDS or n.lower() in low_sheet:
+                continue
         if n not in bad:
             bad.append(n)
     return bad
@@ -327,7 +347,9 @@ def parse_api_lines(raw: str, names: list[str], shown: str) -> tuple[dict, list]
     want = set(names)
     out, dropped = {}, []
     for ln in raw.replace("\r", "").split("\n"):
-        m = re.match(r"^[\s\-*•\d.)]*`?\**([A-Za-z_$][\w$.]*)\**`?\s*(?:\([^)]*\))?\s*[:—]\s*(.+)$", ln.strip())
+        # small models copy a placeholder from the instructions ("NAME: persist: ...") or echo the "###"
+        ln = re.sub(r"^[\s\-*•#\d.)]*(?:NAME|name|Name)\s*:\s*", "", ln.strip())
+        m = re.match(r"^[\s\-*•#\d.)]*`?\**([A-Za-z_$][\w$.]*)\**`?\s*(?:\([^)]*\))?\s*[:—]\s*(.+)$", ln)
         if not m or m.group(1) not in want or m.group(1) in out:
             continue
         text = m.group(2).strip().strip("*")

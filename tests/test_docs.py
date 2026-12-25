@@ -34,7 +34,7 @@ class FakeModel:
     def complete(self, messages, max_tokens=700, temperature=0.1):
         system, user = messages[0]["content"], messages[1]["content"]
         self.calls.append(user)
-        if "For each definition" in system:
+        if system == docs.API_PROMPT:
             return "parse: Turns a price string into whole cents.\nfmt: ?\nsendInvoice: Emails the invoice."
         if "architecture" in system:
             return ("SUMMARY: The code is split into a cart and a money module.\n"
@@ -130,3 +130,21 @@ def test_reply_formats_small_models_actually_produce():
         assert got["purpose"] == "Runs things." and len(got["how"]) == 2, raw
     got = docs.parse_brief("PURPOSE: Uses `launchMissiles` to run. It also has `run`.\n- calls startEngine first", sheet)
     assert got["purpose"] == "It also has `run`." and got["how"] == [] and len(got["dropped"]) == 2
+
+
+def test_reply_shapes_seen_from_a_small_qwen_are_understood():
+    # Qwen 3.5 9B copied the placeholder of an earlier prompt literally: "NAME: persist: ..."
+    shown = "### persist\nexport const persist = impl\nwindow.localStorage\n### devtools\n__REDUX_DEVTOOLS_EXTENSION__\n"
+    raw = ("NAME: persist: persists state to localStorage with merge and versioning\n"
+           "### devtools: enables Redux DevTools extension integration\n"
+           "- `redux`: dispatches through `inventedHelper`\n"
+           "combine: ?")
+    got, dropped = docs.parse_api_lines(raw, ["persist", "devtools", "redux", "combine"], shown)
+    assert got == {"persist": "persists state to localStorage with merge and versioning",
+                   "devtools": "enables Redux DevTools extension integration"}
+    assert len(dropped) == 1 and "inventedHelper" in dropped[0]
+    # an ordinary word with a capital inside is not an invented code name; a `ticked` name must be exact
+    words = set(docs._WORD.findall(shown))
+    assert docs._unknown_names("Works in plain JavaScript and with the DevTools panel.", words, shown) == []
+    assert docs._unknown_names("Calls `devtoolsImpl` and FooBarBaz.", words, shown) == ["devtoolsImpl", "FooBarBaz"]
+    assert "NAME" not in docs.API_PROMPT
