@@ -71,6 +71,7 @@ export function BranchPanel({ activeProject, onPull, fetchBranches }) {
     setError("");
     try {
       await onPull(pid, selectedBranch);
+      setCurrentBranch(selectedBranch);
     } catch (e) {
       setError(e.message || "Failed to switch branch");
     } finally {
