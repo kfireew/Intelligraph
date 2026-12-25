@@ -25,13 +25,13 @@ of answering the same questions are compared. Tokens are estimated at 3.3 charac
 
 | Repository | Approach | Read the symbol | List its usages | Usage recall | Usage precision |
 |---|---|---:|---:|---:|---:|
-| excalidraw (911 files, 200 symbols) | **intelligraph** | **323 tok** | **156 tok** | 0.996 | **0.985** |
+| excalidraw (911 files, 200 symbols) | **intelligraph** | **323 tok** | **157 tok** | 0.996 | **0.985** |
 | | grep + read the file | 6,535 tok | 809 tok | 1.000 | 0.770 |
 | | previous Intelligraph MCP | 3,415 tok | 939 tok | 0.436 | 0.133 |
-| trpc (1,608 files, 200 symbols) | **intelligraph** | **253 tok** | **133 tok** | 0.997 | **0.939** |
+| trpc (1,608 files, 200 symbols) | **intelligraph** | **253 tok** | **134 tok** | 0.997 | **0.939** |
 | | grep + read the file | 2,245 tok | 3,335 tok | 1.000 | 0.144 |
 | | previous Intelligraph MCP | 1,298 tok | 961 tok | 0.574 | 0.072 |
-| zustand (58 files, 33 symbols) | **intelligraph** | **168 tok** | **126 tok** | 1.000 | **0.912** |
+| zustand (58 files, 33 symbols) | **intelligraph** | **168 tok** | **127 tok** | 1.000 | **0.912** |
 | | grep + read the file | 1,849 tok | 1,043 tok | 1.000 | 0.599 |
 | | previous Intelligraph MCP | 1,566 tok | 946 tok | 1.000 | 0.054 |
 

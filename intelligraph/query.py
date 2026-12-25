@@ -788,14 +788,19 @@ class Engine:
         groups = sorted(show_groups.values(),
                         key=lambda v: (v[0]["role"], idx is not None and v[0]["idx"] is not idx, -len(v), v[0]["path"]))
         limit = max(1, min(int(limit or 12), 40))
-        for v in groups[:limit]:
+        # Files are numbered when there are several: a small model asked "which files" otherwise
+        # loses one while copying, and the numbers can be checked against "in N files" above.
+        numbered = len(groups) > 2
+        for n, v in enumerate(groups[:limit], 1):
             first = v[0]
             p = self.path(first["idx"], first["path"])
             tag = " (test)" if first["role"] == ROLE_TEST else ""
+            num = f"{n}. " if numbered else ""
             if verbose:
-                for s in v:
+                for k, s in enumerate(v):
                     by = " ~name" if s.get("by_name") else ""
-                    lines.append(f"{p}:{s['line']}{tag} [{s['kind']}{by}]"
+                    lead = num if k == 0 else " " * len(num)
+                    lines.append(f"{lead}{p}:{s['line']}{tag} [{s['kind']}{by}]"
                                  f"{' in ' + s['from'] if s['from'] else ''}: {clip(self._line_text(s), 100)}")
                 continue
             per_owner: dict = OrderedDict()
@@ -809,7 +814,7 @@ class Engine:
                 note = " extends" if "extends" in kinds else ""
                 parts.append(f"{owner or '(top level)'} {lnstr}{note}")
             more = f" · +{len(per_owner) - 6} more" if len(per_owner) > 6 else ""
-            lines.append(f"{p}{tag} ({len(v)}): " + " · ".join(parts) + more)
+            lines.append(f"{num}{p}{tag} ({len(v)}): " + " · ".join(parts) + more)
         if len(groups) > limit:
             # the remaining files, path only, grouped by directory: dir/{a.ts,b.ts}
             rest = groups[limit:]
