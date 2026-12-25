@@ -3,6 +3,7 @@ import http.server
 import io
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -515,3 +516,22 @@ def test_init_opencode_adds_the_server_and_lean_agent_without_losing_settings(tm
     assert cli.main(["init", "--opencode", "--cwd", repo]) == 1
     assert open(os.path.join(repo, "opencode.json")).read() == "{ not json"
     assert "could not update opencode.json" in capsys.readouterr().out
+
+
+def test_evidence_says_outright_when_a_name_exists_nowhere(shapes_repo):
+    ws = Workspace(shapes_repo)
+    ws.build()
+    # an invented function: the note comes first, look-alikes are listed, and no code that could pass for it
+    ev = chat.build_evidence(ws.engine, "What does the function renderQuantumShape do?")
+    assert ev.text.startswith('NOT FOUND: "renderQuantumShape"') and "only similar" in ev.text
+    assert not re.search(r"^\d+\| ", ev.text, re.M) and ev.confident and ev.tokens < 450
+    # a technology the code never mentions
+    ev = chat.build_evidence(ws.engine, "How does this project connect to PostgreSQL?")
+    assert ev.text.startswith('NOT FOUND: "PostgreSQL"')
+    # a real symbol plus an absent one: the note, then the real code
+    ev = chat.build_evidence(ws.engine, "Does ShapeKind use Redis?")
+    assert ev.text.startswith('NOT FOUND: "Redis"') and "export enum ShapeKind" in ev.text
+    assert "only similar" not in ev.text
+    # a word inside another word is not an occurrence; an identifier part is
+    assert ws.engine.occurs("Shap") is False and ws.engine.occurs("kinds") is True
+    assert ws.engine.occurs("ShapeKind") is True and ws.engine.occurs("Kafka") is False

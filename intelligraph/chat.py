@@ -126,10 +126,13 @@ def build_evidence(engine, question: str, history: list | None = None, budget_to
             hits.append((hit, why))
 
     names = candidate_names(q)
+    missing = []            # names the question spells out that are not a symbol
     for name in names[:6]:
         hit, _ = engine._resolve_symbol(name, repo)
         if hit and (hit.row["name"].lower() == name.split(".")[-1].lower()):
             take(hit, "named")
+        else:
+            missing.append(name)
     # ... and plain words that are exactly the name of an exported symbol
     # ("how does the persist middleware work" -> the function `persist`)
     plain = 0
@@ -139,9 +142,40 @@ def build_evidence(engine, question: str, history: list | None = None, budget_to
         hit, _ = engine._resolve_symbol(word, repo)
         if (hit and hit.row["name"].lower() == word.lower() and not hit.row["parent"] and hit.row["exported"]
                 and hit.row["kind"] in ("function", "class", "const", "interface", "type", "enum")):
-            take(hit, "named")
+            take(hit, "plain")
             plain += 1
     paths = [m.group(0) for m in _PATH_RE.finditer(q)]
+    # A name that exists nowhere is the most useful thing to tell a small model: without it, the
+    # nearest matches below read as if they were the answer.
+    for m in re.finditer(r"(?<![.?!]\s)(?<!^)\b[A-Z][A-Za-z0-9]{3,}\b", q):       # Postgres, Redis, Kafka ...
+        word = m.group(0)
+        if (word.lower() not in STOPWORDS and word not in names and word not in missing
+                and not any(h.row["name"].lower() == word.lower() for h, _ in hits)):
+            missing.append(word)
+    absent, in_text, topics = [], [], []
+    for name in missing[:4]:
+        if any(name in p for p in paths):
+            continue
+        seen_somewhere = engine.occurs(name.split(".")[-1], repo)
+        if seen_somewhere is False:
+            absent.append(name)
+        elif seen_somewhere and _looks_like_identifier(name):
+            in_text.append(name)
+        elif seen_somewhere:
+            topics.append(name)             # "Firebase": no symbol of that name, but the code talks about it
+    # a topic word finds its own code; without this, a word that happens to be a symbol used everywhere
+    # (the project's main component, say) would be taken for the subject of the question
+    topic_hits = []
+    for name in topics[:2]:
+        for h in engine._search(name, repo=repo, limit=4)[:3]:
+            if h.row["kind"] not in ("prop", "member"):
+                topic_hits.append(h)
+    if topic_hits:
+        everywhere = [(h, why) for h, why in hits if why == "plain" and (h.row["nfiles"] or 0) >= 40]
+        hits = [(h, why) for h, why in hits if (h, why) not in everywhere]
+        for h in topic_hits:
+            take(h, "topic")
+        hits.extend(everywhere)
     # 2. follow-ups ("where is it used?") inherit the previous question's subject
     if not hits and not paths and history:
         for prev in reversed([h for h in history if h.get("role") == "user"][-3:]):
@@ -170,7 +204,7 @@ def build_evidence(engine, question: str, history: list | None = None, budget_to
                 if len(hits) >= 4:
                     break
         if hits and not confident:
-            confident = hits[0][0].score >= 45
+            confident = hits[0][1] == "topic" or hits[0][0].score >= 45
 
     parts: list[str] = []
     sources: list[str] = []
@@ -189,13 +223,28 @@ def build_evidence(engine, question: str, history: list | None = None, budget_to
         sources.extend(re.findall(r"[\w@./-]+\.\w+:\d+", block))
         return True
 
+    named = any(why in ("named", "plain", "topic") for _, why in hits)
+    not_there = bool(absent) and not named and not paths and intent != "overview"
+    if absent:
+        push("NOT FOUND: " + ", ".join(f'"{a}"' for a in absent) + " — this name does not appear anywhere in "
+             "this repository: no symbol, no file, no text." +
+             (" The names listed below are only similar; they are not it." if not_there else ""))
+    for name in in_text[:2]:
+        push(engine._text_search(name, repo, limit=5), 300)
+    if not_there:
+        # the subject of the question does not exist: show what is close, and no code that could pass for it
+        if searched:
+            push(engine.find(searched, repo=repo, limit=5), 380)
+        text = "\n\n".join(parts)
+        return Evidence(text=text, tokens=est_tokens(text), intent=intent, focus=[],
+                        sources=sorted(set(sources)), confident=True)
     if intent == "overview" or (not hits and not paths):
         push(engine.map("", repo=repo), 900)
         if not hits and not paths and intent != "overview":
             confident = False
     for p in paths[:2]:
         push(engine.show(p, repo=repo, max_lines=60), 700)
-    if searched and not any(why == "named" for _, why in hits):
+    if searched and not any(why in ("named", "plain") for _, why in hits):
         # the question named nothing: give the model the candidate list, not just the top guess
         push(engine.find(searched, repo=repo, limit=6), 380)
     if intent == "trace" and len(hits) >= 2:

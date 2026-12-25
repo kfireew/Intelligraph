@@ -462,6 +462,33 @@ class Engine:
             lines.append(f"  … {total - limit} more lines")
         return "\n".join(lines)
 
+    def occurs(self, term: str, repo: str | None = None, budget_s: float = 1.5):
+        """Does `term` appear anywhere in the indexed code, as a name or as text?
+        True / False, or None when the files could not all be read in time."""
+        low = term.strip().strip("`'\"").lower()
+        if len(low) < 3:
+            return None
+        t0 = time.time()
+        complete = True
+        for idx in self._select(repo):
+            c = idx.conn()
+            if c.execute("SELECT 1 FROM symbols WHERE lname=? LIMIT 1", (low,)).fetchone() or \
+                    c.execute("SELECT 1 FROM fterms WHERE term=? LIMIT 1", (low,)).fetchone():
+                return True
+            # as a whole word: "redis" must not be found inside "redistribute"
+            word = re.compile(r"(?<![a-z0-9])" + re.escape(low) + r"(?![a-z0-9])")
+            for row in c.execute("SELECT path FROM files").fetchall():
+                if time.time() - t0 > budget_s:
+                    complete = False
+                    break
+                try:
+                    text = idx.text(row["path"]).lower()
+                except OSError:
+                    continue
+                if low in text and word.search(text):
+                    return True
+        return False if complete else None
+
     def _owner(self, idx: Index, fid: int, line: int) -> str:
         row = idx.conn().execute(
             "SELECT qname FROM symbols WHERE file_id=? AND line<=? AND end>=? AND kind NOT IN ('prop','member')"
