@@ -78,6 +78,8 @@ class Engine:
         self.abs_paths = abs_paths
         self._occ_cache: OrderedDict = OrderedDict()
         self._rel_roots: dict = {}
+        # set when a lookup found nothing by name: the caller may re-scan for new files and retry
+        self.missed = False
 
     # ── helpers ────────────────────────────────────────────────────
     def _select(self, repo: str | None) -> list[Index]:
@@ -245,6 +247,7 @@ class Engine:
             pf = path_filter.lower()
             hits = [h for h in hits if pf in h.row["path"].lower() or h.row["path"].lower() in pf] or hits
         if not hits:
+            self.missed = True
             return None, []
         top = hits[0]
         alts = [h for h in hits[1:] if h.row["name"] == top.row["name"] and h.row["parent"] == top.row["parent"]][:6]
@@ -272,6 +275,8 @@ class Engine:
             refreshed = sum(idx.refresh_paths(list(p)) or 0 for idx, p in by_idx.items())
             if refreshed:
                 hits = self._search(query, repo=repo, kind=kind, limit=limit + 12)
+        if not any(h.why == "exact" for h in hits):
+            self.missed = True
         if re.fullmatch(r"[A-Za-z_$][\w$]*", query) and not any(h.why == "exact" for h in hits):
             ext = self._external(query, repo)
             if ext:
@@ -474,7 +479,12 @@ class Engine:
 
     def _refresh_hit(self, hit: Hit) -> bool:
         try:
-            return bool(hit.idx.refresh_paths([hit.row["path"]]))
+            changed = bool(hit.idx.refresh_paths([hit.row["path"]]))
+            if changed and not os.path.exists(hit.idx.abspath(hit.row["path"])):
+                # the file is gone, probably moved: whatever resolves next may be a different
+                # symbol of the same name, so ask the caller to re-scan and try again
+                self.missed = True
+            return changed
         except Exception:
             return False
 
@@ -621,7 +631,11 @@ class Engine:
                 return note + f'no symbol named "{symbol}". closest: ' + ", ".join(h.qname for h in hits[:5])
             text = self._text_search(symbol, repo, limit=8)
             return note + (text or self._no_match(symbol, repo))
-        self._refresh_hit(hit)
+        if self._refresh_hit(hit):
+            # the defining file changed or is gone (edited, moved, branch switched)
+            hit, alts = self._resolve_symbol(symbol, repo)
+            if not hit:
+                return note + f'"{symbol}" no longer exists (files changed).'
         idx, r = hit.idx, hit.row
         refs = self._collect_refs(idx, r)
         # the files we are about to quote may have been edited since the last pass
@@ -1239,6 +1253,7 @@ class Engine:
             if row:
                 p = row["path"]
                 return note + self._map_dir(idx, p[: p.find(path) + len(path)])
+        self.missed = True
         return note + f'map: no file or directory matching "{path}".'
 
     def _map_repo(self, idx: Index) -> str:
@@ -1347,10 +1362,14 @@ class Engine:
             return "trace: give a symbol (and optionally a second symbol to connect to)."
         note = self._status_note()
         hit, _ = self._resolve_symbol(source, repo)
+        if hit and self._refresh_hit(hit):
+            hit, _ = self._resolve_symbol(source, repo)
         if not hit:
             return note + f'trace: no symbol named "{source}".'
         if target:
             dst, _ = self._resolve_symbol(target, repo)
+            if dst and self._refresh_hit(dst):
+                dst, _ = self._resolve_symbol(target, repo)
             if not dst:
                 return note + f'trace: no symbol named "{target}".'
             return note + self._trace_path(hit, dst)

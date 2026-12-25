@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import sys
 import threading
 import time
@@ -187,24 +188,42 @@ class ToolHost:
             return "no repository is connected. Start the server inside a project, or pass --repo <path>."
         if not ws.wait_ready(FIRST_BUILD_WAIT_S):
             pass    # answer from what is indexed so far; the engine adds a note
-        ws.touch()
-        eng = ws.engine
+        scanned = ws.touch()
         repo = args.get("repo") or None
         if isinstance(repo, str):
             repo = repo.strip() or None
-        if name == "find":
-            out = eng.find(str(args.get("query") or ""), repo=repo, kind=(args.get("kind") or None),
-                           limit=_as_int(args.get("limit"), 8))
-        elif name == "show":
-            out = eng.show(str(args.get("target") or ""), repo=repo, max_lines=_as_int(args.get("max_lines"), 80))
-        elif name == "usages":
-            out = eng.usages(str(args.get("symbol") or ""), repo=repo, tests=_as_bool(args.get("tests")),
-                             limit=_as_int(args.get("limit"), 12))
-        elif name == "map":
-            out = eng.map(str(args.get("path") or ""), repo=repo)
-        else:
-            out = eng.trace(str(args.get("source") or ""), str(args.get("target") or ""), repo=repo,
-                            depth=_as_int(args.get("depth"), 2))
+
+        def run():
+            eng = ws.engine
+            eng.missed = False
+            if name == "find":
+                text = eng.find(str(args.get("query") or ""), repo=repo, kind=(args.get("kind") or None),
+                                limit=_as_int(args.get("limit"), 8))
+            elif name == "show":
+                text = eng.show(str(args.get("target") or ""), repo=repo, max_lines=_as_int(args.get("max_lines"), 80))
+            elif name == "usages":
+                text = eng.usages(str(args.get("symbol") or ""), repo=repo, tests=_as_bool(args.get("tests")),
+                                  limit=_as_int(args.get("limit"), 12))
+            elif name == "map":
+                text = eng.map(str(args.get("path") or ""), repo=repo)
+            else:
+                text = eng.trace(str(args.get("source") or ""), str(args.get("target") or ""), repo=repo,
+                                 depth=_as_int(args.get("depth"), 2))
+            return text, eng.missed
+
+        try:
+            out, missed = run()
+        except sqlite3.DatabaseError as e:
+            # the index file was deleted or damaged under a running server: it is a cache, rebuild it
+            if not any([idx.heal() for idx in ws.indexes]):
+                raise
+            log(f"index recreated after {type(e).__name__}: {e}")
+            ws.rebuild_from_scratch(FIRST_BUILD_WAIT_S)     # same wait as a cold start
+            scanned = True
+            out, missed = run()
+        if missed and not scanned and ws.recheck_now():
+            # nothing by that name, but files were added or removed since the last scan: look again
+            out, _ = run()
         if ws.missing and name == "map" and not args.get("path"):
             out += "\n" + "\n".join(f"not found: {m}" for m in ws.missing)
         return cap(out)

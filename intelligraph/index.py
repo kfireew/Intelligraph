@@ -21,6 +21,8 @@ from . import scan_js, scan_md, scan_py
 from .textutil import norm_path, terms_of
 
 SCHEMA_VERSION = "11"      # bump on any scanner or schema change: forces a clean rebuild
+# Windows: do not flash a console window each time git is run from a GUI client
+_QUIET = {"creationflags": 0x08000000} if os.name == "nt" else {}
 
 LANG_BY_EXT = dict(scan_js.LANG_BY_EXT)
 LANG_BY_EXT.update({".py": "py", ".pyi": "py", ".md": "md", ".mdx": "md"})
@@ -131,7 +133,7 @@ def list_source_files(root: str) -> list[str]:
         if os.path.isdir(os.path.join(root, ".git")) or os.path.isfile(os.path.join(root, ".git")):
             res = subprocess.run(
                 ["git", "-c", "core.quotepath=off", "ls-files", "-co", "--exclude-standard"],
-                cwd=root, capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
+                cwd=root, capture_output=True, timeout=60, stdin=subprocess.DEVNULL, **_QUIET)
             if res.returncode == 0:
                 paths = [p for p in res.stdout.decode("utf-8", "replace").split("\n") if p]
     except Exception:
@@ -196,7 +198,18 @@ class Index:
         self._local = threading.local()
         self._write_lock = threading.RLock()
         self.build_state = {"phase": "idle", "done": 0, "total": 0, "error": ""}
+        self._gen = 0
         os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
+        try:
+            self._open(snapshot)
+        except sqlite3.DatabaseError:
+            if self.remote:
+                raise                   # a downloaded snapshot cannot be rebuilt from here
+            self._discard_file()        # not a database, or damaged: it is only a cache
+            self._open(snapshot)
+        self.snapshot = self.meta("snapshot") == "1"
+
+    def _open(self, snapshot: bool = False):
         conn = self.conn()
         with self._write_lock:
             cur = conn.execute("SELECT name FROM sqlite_master WHERE name='meta'").fetchone()
@@ -209,11 +222,44 @@ class Index:
             if snapshot and self.meta("snapshot") != "1":
                 self.set_meta("snapshot", "1")
                 conn.commit()
-        self.snapshot = self.meta("snapshot") == "1"
+
+    def _discard_file(self):
+        self._gen += 1                  # every thread reconnects on its next use
+        self.close()
+        for suffix in ("", "-wal", "-shm"):
+            try:
+                os.remove(self.db_path + suffix)
+            except OSError:
+                pass
+
+    def heal(self) -> bool:
+        """Put an index back in working order after its file was deleted, emptied or damaged
+        while in use. True when it had to be recreated (it is then empty: build it again)."""
+        if self.remote:
+            return False
+        self._gen += 1
+        self.close()
+        try:
+            conn = self.conn()
+            row = conn.execute("SELECT value FROM meta WHERE key='schema'").fetchone()
+            if row and row[0] == SCHEMA_VERSION and conn.execute("PRAGMA quick_check").fetchone()[0] == "ok":
+                return False
+        except sqlite3.DatabaseError:
+            pass
+        was_snapshot = getattr(self, "snapshot", False)
+        self._discard_file()
+        self._open(was_snapshot)
+        return True
 
     # ── connections ────────────────────────────────────────────────
     def conn(self) -> sqlite3.Connection:
         c = getattr(self._local, "conn", None)
+        if c is not None and getattr(self._local, "gen", -1) != self._gen:
+            try:
+                c.close()
+            except sqlite3.Error:
+                pass
+            c = None
         if c is None:
             c = sqlite3.connect(self.db_path, timeout=30)
             c.row_factory = sqlite3.Row
@@ -223,12 +269,16 @@ class Index:
             except sqlite3.DatabaseError:
                 pass
             self._local.conn = c
+            self._local.gen = self._gen
         return c
 
     def close(self):
         c = getattr(self._local, "conn", None)
         if c is not None:
-            c.close()
+            try:
+                c.close()
+            except sqlite3.Error:
+                pass
             self._local.conn = None
 
     def _reset(self, conn):
@@ -466,7 +516,7 @@ class Index:
             res = subprocess.run(
                 ["git", "-c", "core.quotepath=off", "ls-files", "-co", "--exclude-standard",
                  "--", "*package.json", "*tsconfig*.json", "*jsconfig.json"],
-                cwd=self.root, capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+                cwd=self.root, capture_output=True, timeout=30, stdin=subprocess.DEVNULL, **_QUIET)
             cfgs = [p for p in res.stdout.decode("utf-8", "replace").split("\n") if p] if res.returncode == 0 else []
         except Exception:
             cfgs = []

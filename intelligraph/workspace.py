@@ -31,6 +31,7 @@ CONFIG_NAME = ".intelligraph.json"
 STALE_AFTER_S = 20.0      # large repositories: background re-check interval
 FRESH_S = 1.5             # do not re-check more often than this
 SYNC_BUDGET_S = 0.35      # re-check inline when the previous check was this cheap
+INLINE_WAIT_S = 8.0       # an inline re-check that turns out to be big (branch switch) stops blocking after this
 
 
 def home_dir() -> str:
@@ -101,6 +102,7 @@ class Workspace:
         self._thread: threading.Thread | None = None
         self._last_check = 0.0
         self._last_cost = 0.0
+        self._changed = False
         self._ready = threading.Event()
         seen = set()
 
@@ -192,11 +194,15 @@ class Workspace:
 
             def run():
                 t0 = time.time()
+                changed = False
                 for idx in self.indexes:
                     st = self._build_one(idx)
+                    changed = changed or bool(st.get("scanned") or st.get("removed"))
                     if st.get("scanned") or st.get("error"):
                         log(f"indexed {st}")
+                self._changed = changed
                 self._ready.set()
+                self._last_cost = time.time() - t0
                 self._last_check = time.time()
                 if time.time() - t0 > 1:
                     log(f"build pass took {time.time() - t0:.1f}s")
@@ -211,23 +217,55 @@ class Workspace:
     def building(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
-    def touch(self):
+    def touch(self) -> bool:
         """Called before each query: re-check for changed files when the last
-        check is older than a few seconds. Non-blocking."""
+        check is older than a few seconds. Returns True when it scanned just now."""
         if not self._ready.is_set() or self.building():
-            return
+            return False
         age = time.time() - self._last_check
         if age < FRESH_S:
-            return
+            return False
         if self._last_cost <= SYNC_BUDGET_S:
             # small enough to re-check inline: results are exact for this call
-            t0 = time.time()
-            for idx in self.indexes:
-                self._build_one(idx)
-            self._last_cost = time.time() - t0
-            self._last_check = time.time()
-        elif age > STALE_AFTER_S:
+            self._scan_all()
+            return True
+        if age > STALE_AFTER_S:
             self.build_async()
+        return False
+
+    def _scan_all(self) -> bool:
+        """One pass over every repository, waited for up to INLINE_WAIT_S. Usually a few
+        milliseconds; after a branch switch it can be a full re-index, and then the pass carries
+        on in the background while this call answers from the last complete state (the engine
+        adds a note saying so)."""
+        t0 = time.time()
+        self._changed = False
+        self.build_async()
+        th = self._thread
+        if th is not None:
+            th.join(INLINE_WAIT_S)
+            if th.is_alive():
+                self._last_cost = time.time() - t0
+                return False
+        return self._changed
+
+    def rebuild_from_scratch(self, wait: float):
+        """After an index had to be recreated: build again as on a cold start."""
+        th = self._thread
+        if th is not None and th.is_alive():
+            th.join(wait)
+        self._ready.clear()
+        self.build_async()
+        self._ready.wait(wait)
+
+    def recheck_now(self) -> bool:
+        """Scan for added, changed and removed files right now. True when something changed.
+
+        `touch` skips the scan when one ran moments ago, so a file created just before a query
+        would be missed; the tools call this when a lookup comes back empty."""
+        if not self._ready.is_set() or self.building():
+            return False
+        return self._scan_all()
 
     def status(self) -> str:
         lines = []

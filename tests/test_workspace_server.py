@@ -157,3 +157,103 @@ def test_initialize_is_fast_even_on_cold_index(shapes_repo):
         proc.stdin.close()
         proc.wait(timeout=30)
     assert proc.returncode == 0
+
+
+def test_file_created_moments_ago_is_found_on_the_next_call(shapes_repo):
+    """An agent writes a file and looks its symbol up straight away, inside the re-scan interval."""
+    ws = Workspace(shapes_repo)
+    ws.build()
+    ws._ready.set()
+    host = ToolHost(ws)
+    assert "ShapeKind" in host.call("find", {"query": "ShapeKind"})     # a scan has just happened
+    with open(os.path.join(shapes_repo, "src", "fresh.ts"), "w", encoding="utf-8") as f:
+        f.write("export function justWritten(n: number) {\n  return n * 2\n}\n")
+    out = host.call("find", {"query": "justWritten"})
+    assert "src/fresh.ts:1" in out, out
+    assert "n * 2" in host.call("show", {"target": "justWritten"})
+    os.remove(os.path.join(shapes_repo, "src", "fresh.ts"))
+    assert "fresh.ts" not in host.call("find", {"query": "justWritten"})
+
+
+def test_moved_directory_is_followed_on_the_next_call(shapes_repo):
+    """A branch switch or a rename moves files; answers must not quote paths that are gone."""
+    ws = Workspace(shapes_repo)
+    ws.build()
+    ws._ready.set()
+    host = ToolHost(ws)
+    assert "src/geometry.ts" in host.call("usages", {"symbol": "area", "tests": True})
+    os.rename(os.path.join(shapes_repo, "src"), os.path.join(shapes_repo, "lib"))
+    for tool, args in (("usages", {"symbol": "area", "tests": True}), ("show", {"target": "area"}),
+                       ("find", {"query": "area"}), ("trace", {"source": "area"})):
+        out = host.call(tool, args)
+        assert "lib/geometry.ts" in out and "src/geometry.ts" not in out, (tool, out)
+
+
+def _index_files(ws):
+    base = ws.indexes[0].db_path
+    return [base + sfx for sfx in ("", "-wal", "-shm") if os.path.exists(base + sfx)]
+
+
+def test_index_deleted_under_a_running_server_is_rebuilt(shapes_repo):
+    """The index is a cache in the user's home; clearing it must not break a session."""
+    ws = Workspace(shapes_repo)
+    ws.build()
+    ws._ready.set()
+    host = ToolHost(ws)
+    assert "ShapeKind (enum)" in host.call("find", {"query": "ShapeKind"})
+    for path in _index_files(ws):
+        os.remove(path)
+    assert "ShapeKind (enum)" in host.call("find", {"query": "ShapeKind"})
+    assert "src/geometry.ts" in host.call("usages", {"symbol": "area", "tests": True})
+
+
+def test_damaged_index_file_is_replaced(shapes_repo):
+    ws = Workspace(shapes_repo)
+    ws.build()
+    ws._ready.set()
+    host = ToolHost(ws)
+    path = ws.indexes[0].db_path
+    for idx in ws.indexes:
+        idx.close()
+    for extra in _index_files(ws)[1:]:
+        os.remove(extra)
+    with open(path, "r+b") as f:            # scribble over the middle of the file
+        f.seek(4096)
+        f.write(os.urandom(64 * 1024))
+    assert "ShapeKind (enum)" in host.call("find", {"query": "ShapeKind"})
+    # and a server that starts on a file that is not a database at all
+    for idx in ws.indexes:
+        idx.close()
+    with open(path, "wb") as f:
+        f.write(b"this is not an sqlite file" * 100)
+    ws2 = Workspace(shapes_repo)
+    ws2.build()
+    assert "ShapeKind (enum)" in ToolHost(ws2).call("find", {"query": "ShapeKind"})
+
+
+def test_a_long_rescan_does_not_block_the_call(shapes_repo, monkeypatch):
+    """After a branch switch a re-check can be a full re-index; the tool must still answer promptly."""
+    from intelligraph import workspace as wsmod
+    ws = Workspace(shapes_repo)
+    ws.build()
+    ws._ready.set()
+    host = ToolHost(ws)
+    real = ws._build_one
+
+    def slow(idx, *a, **k):
+        idx.build_state.update(phase="scanning", done=3, total=900)
+        time.sleep(1.5)
+        out = real(idx, *a, **k)
+        idx.build_state.update(phase="idle")
+        return out
+
+    monkeypatch.setattr(ws, "_build_one", slow)
+    monkeypatch.setattr(wsmod, "INLINE_WAIT_S", 0.2)
+    t0 = time.time()
+    out = host.call("find", {"query": "noSuchSymbolAnywhere"})       # a miss forces a re-check
+    assert time.time() - t0 < 1.0
+    assert ws.building()
+    out = host.call("find", {"query": "ShapeKind"})                  # answered from the last complete state
+    assert "ShapeKind (enum)" in out and "indexing" in out
+    ws._thread.join(5)
+    assert "indexing" not in host.call("find", {"query": "ShapeKind"})

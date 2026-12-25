@@ -35,8 +35,9 @@ of answering the same questions are compared. Tokens are estimated at 3.3 charac
 | | grep + read the file | 1,849 tok | 1,043 tok | 1.000 | 0.599 |
 | | previous Intelligraph MCP | 1,566 tok | 945 tok | 1.000 | 0.054 |
 
-Indexing takes 5 s for excalidraw and 3 s for trpc from nothing; afterwards only changed files are rescanned
-(checked on every call, so results are never stale).
+Indexing takes 5 s for excalidraw and 3 s for trpc from nothing; afterwards only changed files are rescanned.
+Every file a result quotes is re-checked against the disk on that call, and a lookup that finds nothing re-scans
+for new files before answering, so an agent can look up a function it wrote a moment ago.
 
 What these numbers do **not** show: that a whole agent session gets cheaper. They are per tool result.
 In a small trial with a capable model, both arms solved easy tasks with a similar total. See
@@ -244,9 +245,15 @@ graphs and index, serves the chat and the documentation in a browser, and hands 
 
 ```bash
 python -m pytest tests            # the package: scanners, index, queries, MCP server, layers, chat, docs, pod bridge
+python tests/stress_server.py <excalidraw clone>   # one-minute abuse test of the MCP server (see below)
 cd backend && python -m pytest tests    # the pod's own HTTP/auth tests (needs flask, requests, cryptography)
 npm ci && npm run build           # the pod's UI
 ```
+
+The abuse test drives a real server process through 400 mixed calls with malformed JSON and wrong arguments,
+creates, edits, deletes and moves files under it, deletes its index file, runs a second server on the same
+repository, and closes the pipe. Last run: no protocol errors, median 3 ms and worst 126 ms per call, every
+change on disk reflected in the next answer, index rebuilt by itself, both servers exited with code 0.
 
 ```
 intelligraph/     the package (stdlib only)
