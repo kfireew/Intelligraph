@@ -45,6 +45,246 @@ in the second, the model read about a third less tool output with it, and 2.5–
 See [bench/README.md](bench/README.md) for the trials, for class methods (the weak spot), and for what was
 not tested.
 
+## Quick start
+
+Needs Python 3.10 or newer. Nothing else.
+
+```bash
+git clone <this repository> ~/tools/intelligraph        # or download intelligraph.zip from a pod
+cd ~/code/my-project
+python ~/tools/intelligraph/run.py init
+```
+
+`init` indexes the project and prints the entry to paste into your agent's config, with real paths filled in
+(`init --opencode` writes it into the project's `opencode.json` for you, keeping what is already there):
+
+```jsonc
+// opencode.json
+{
+  "mcp": {
+    "intelligraph": {
+      "type": "local",
+      "command": ["python", "/home/you/tools/intelligraph/run.py", "serve"],
+      "enabled": true
+    }
+  }
+}
+```
+
+```bash
+# Claude Code
+claude mcp add intelligraph -- python /home/you/tools/intelligraph/run.py serve
+```
+
+`pip install .` also works and gives you an `intelligraph` command; `run.py` exists so that nothing has to be
+installed.
+
+No plugin or hook is needed. The server describes itself to the agent in five lines; the optional
+[AGENTS.md](AGENTS.md) says the same thing for agents that read one.
+
+## Small context windows
+
+Three things compete for a small window: the agent's own instructions, tool results, and the conversation.
+
+**The agent's instructions.** opencode's stock agent sends about 7,800 tokens of instructions and tool
+descriptions with every request (opencode 1.19 with this server attached, counted with Qwen's tokenizer) —
+nearly half of a 16k window before you type anything, and all of an 8k one. `intelligraph init --opencode` adds a
+`lean` agent to `opencode.json`: a 20-line prompt that tells the model to use `find` → `show` → `usages` first,
+and only the tools a small model uses well (the five here plus `bash`, `read`, `grep`, `edit`, `write`). The same
+request is about 3,900 tokens. Pick it with Tab or `opencode --agent lean`; `init --lean-default` makes it the
+default agent. See [the trials](#tested-with-qwen) for what it changes.
+
+**Tool results** are capped at 1,400 tokens each (`INTELLIGRAPH_MAX_TOKENS`); typical results are 150–350.
+
+**Chat and the documentation writer** size what they send from the window you tell them:
+
+```bash
+export INTELLIGRAPH_CONTEXT=8192      # your model's context window in tokens (default 8192)
+```
+
+About 30% of the window goes to evidence, about 12% to earlier turns of the conversation, and the answer limit
+is whatever still fits, so a request cannot exceed the window. If the server still rejects a request as too
+long it is retried once with half the evidence. In the pod's UI the same setting is under
+Settings → "Model context window".
+
+## The five tools
+
+Real output on the excalidraw repository.
+
+**`find`** — a symbol name, a file name, or a few plain words.
+
+```
+$ intelligraph find restoreElements
+8 matches for "restoreElements" (top 8 of 10+):
+1. restoreElements (function) packages/excalidraw/data/restore.ts:999-1191 · used in 8 files
+   export const restoreElements = <T extends ExcalidrawElement>( targetElements: readonly T[] | undefined | null…
+2. restoreElement (function) packages/excalidraw/data/restore.ts:577-805 · used in 1 file
+   ...
+```
+
+When the top match is unambiguous, its first lines are included, so `find` is often the only call needed.
+
+**`show`** — a symbol, a `path:start-end` range, or a path (which gives the file's outline, not its text).
+
+```
+$ intelligraph show restoreElements
+restoreElements (function) packages/excalidraw/data/restore.ts:999-1191
+999| export const restoreElements = <T extends ExcalidrawElement>(
+1000|   targetElements: readonly T[] | undefined | null,
+...
+```
+
+**`usages`** — every use, grouped by file and enclosing function, tests counted but hidden by default.
+
+```
+$ intelligraph usages restoreElements
+usages of restoreElements (function) packages/excalidraw/data/restore.ts:999-1191 — 14 refs in 7 files (+55 in 1 test file)
+excalidraw-app/App.tsx (3): (top level) 244,270 · ExcalidrawWrapper 587
+excalidraw-app/data/firebase.ts (3): saveToFirebase 222,244 · loadFromFirebase 265
+packages/excalidraw/scene/export.ts (3): restoreExportElements 1346 · exportToBlob 1549 · exportToClipboard 1640
+packages/excalidraw/components/App.tsx (2): App.initializeScene 3633 · App.addElementsFromPasteOrLibrary 4659
+...
+tests: 1 file hidden (usages with tests=true)
+```
+
+Imports are resolved through re-exports (`export * from`), path aliases and package names, so a symbol
+re-exported from an `index.ts` or consumed from another package is still found, and an unrelated symbol with the
+same name is not.
+
+**`map`** — the layout of the project, a directory, or the connected repositories.
+
+```
+$ intelligraph map packages/excalidraw/data
+packages/excalidraw/data/ — 17 files
+  blob.ts (548): getDataURL, isImageFileHandle, loadFromBlob, parseLibraryJSON, resizeImageFile, normalizeFile
+  restore.ts (1477): restoreElements, restoreAppState, bumpElementVersions, restoreLibraryItems, …
+  ...
+```
+
+**`trace`** — what a function calls, two levels deep, or the path from one symbol to another.
+
+```
+$ intelligraph trace restoreElements
+restoreElements (function) packages/excalidraw/data/restore.ts:999-1191 uses:
+  syncInvalidIndices (function) packages/element/src/fractionalIndex.ts:223
+    getInvalidIndicesGroups (function) packages/element/src/fractionalIndex.ts:296
+    ...
+```
+
+Every result is capped (1,400 tokens by default, `INTELLIGRAPH_MAX_TOKENS`) and says what was left out and how
+to get it.
+
+## Several repositories, one server
+
+```jsonc
+// .intelligraph.json in the project you work in
+{
+  "repos": ["../shared-lib", "../api-service"],
+  "snapshots": []
+}
+```
+
+- `repos` — other checkouts. Each gets its own index; imports that cross from one into another are linked, so
+  `usages` of a library symbol lists the applications that use it.
+- `snapshots` — repositories you have **not** cloned. A snapshot is an index that carries the source text, so
+  `find`, `show` and `usages` work on it as usual. Get one from a pod that has built the project:
+
+  ```bash
+  intelligraph sync --pod https://your-pod --project 12 --token <project token>
+  intelligraph sync --token <project token>      # later: refresh every snapshot downloaded before
+  ```
+
+- `INTELLIGRAPH_REPOS` (a path list) and `--repo` connect repositories without a config file.
+
+Pass `repo=<name>` to any tool to limit it to one repository; `map` with no argument lists them.
+
+### Extra layers: code-review-graph and graphify
+
+The built-in scanner covers TypeScript, JavaScript, Python and Markdown. If a repository also has a
+[code-review-graph](https://pypi.org/project/code-review-graph/) database (`.code-review-graph/graph.db`) or a
+graphify `graphify-out/graph.json`, they are merged in automatically:
+
+- code-review-graph adds symbols and call edges for the languages the scanner does not parse (Java, Go, C#, …)
+  and its named flows;
+- graphify adds named areas of the codebase.
+
+They are optional. Nothing breaks when they are missing or out of date, and they are re-read when they change.
+
+## Chat
+
+```bash
+export INTELLIGRAPH_LLM_URL=https://your-llm-host/v1/chat/completions    # any OpenAI-compatible endpoint
+export INTELLIGRAPH_LLM_MODEL=your-model
+export INTELLIGRAPH_LLM_TOKEN=...                                         # if the endpoint needs one
+
+intelligraph ask "what would break if I add a value to OrderStatus?"
+intelligraph ask "how does the persist middleware save state?" --evidence   # show what the model would be sent
+```
+
+How an answer is produced:
+
+1. The question is matched against the index without a model: identifiers it names, plain words that are exactly
+   an exported symbol, then a ranked search. "Who uses / what breaks" questions get the usage list; "how does X
+   work" gets X's source (and, when X is a one-line alias, the function it wraps); "overview" gets the map.
+2. That evidence is cut to a budget (about 30% of the model's context window, at most 2,200 tokens) and sent
+   with a nine-line prompt that tells the model to answer first, cite `path:line` exactly as given, and say so
+   when the evidence does not answer.
+3. Only when nothing in the question matched the index is the model asked once for search terms.
+4. Paths in the answer that are not in the evidence are flagged.
+
+For thinking models, reasoning is stripped from the answer. When a reply comes back empty because the
+reasoning used the whole answer budget, the request is repeated once with thinking turned off. To turn it off
+from the start on servers that support it (faster, and recommended for small windows):
+
+```bash
+export INTELLIGRAPH_LLM_EXTRA_BODY='{"chat_template_kwargs": {"enable_thinking": false}}'
+```
+
+## Documentation
+
+```bash
+intelligraph docs                 # writes docs/intelligraph/ : README.md + one page per module, no model needed
+intelligraph docs --write         # the model writes the prose; needs INTELLIGRAPH_LLM_URL and INTELLIGRAPH_LLM_MODEL
+intelligraph docs --check         # exit 1 if pages are missing or describe old code (for CI or a pre-push hook)
+intelligraph docs --all           # every connected repository
+```
+
+Without `--write` the pages are built from the index alone: what each module exports (with signatures and
+locations), what it depends on, what depends on it, and a one-line purpose taken from its doc comments or its
+main exports. That costs no tokens and is always exact.
+
+With `--write` the model adds, per module, a purpose sentence, a short "How it works" list and one-line
+descriptions of exported symbols that have no doc comment. It is built for small models:
+
+- **One module per request.** The model is sent a fact sheet for that module only — exports, the first lines of
+  the main ones, dependencies, users — sized to the context window (`--context` or `INTELLIGRAPH_CONTEXT`;
+  about 2,400 tokens per request at 8k).
+- **Checked against the code.** A sentence that names a function, type or file that is not in the fact sheet is
+  dropped, and the run reports how many were. Locations and signatures never come from the model.
+- **Only what changed.** Results are kept in `.intelligraph-docs.json` next to the pages, keyed by the fact
+  sheet. The next `--write` calls the model only for modules whose code changed (`--force` rewrites all), so
+  keeping the docs current after a commit usually costs one or two requests.
+
+The pod does the same from the Docs tab ("Write with the model"), with a progress bar.
+
+## Branches
+
+- **Your checkout.** The index follows the files on disk, so switching branch needs nothing: the next tool call
+  re-scans the files that differ. `intelligraph status` shows which branch and commit each index reflects
+  (`app (feature/login @ 1a2b3c4)`).
+- **Snapshots** are a copy of one commit of a repository you have not cloned. `status` and `map` show the
+  branch, the commit and the age (`snapshot of release/2.x @ 9f8e7d6, 12 days old`), and
+  `intelligraph sync` with no arguments refreshes all of them from the pods they came from.
+- **The pod.** A project follows one branch. The header shows `branch @ commit`; the Branches tab marks the
+  default branch, says when the remote branch has commits the project has not pulled yet, and "Pull latest"
+  stays on the project's branch. A branch can be chosen when cloning.
+
+## The pod (web UI, optional)
+
+`backend/` is a Flask application with a React UI (`src/`) for teams: it clones repositories, builds their
+graphs and index, serves the chat and the documentation in a browser, and hands out snapshots for
+`intelligraph sync`. See [backend/README.md](backend/README.md).
+
 ## How it works, and where it does not
 
 - **Scanning** is done with tokenising scanners, not a compiler. Strings and comments are masked, declarations

@@ -16,7 +16,7 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 from intelligraph import chat, docs, layers          # noqa: E402
-from intelligraph.index import Index                 # noqa: E402
+from intelligraph.index import Index, git_head       # noqa: E402,F401
 from intelligraph.query import Engine                # noqa: E402
 
 _engines: dict = {}

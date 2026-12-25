@@ -504,11 +504,11 @@ def generate(idx: Index, out_dir: str, llm=None, max_modules: int = 80, context_
                 edges[(d, k)] += n
         footer = ""
         if doc.get("purpose") or doc.get("how") or doc.get("api"):
-            footer = (f"<sub>Structure and locations come from the code index. The description, “How it works” and "
+            footer = (f"*Structure and locations come from the code index. The description, “How it works” and "
                       f"undocumented API lines were written by `{doc.get('model') or 'a model'}` from this module's "
-                      f"listing; statements naming code outside the listing were removed.</sub>")
+                      f"listing; statements naming code outside the listing were removed.*")
             if not fresh:
-                footer += "\n\n<sub>The code of this module changed after that text was written.</sub>"
+                footer += "\n\n*The code of this module changed after that text was written.*"
         path = os.path.join(out_dir, "modules", _slug(d) + ".md")
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(_module_page(mod, purpose, doc, footer))
@@ -563,8 +563,8 @@ def generate(idx: Index, out_dir: str, llm=None, max_modules: int = 80, context_
         if over.get("summary"):
             out += [over["summary"], ""]
         out += [f"- {p}" for p in over.get("points", [])]
-        out += ["", f"<sub>Written by `{over.get('model') or 'a model'}` from the module list below and checked "
-                    "against it.</sub>", ""]
+        out += ["", f"*Written by `{over.get('model') or 'a model'}` from the module list below and checked "
+                    "against it.*", ""]
     pkgs = c.execute("SELECT name, dir FROM packages WHERE name != '' ORDER BY dir").fetchall()
     if len(pkgs) > 1:
         out += ["## Packages", ""] + [f"- `{p['name']}` — `{p['dir'] or '.'}`" for p in pkgs[:40]] + [""]

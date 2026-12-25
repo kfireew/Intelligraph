@@ -492,3 +492,26 @@ def test_sync_without_arguments_refreshes_earlier_downloads(tmp_path, shapes_rep
     assert _Pod.seen[-1][0] == "/projects/7/sync"
     assert "addedLater" in Workspace(editor_repo).engine.find("addedLater")
     assert len(json.load(open(os.path.join(editor_repo, ".intelligraph.json")))["snapshots"]) == 1
+
+
+def test_init_opencode_adds_the_server_and_lean_agent_without_losing_settings(tmp_path, capsys):
+    from intelligraph import cli
+    repo = write_tree(tmp_path / "app", {"src/a.ts": "export function a() { return 1 }\n"})
+    with open(os.path.join(repo, "opencode.json"), "w") as f:
+        json.dump({"model": "local/qwen", "mcp": {"other": {"type": "local", "command": ["x"]}},
+                   "agent": {"review": {"prompt": "review"}}}, f)
+    assert cli.main(["init", "--opencode", "--cwd", repo]) == 0
+    cfg = json.load(open(os.path.join(repo, "opencode.json")))
+    assert cfg["model"] == "local/qwen" and "other" in cfg["mcp"] and "review" in cfg["agent"]
+    assert cfg["mcp"]["intelligraph"]["command"][-1] == "serve"
+    lean = cfg["agent"]["lean"]
+    assert lean["mode"] == "primary" and lean["permission"]["task"] == "deny" and "default_agent" not in cfg
+    assert est_tokens(lean["prompt"]) < 400 and "intelligraph_usages" in lean["prompt"]
+    assert cli.main(["init", "--lean-default", "--cwd", repo]) == 0
+    assert json.load(open(os.path.join(repo, "opencode.json")))["default_agent"] == "lean"
+    # a config that does not parse is reported and left as it is
+    with open(os.path.join(repo, "opencode.json"), "w") as f:
+        f.write("{ not json")
+    assert cli.main(["init", "--opencode", "--cwd", repo]) == 1
+    assert open(os.path.join(repo, "opencode.json")).read() == "{ not json"
+    assert "could not update opencode.json" in capsys.readouterr().out

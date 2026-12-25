@@ -15,6 +15,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 from datetime import datetime, timezone
@@ -520,11 +521,29 @@ def _projects():
     return _PROJECTS.setdefault(_user_key(), {})
 
 
+_PID_LOCK = threading.Lock()
+
+
 def _next_pid():
-    uk = _user_key()
-    pid = _NEXT_PID.get(uk, 1)
-    _NEXT_PID[uk] = pid + 1
-    return pid
+    """A project id that no user has used before.
+
+    Artifacts, shares, chats and tokens are keyed by the id alone, so ids are unique across users
+    and survive a restart: the highest id in memory, in the database and on disk is never reused.
+    (Counting from 1 per user made the first clone after a restart overwrite project 1.)"""
+    with _PID_LOCK:
+        highest = max([_NEXT_PID.get("*", 1) - 1] + [pid for ps in _PROJECTS.values() for pid in ps
+                                                     if isinstance(pid, int)])
+        try:
+            row = _db_conn().execute("SELECT MAX(id) FROM projects").fetchone()
+            highest = max(highest, int(row[0] or 0))
+        except Exception as e:
+            app.logger.warning("could not read the highest project id: %s", e)
+        try:
+            highest = max([highest] + [int(d) for d in os.listdir(ARTIFACTS_DIR) if d.isdigit()])
+        except OSError:
+            pass
+        _NEXT_PID["*"] = highest + 2
+        return highest + 1
 
 
 def fetch_sso_config():
@@ -996,8 +1015,8 @@ def _record_revision(proj, repo_dir, keep_branch=False):
     keep_branch: the caller already set proj["branch"] (after a fetch + reset the local HEAD
     still carries the name of the branch that was cloned first, so it cannot be trusted)."""
     try:
-        from intelligraph.index import git_head
-        head = git_head(repo_dir)
+        import ig_bridge                    # puts the repository root on sys.path
+        head = ig_bridge.git_head(repo_dir)
         if not head:
             return
         if head.get("branch") and not (keep_branch and proj.get("branch")):

@@ -21,6 +21,14 @@ The pod never needs a GPU and loads no model itself; it talks to an OpenAI-compa
 
 A pull (`POST /projects/<id>/pull`) repeats 1–4.
 
+A project follows one branch: the one given when cloning (`"branch"`, optional) or the repository's default.
+The branch and commit the graphs and index were built from are stored with the project and returned by
+`/projects`. `POST /projects/<id>/pull` with no body takes the latest commit of that branch;
+`{"branch": "name"}` switches to another one. `GET /projects/<id>/branches` lists the remote branches and says
+whether the project's branch has commits that were not pulled yet (`update_available`).
+
+Project ids are unique across users and are never reused, also after a restart.
+
 ## Run it
 
 ```bash
@@ -75,15 +83,18 @@ All project routes need the session cookie, or the project's access token in an 
 
 | Route | |
 |---|---|
-| `POST /api/v1/projects/<id>/completions` | `{"prompt", "conversation_history"?, "llm_url"?, "llm_token"?, "model"?, "max_tokens"?, "resolution_pct"?}` → NDJSON stream: progress events, then one `answer` event with `answer`, `intent`, `sources`, `path_warnings`, `context_stats` |
+| `POST /api/v1/projects/<id>/completions` | `{"prompt", "conversation_history"?, "llm_url"?, "llm_token"?, "model"?, "max_tokens"?, "resolution_pct"?, "context_tokens"?}` → NDJSON stream: progress events, then one `answer` event with `answer`, `intent`, `sources`, `path_warnings`, `context_stats` |
 | `POST /api/v1/projects/<id>/evidence` | `{"prompt"}` → the evidence pack the model would be sent, without calling a model |
-| `GET /api/v1/projects/<id>/docs` | the generated documentation as `{"files": {"README.md": "...", "modules/...": "..."}}` |
+| `GET /api/v1/projects/<id>/docs` | the generated documentation as `{"files": {"README.md": "...", "modules/...": "..."}, "report": {...}}` |
+| `POST /api/v1/projects/<id>/docs` | `{}` rebuilds the pages from the index. `{"write": true, "llm_url"?, "llm_token"?, "model", "context_tokens"?, "force"?}` lets the model write the descriptions of modules whose code changed → NDJSON stream: `progress` events (`done`, `total`, `label`), then `done` with `files` and `report` |
+| `GET /projects/<id>/branches` | `{"branches", "heads", "default", "current", "current_commit", "update_available", "branch_deleted"}` |
 | `GET /projects/<id>/sync` | zip with the snapshot index (and the raw graphs), for `intelligraph sync` |
 | `GET /download/intelligraph` | the local tools as a zip |
 | `GET /status`, `GET /diagnostics` | health, installed tools, configuration summary |
 
-`resolution_pct` scales the evidence budget: 100 is about 2,200 tokens, 50 and 200 are the UI's "Lean" and
-"Wide" settings. `path_warnings` lists file paths in the answer that were not in the evidence.
+`context_tokens` is the model's context window (default: `INTELLIGRAPH_CONTEXT`, 8192); evidence, history and
+the answer limit are sized so the request fits in it. `resolution_pct` scales the evidence budget within that:
+100 is about 30% of the window (at most 2,200 tokens), 50 and 200 are the UI's "Lean" and "Wide" settings. `path_warnings` lists file paths in the answer that were not in the evidence.
 
 ## Tests
 

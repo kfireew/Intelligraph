@@ -372,3 +372,31 @@ def test_branches_are_tracked_from_clone_through_pull_and_switch(pod, tmp_path, 
             assert "src/login.ts" in evidence(c, pid, "where is onFeature defined?")
         finally:
             c.delete(f"/projects/{pid}")
+
+
+def test_a_clone_after_a_restart_never_reuses_a_project_id(pod, tmp_path, monkeypatch):
+    origin = write_tree(tmp_path / "origin", {"src/a.ts": "export function first() { return 1 }\n"})
+    _git(origin, "init", "-q", "-b", "main")
+    _git(origin, "add", "-A"); _git(origin, "commit", "-qm", "one")
+    monkeypatch.setattr(pod, "REPO_DIR", str(tmp_path / "repos"))
+    os.makedirs(pod.REPO_DIR, exist_ok=True)
+    url = "file://" + str(origin)
+    with pod.app.test_client() as c:
+        first = c.post("/projects/clone", json={"git_url": url, "type": "git", "name": "first"}).get_json()["id"]
+        try:
+            # what a restart does: memory is empty, the stored projects are loaded again on first use
+            pod._PROJECTS.clear(); pod._NEXT_PID.clear()
+            pod._load_projects("local")
+            second = c.post("/projects/clone", json={"git_url": url, "type": "git", "name": "second"}).get_json()["id"]
+            assert second != first
+            names = {p["id"]: p["name"] for p in c.get("/projects").get_json()}
+            assert names[first] == "first" and names[second] == "second"
+            # another user's projects live in the same id space (artifacts and shares are keyed by id)
+            pod._PROJECTS.setdefault("someone-else", {})[second + 5] = {"name": "theirs", "status": "ready"}
+            third = c.post("/projects/clone", json={"git_url": url, "type": "git", "name": "third"}).get_json()["id"]
+            assert third > second + 5
+        finally:
+            pod._PROJECTS.pop("someone-else", None)
+            for pid in c.get("/projects").get_json():
+                if pid["name"] in ("first", "second", "third"):
+                    c.delete(f"/projects/{pid['id']}")

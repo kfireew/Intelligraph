@@ -97,6 +97,9 @@ opencode  (opencode.json in the project, or ~/.config/opencode/opencode.json):
     }}
   }}
 
+  `intelligraph init --opencode` writes this for you, together with a `lean` agent
+  (short instructions, few tools) for models with a small context window.
+
 Claude Code:
   claude mcp add intelligraph -- {cmd_plain}
 
@@ -148,6 +151,19 @@ def cmd_init(args):
     cmd = serve_command()
     quoted = " ".join(f'"{c}"' if " " in c else c for c in cmd)
     _print("")
+    if args.opencode or args.lean_default:
+        from .clients import write_opencode
+        try:
+            oc = write_opencode(root, cmd, default=args.lean_default)
+        except (OSError, ValueError) as e:
+            _print(f"could not update opencode.json: {e}")
+            return 1
+        _print(f"updated {oc}: added the intelligraph MCP server and the `lean` agent"
+               + (" (now the default agent)" if args.lean_default else ""))
+        if not args.lean_default:
+            _print("pick the agent with Tab in opencode, or `opencode --agent lean`; "
+                   "`intelligraph init --lean-default` makes it the default")
+        return 0
     _print(CLIENT_SNIPPET.format(cmd_json=json.dumps(cmd), cmd_plain=quoted))
     return 0
 
@@ -285,7 +301,12 @@ def main(argv=None) -> int:
     p.add_argument("target", nargs="?"); p.set_defaults(fn=cmd_tool)
 
     sub.add_parser("status", parents=[common], help="show repositories and index state").set_defaults(fn=cmd_status)
-    sub.add_parser("init", parents=[common], help="write .intelligraph.json, print client config").set_defaults(fn=cmd_init)
+    p = sub.add_parser("init", parents=[common], help="write .intelligraph.json, set up the coding agent")
+    p.add_argument("--opencode", action="store_true",
+                   help="add the MCP server and a `lean` agent (short prompt, few tools) to opencode.json")
+    p.add_argument("--lean-default", action="store_true",
+                   help="like --opencode, and make `lean` the default agent")
+    p.set_defaults(fn=cmd_init)
     p = sub.add_parser("docs", parents=[common], help="generate Markdown documentation")
     p.add_argument("--out"); p.add_argument("--all", action="store_true", help="every connected repository")
     p.add_argument("--write", "--llm", dest="write", action="store_true",

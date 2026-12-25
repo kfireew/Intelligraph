@@ -52,11 +52,17 @@ def config(args, arm: str) -> dict:
         "permission": {"edit": "deny", "webfetch": "deny"},
         "agent": {"title": {"disable": True}},
     }
+    serve = [sys.executable, os.path.join(ROOT, "run.py"), "serve"]
     if arm == "intelligraph":
-        cfg["mcp"] = {"intelligraph": {
-            "type": "local", "enabled": True,
-            "command": [sys.executable, os.path.join(ROOT, "run.py"), "serve"],
-        }}
+        cfg["mcp"] = {"intelligraph": {"type": "local", "enabled": True, "command": serve}}
+    elif arm == "lean":             # exactly what `intelligraph init --lean-default` writes
+        sys.path.insert(0, ROOT)
+        from intelligraph.clients import opencode_settings
+        lean = opencode_settings(serve, default=True)
+        cfg["mcp"] = lean["mcp"]
+        cfg["agent"].update(lean["agent"])
+        cfg["agent"]["lean"]["permission"]["edit"] = "deny"
+        cfg["default_agent"] = lean["default_agent"]
     return cfg
 
 
@@ -189,7 +195,7 @@ def main(argv=None) -> int:
     out_dir = args.out or tempfile.mkdtemp(prefix="agent-trial-")
     os.makedirs(out_dir, exist_ok=True)
     arms = [a for a in args.arms.split(",") if a]
-    if "intelligraph" in arms:      # build the index up front so the first question does not pay for it
+    if "intelligraph" in arms or "lean" in arms:      # build the index up front so the first question does not pay for it
         subprocess.run([sys.executable, os.path.join(ROOT, "run.py"), "index", "--cwd", args.repo],
                        stdout=subprocess.DEVNULL)
 
