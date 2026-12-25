@@ -24,7 +24,9 @@ from .query import Engine
 from .textutil import norm_path
 
 CONFIG_NAME = ".intelligraph.json"
-STALE_AFTER_S = 20.0
+STALE_AFTER_S = 20.0      # large repositories: background re-check interval
+FRESH_S = 1.5             # do not re-check more often than this
+SYNC_BUDGET_S = 0.35      # re-check inline when the previous check was this cheap
 
 
 def home_dir() -> str:
@@ -94,6 +96,7 @@ class Workspace:
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._last_check = 0.0
+        self._last_cost = 0.0
         self._ready = threading.Event()
         seen = set()
 
@@ -145,6 +148,11 @@ class Workspace:
             if layers:
                 from . import layers as _layers
                 stats["layers"] = _layers.ingest_all(idx)
+            if stats.get("scanned") or stats.get("removed") or not idx.meta("harvested"):
+                from .docs import harvest_summaries
+                harvest_summaries(idx)
+                idx.set_meta("harvested", "1")
+                idx.conn().commit()
         except Exception as e:  # a broken repo must not take the others down
             idx.build_state.update(phase="idle", error=f"{type(e).__name__}: {e}")
             stats["error"] = f"{type(e).__name__}: {e}"
@@ -182,9 +190,19 @@ class Workspace:
     def touch(self):
         """Called before each query: re-check for changed files when the last
         check is older than a few seconds. Non-blocking."""
-        if not self._ready.is_set():
+        if not self._ready.is_set() or self.building():
             return
-        if time.time() - self._last_check > STALE_AFTER_S:
+        age = time.time() - self._last_check
+        if age < FRESH_S:
+            return
+        if self._last_cost <= SYNC_BUDGET_S:
+            # small enough to re-check inline: results are exact for this call
+            t0 = time.time()
+            for idx in self.indexes:
+                self._build_one(idx)
+            self._last_cost = time.time() - t0
+            self._last_check = time.time()
+        elif age > STALE_AFTER_S:
             self.build_async()
 
     def status(self) -> str:

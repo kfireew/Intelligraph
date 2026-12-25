@@ -14,12 +14,13 @@ import sqlite3
 import subprocess
 import threading
 import time
+import zlib
 from bisect import bisect_right
 
 from . import scan_js, scan_md, scan_py
 from .textutil import norm_path, terms_of
 
-SCHEMA_VERSION = "7"
+SCHEMA_VERSION = "8"
 
 LANG_BY_EXT = dict(scan_js.LANG_BY_EXT)
 LANG_BY_EXT.update({".py": "py", ".pyi": "py", ".md": "md", ".mdx": "md"})
@@ -84,6 +85,7 @@ CREATE TABLE IF NOT EXISTS packages(name TEXT, dir TEXT, entry TEXT);
 CREATE TABLE IF NOT EXISTS aliases(pattern TEXT, target TEXT, base TEXT);
 CREATE TABLE IF NOT EXISTS notes(key TEXT, kind TEXT, text TEXT, layer TEXT);
 CREATE INDEX IF NOT EXISTS notes_key ON notes(key);
+CREATE TABLE IF NOT EXISTS blobs(file_id INTEGER PRIMARY KEY, data BLOB);
 """
 
 
@@ -177,7 +179,10 @@ def _load_jsonc(path: str):
 class Index:
     """One repository's index. Thread-safe for one writer plus readers."""
 
-    def __init__(self, root: str, db_path: str, name: str = ""):
+    def __init__(self, root: str, db_path: str, name: str = "", snapshot: bool = False):
+        """`snapshot=True` also stores each file's text (compressed) in the
+        index, so it keeps answering after the checkout is deleted — used by
+        the pod, which does not keep cloned repositories."""
         self.root = norm_path(os.path.abspath(root))
         self.db_path = db_path
         self.name = name or os.path.basename(self.root.rstrip("/")) or "repo"
@@ -194,6 +199,10 @@ class Index:
                 version = row[0] if row else None
             if version != SCHEMA_VERSION:
                 self._reset(conn)
+            if snapshot and self.meta("snapshot") != "1":
+                self.set_meta("snapshot", "1")
+                conn.commit()
+        self.snapshot = self.meta("snapshot") == "1"
 
     # ── connections ────────────────────────────────────────────────
     def conn(self) -> sqlite3.Connection:
@@ -240,10 +249,20 @@ class Index:
     def build(self, full: bool = False) -> dict:
         """Scan new/changed files, resolve imports, extract references."""
         t0 = time.time()
+        if not os.path.isdir(self.root):
+            # checkout gone (snapshot index on a pod): keep what we have
+            c = self.conn()
+            return {"files": c.execute("SELECT COUNT(*) FROM files").fetchone()[0],
+                    "symbols": c.execute("SELECT COUNT(*) FROM symbols").fetchone()[0],
+                    "refs": c.execute("SELECT COUNT(*) FROM refs").fetchone()[0],
+                    "scanned": 0, "removed": 0, "seconds": 0.0}
         with self._write_lock:
             conn = self.conn()
             if full:
+                snap = self.snapshot
                 self._reset(conn)
+                if snap:
+                    self.set_meta("snapshot", "1")
             st = self.build_state
             st.update(phase="listing", done=0, total=0, error="")
             paths = list_source_files(self.root)
@@ -305,7 +324,7 @@ class Index:
     def refresh_paths(self, rels: list[str]) -> int:
         """Re-scan specific files if they changed on disk (cheap, used per query
         so line numbers stay correct after the agent edits a file)."""
-        if not rels:
+        if not rels or not os.path.isdir(self.root):
             return 0
         conn = self.conn()
         stale = []
@@ -346,7 +365,7 @@ class Index:
 
     def _drop_file(self, conn, fid: int):
         conn.execute("DELETE FROM terms WHERE sym_id IN (SELECT id FROM symbols WHERE file_id=?)", (fid,))
-        for table in ("symbols", "exports", "imports", "refs", "fterms"):
+        for table in ("symbols", "exports", "imports", "refs", "fterms", "blobs"):
             conn.execute(f"DELETE FROM {table} WHERE file_id=?", (fid,))
         conn.execute("DELETE FROM files WHERE id=?", (fid,))
 
@@ -363,15 +382,22 @@ class Index:
             text = read_text(self.abspath(rel))
         except OSError:
             return None
-        if "\x00" in text[:2000]:
-            return None
-        if lang not in ("py", "md") and size > 20000 and text.count("\n") < size / 2000:
-            return None     # minified bundle
-        try:
-            sc = scan_text(text, lang)
-        except RecursionError:
-            return None
+        skip = "\x00" in text[:2000] or (
+            lang not in ("py", "md") and size > 20000 and text.count("\n") < size / 2000)   # binary / minified
+        sc = None
+        if not skip:
+            try:
+                sc = scan_text(text, lang)
+            except RecursionError:
+                skip = True
         row = conn.execute("SELECT id FROM files WHERE path=?", (rel,)).fetchone()
+        if skip:
+            # remember the file (so it is not re-read on every pass) but index nothing in it
+            if row:
+                self._drop_file(conn, row["id"])
+            conn.execute("INSERT INTO files(path, lang, mtime, size, nlines, role) VALUES(?,?,?,?,0,?)",
+                         (rel, lang, mtime, size, ROLE_SIDE))
+            return None
         if row:
             fid = row["id"]
             conn.execute("DELETE FROM terms WHERE sym_id IN (SELECT id FROM symbols WHERE file_id=?)", (fid,))
@@ -384,6 +410,8 @@ class Index:
             cur = conn.execute("INSERT INTO files(path, lang, mtime, size, nlines, role) VALUES(?,?,?,?,?,?)",
                                (rel, lang, mtime, size, sc.nlines, file_role(rel)))
             fid = cur.lastrowid
+        if self.snapshot:
+            conn.execute("INSERT OR REPLACE INTO blobs VALUES(?, ?)", (fid, zlib.compress(text.encode("utf-8"), 6)))
         path_terms = set(terms_of(os.path.splitext(rel)[0]))
         conn.executemany("INSERT INTO fterms VALUES(?, ?)", [(t, fid) for t in path_terms])
         term_rows = []
@@ -692,10 +720,23 @@ class Index:
     def file_row(self, rel: str):
         return self.conn().execute("SELECT * FROM files WHERE path=?", (rel,)).fetchone()
 
-    def read_lines(self, rel: str, start: int, end: int) -> list[str]:
-        """Source lines [start, end] (1-based, inclusive) straight from disk."""
+    def text(self, rel: str) -> str:
+        """Current text of a file: from disk, else from the snapshot."""
         try:
-            text = read_text(self.abspath(rel))
+            return read_text(self.abspath(rel))
+        except OSError:
+            if not self.snapshot:
+                raise
+        row = self.conn().execute(
+            "SELECT b.data FROM blobs b JOIN files f ON f.id = b.file_id WHERE f.path=?", (rel,)).fetchone()
+        if row is None:
+            raise FileNotFoundError(rel)
+        return zlib.decompress(row[0]).decode("utf-8", "replace")
+
+    def read_lines(self, rel: str, start: int, end: int) -> list[str]:
+        """Source lines [start, end] (1-based, inclusive), read fresh."""
+        try:
+            text = self.text(rel)
         except OSError:
             return []
         lines = text.split("\n")

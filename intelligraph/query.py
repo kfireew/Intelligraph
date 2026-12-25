@@ -50,6 +50,7 @@ class Engine:
         self.primary = primary or (indexes[0] if indexes else None)
         self.abs_paths = abs_paths
         self._occ_cache: OrderedDict = OrderedDict()
+        self._rel_roots: dict = {}
 
     # ── helpers ────────────────────────────────────────────────────
     def _select(self, repo: str | None) -> list[Index]:
@@ -62,9 +63,19 @@ class Engine:
     def path(self, idx: Index, rel: str) -> str:
         """How a file is shown to the agent: relative for the repository the
         agent works in, absolute for the others (so Read works either way)."""
-        if self.abs_paths or idx is not self.primary:
+        if self.abs_paths or self.primary is None:
             return f"{idx.root}/{rel}"
-        return rel
+        if idx is self.primary:
+            return rel
+        prefix = self._rel_roots.get(idx.db_path)
+        if prefix is None:
+            try:
+                up = norm_path(os.path.relpath(idx.root, self.primary.root))
+            except ValueError:            # different drive on Windows
+                up = idx.root
+            prefix = up if (up.count("../") <= 3 and len(up) < len(idx.root)) else idx.root
+            self._rel_roots[idx.db_path] = prefix
+        return f"{prefix}/{rel}" if rel else prefix
 
     def loc(self, idx: Index, rel: str, a: int = 0, b: int = 0) -> str:
         p = self.path(idx, rel)
@@ -234,6 +245,14 @@ class Engine:
             refreshed = sum(idx.refresh_paths(list(p)) or 0 for idx, p in by_idx.items())
             if refreshed:
                 hits = self._search(query, repo=repo, kind=kind, limit=limit + 12)
+        if re.fullmatch(r"[A-Za-z_$][\w$]*", query) and not any(h.why == "exact" for h in hits):
+            ext = self._external(query, repo)
+            if ext:
+                out = [self._show_external(ext, 14)]
+                if hits:
+                    out.append("similar names in this project: " + "; ".join(
+                        f"{h.qname} {self.loc(h.idx, h.row['path'], h.row['line'])}" for h in hits[:3]))
+                return note + "\n".join(out)
         lines = []
         if file_hits and (not hits or _looks_like_path(query) or hits[0].score < 60):
             lines.append(f'files matching "{query}":')
@@ -291,9 +310,17 @@ class Engine:
             return []
         ql = q.lower().lstrip("./")
         out = []
+        absq = ""
+        if self.primary is not None and (q.startswith("../") or os.path.isabs(q)):
+            absq = norm_path(os.path.normpath(os.path.join(self.primary.root, q))).lower()
         for idx in self._select(repo):
             root_l = idx.root.lower() + "/"
-            rel = ql[len(root_l):] if ql.startswith(root_l) else ql
+            if absq:
+                if not absq.startswith(root_l):
+                    continue
+                rel = absq[len(root_l):]
+            else:
+                rel = ql[len(root_l):] if ql.startswith(root_l) else ql
             esc = rel.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             rows = idx.conn().execute(
                 "SELECT * FROM files WHERE lower(path) = ? OR lower(path) LIKE ? ESCAPE '\\'"
@@ -351,7 +378,7 @@ class Engine:
                 if time.time() - t0 > budget_s:
                     break
                 try:
-                    text = read_text(idx.abspath(row["path"]))
+                    text = idx.text(row["path"])
                 except OSError:
                     continue
                 if low not in text.lower():
@@ -401,6 +428,10 @@ class Engine:
                 others = [self.loc(i, r["path"]) for i, r in files[1:4]]
                 return note + self._outline(idx, row, others)
         hit, alts = self._resolve_symbol(target, repo)
+        if not hit or hit.row["name"] != target.split(".")[-1]:
+            ext = self._external(target, repo)
+            if ext:
+                return note + self._show_external(ext, max_lines)
         if not hit:
             hits = self._search(target, repo=repo, limit=5)
             if hits:
@@ -545,6 +576,10 @@ class Engine:
             return "usages: give a symbol name."
         note = self._status_note()
         hit, alts = self._resolve_symbol(symbol, repo)
+        if not hit or hit.row["name"] != symbol.strip("`'\"").split(".")[-1]:
+            ext = self._external(symbol.strip("`'\""), repo)
+            if ext:
+                return note + self._usages_external(ext, tests, limit)
         if not hit:
             hits = self._search(symbol, repo=repo, limit=5)
             if hits:
@@ -554,8 +589,17 @@ class Engine:
         self._refresh_hit(hit)
         idx, r = hit.idx, hit.row
         refs = self._collect_refs(idx, r)
+        # the files we are about to quote may have been edited since the last pass
+        stale = defaultdict(set)
+        for s in refs["sites"]:
+            stale[s["idx"]].add(s["path"])
+        if sum(i.refresh_paths(list(ps)) or 0 for i, ps in stale.items()):
+            hit, alts = self._resolve_symbol(symbol, repo)
+            if not hit:
+                return note + f'"{symbol}" no longer exists (files changed).'
+            idx, r = hit.idx, hit.row
+            refs = self._collect_refs(idx, r)
         sites = refs["sites"]
-        via = refs["via"]
         header = f"usages of {r['qname']} ({r['kind']}) {self.loc(idx, r['path'], r['line'], r['end'])}{self._repo_tag(idx)}"
         if not sites:
             lines = [header + " — none found."]
@@ -568,6 +612,14 @@ class Engine:
                 lines.append("same name elsewhere: " + "; ".join(
                     self.loc(a.idx, a.row["path"], a.row["line"]) for a in alts[:4]))
             return note + "\n".join(lines)
+        extra = []
+        if alts:
+            extra.append("same name elsewhere: " + "; ".join(
+                self.loc(a.idx, a.row["path"], a.row["line"]) for a in alts[:3]))
+        return note + self._render_usages(header, sites, refs["via"], tests, limit, extra, refs.get("by_name"), idx)
+
+    def _render_usages(self, header: str, sites: list, via: list, tests: bool, limit: int,
+                       extra: list, by_name: bool, idx: Index | None) -> str:
         # refresh files we are about to quote so line numbers are current
         by_file: dict = defaultdict(list)
         for s in sites:
@@ -602,12 +654,12 @@ class Engine:
         total_sites = sum(len(v) for v in show_groups.values())
         verbose = total_sites <= 8
         groups = sorted(show_groups.values(),
-                        key=lambda v: (v[0]["role"], v[0]["idx"] is not idx, -len(v), v[0]["path"]))
+                        key=lambda v: (v[0]["role"], idx is not None and v[0]["idx"] is not idx, -len(v), v[0]["path"]))
         limit = max(1, min(int(limit or 12), 40))
         for v in groups[:limit]:
             first = v[0]
             p = self.path(first["idx"], first["path"])
-            tag = self._repo_tag(first["idx"]) + (" (test)" if first["role"] == ROLE_TEST else "")
+            tag = " (test)" if first["role"] == ROLE_TEST else ""
             if verbose:
                 for s in v:
                     by = " ~name" if s.get("by_name") else ""
@@ -632,12 +684,188 @@ class Engine:
             lines.append(f"+{len(rest)} more files: {clip(names, 300)}" + (" …" if len(rest) > 8 else ""))
         if test and not tests and prod:
             lines.append(f"tests: {len(test)} files hidden (usages with tests=true)")
-        if refs.get("by_name"):
+        if by_name:
             lines.append("~name = matched by member name, not by a resolved import")
-        if alts:
-            lines.append("same name elsewhere: " + "; ".join(
-                self.loc(a.idx, a.row["path"], a.row["line"]) for a in alts[:3]))
-        return note + "\n".join(lines)
+        lines.extend(extra)
+        return "\n".join(lines)
+
+    # ── symbols that live in an installed package (node_modules) ───
+    def _external(self, name: str, repo: str | None = None):
+        """A name the repository imports from a package it does not contain.
+        Returns {"name", "spec", "importers": [(idx, path, role, [locals])], "decl"} or None."""
+        if not re.fullmatch(r"[A-Za-z_$][\w$]*", name or ""):
+            return None
+        like = f'%"{name}"%'
+        by_spec: dict = defaultdict(list)
+        for idx in self._select(repo):
+            for row in idx.conn().execute(
+                    "SELECT i.spec, i.names, f.path, f.role FROM imports i JOIN files f ON f.id = i.file_id"
+                    " WHERE i.target IS NULL AND i.names LIKE ? LIMIT 3000", (like,)):
+                locals_ = [loc for imp, loc in json.loads(row["names"]) if imp == name]
+                if locals_ and not row["spec"].startswith("."):
+                    by_spec[row["spec"]].append((idx, row["path"], row["role"], locals_))
+        if not by_spec:
+            return None
+        spec = max(by_spec, key=lambda k: len(by_spec[k]))
+        importers = by_spec[spec]
+        pkg = "/".join(spec.split("/")[:2]) if spec.startswith("@") else spec.split("/")[0]
+        for other, rows in by_spec.items():            # sub-path imports of the same package
+            if other != spec and (other == pkg or other.startswith(pkg + "/")):
+                importers = importers + rows
+        return {"name": name, "spec": spec, "pkg": pkg, "importers": importers,
+                "decl": self._external_decl(name, spec, pkg, importers)}
+
+    def _external_decl(self, name: str, spec: str, pkg: str, importers: list):
+        """Find the declaration inside node_modules: (abs_path, Sym) or None."""
+        idx, path, _, _ = importers[0]
+        cur = os.path.dirname(idx.abspath(path))
+        pkg_dir = ""
+        for _ in range(12):
+            cand = os.path.join(cur, "node_modules", pkg)
+            if os.path.isdir(cand):
+                pkg_dir = cand
+                break
+            parent = os.path.dirname(cur)
+            if parent == cur:
+                break
+            cur = parent
+        if not pkg_dir:
+            return None
+        entries = []
+        sub = spec[len(pkg):].lstrip("/")
+        try:
+            with open(os.path.join(pkg_dir, "package.json"), encoding="utf-8-sig") as f:
+                meta = json.load(f)
+        except (OSError, ValueError):
+            meta = {}
+        if sub:
+            entries += [sub, f"dist/{sub}", f"lib/{sub}", f"src/{sub}"]
+        else:
+            exp = meta.get("exports")
+            if isinstance(exp, dict):
+                root = exp.get(".", exp)
+                if isinstance(root, dict):
+                    for k in ("types", "typings", "import", "default", "require"):
+                        v = root.get(k)
+                        if isinstance(v, dict):
+                            v = v.get("types") or v.get("default")
+                        if isinstance(v, str):
+                            entries.append(v)
+            for k in ("types", "typings", "module", "main"):
+                if isinstance(meta.get(k), str):
+                    entries.append(meta[k])
+            entries += ["index.d.ts", "dist/index.d.ts", "lib/index.d.ts", "src/index.ts", "index.js"]
+
+        def candidates(base: str):
+            base = os.path.normpath(base)
+            stem = re.sub(r"\.(d\.ts|d\.mts|d\.cts|[cm]?jsx?|tsx?)$", "", base)
+            for ext in (".d.ts", ".d.mts", ".ts", ".tsx", ".js", ".mjs", ".jsx"):
+                yield stem + ext
+            for ext in (".d.ts", ".ts", ".js"):
+                yield os.path.join(stem, "index" + ext)
+            yield base
+
+        seen = set()
+        queue = []
+        for e in entries:
+            for c in candidates(os.path.join(pkg_dir, e)):
+                if os.path.isfile(c):
+                    queue.append((c, name))
+                    break
+        steps = 0
+        while queue and steps < 40:
+            fpath, want = queue.pop(0)
+            if (fpath, want) in seen:
+                continue
+            seen.add((fpath, want))
+            steps += 1
+            try:
+                if os.path.getsize(fpath) > 3_000_000:
+                    continue
+                text = read_text(fpath)
+            except OSError:
+                continue
+            try:
+                sc = scan_js.scan(text, "ts")
+            except RecursionError:
+                continue
+            local = sc.exports.get(want, want)
+            for sym in sc.symbols:
+                if sym.name == local and not sym.parent:
+                    return (norm_path(fpath), sym)
+            for imp in sc.imports:
+                if not imp.spec.startswith("."):
+                    continue
+                nxt = None
+                if imp.reexport and imp.star:
+                    nxt = want
+                else:
+                    for imported, exported in imp.names:
+                        if exported == local or (imp.reexport and exported == want):
+                            nxt = imported
+                            break
+                if nxt is None:
+                    continue
+                for c in candidates(os.path.join(os.path.dirname(fpath), imp.spec)):
+                    if os.path.isfile(c):
+                        queue.append((c, nxt))
+                        break
+        return None
+
+    def _external_header(self, ext: dict) -> str:
+        nfiles = len({(id(i), p) for i, p, _, _ in ext["importers"]})
+        head = f"{ext['name']} — external, from package '{ext['spec']}', imported in {nfiles} file{'s' if nfiles != 1 else ''}"
+        if ext["decl"]:
+            path, sym = ext["decl"]
+            shown = self._display_abs(path)
+            head = (f"{ext['name']} ({sym.kind}) {shown}:{sym.line}" + (f"-{sym.end}" if sym.end > sym.line else "")
+                    + f" — external package '{ext['pkg']}', imported in {nfiles} file{'s' if nfiles != 1 else ''}")
+        return head
+
+    def _display_abs(self, path: str) -> str:
+        p = self.primary
+        if p is not None and not self.abs_paths and path.lower().startswith(p.root.lower() + "/"):
+            return path[len(p.root) + 1:]
+        return path
+
+    def _show_external(self, ext: dict, max_lines: int) -> str:
+        lines = [self._external_header(ext)]
+        if ext["decl"]:
+            path, sym = ext["decl"]
+            n = sym.end - sym.line + 1
+            take = min(n, max_lines)
+            try:
+                src = read_text(path).split("\n")[sym.line - 1: sym.line - 1 + take]
+            except OSError:
+                src = []
+            lines.extend(f"{sym.line + i}| {clip_code(l)}" for i, l in enumerate(src))
+            if take < n:
+                lines.append(f"… {n - take} more lines — show {self._display_abs(path)}:{sym.line + take}-{sym.end}")
+        else:
+            lines.append("declaration not found on disk (is the package installed in node_modules?)")
+        lines.append(f"→ usages {ext['name']} lists where this project uses it")
+        return "\n".join(lines)
+
+    def _usages_external(self, ext: dict, tests: bool, limit: int) -> str:
+        from .index import _EXHAUSTIVE_BEFORE, _classify
+        sites = []
+        for idx, path, role, locals_ in ext["importers"]:
+            pat = re.compile(r"(?<![\w$.])(?:" + "|".join(re.escape(l) for l in set(locals_)) + r")(?![\w$])")
+            for line, owner, text, m in self._occurrences(idx, path, pat):
+                sc = self._occ_cache[(idx.db_path, path)][1]
+                ls = sc.line_starts[line - 1]
+                code_line = sc.code[ls:].split("\n", 1)[0]
+                col = m.start() - ls
+                if any(im.line <= line <= max(im.end, im.line) for im in sc.imports):
+                    continue
+                sites.append({"idx": idx, "path": path, "role": role, "line": line, "from": owner,
+                              "kind": _classify(code_line[:col], code_line[col + len(m.group(0)):], sc.lang, ""),
+                              "flags": 1 if _EXHAUSTIVE_BEFORE.search(code_line[:col]) else 0,
+                              "text": text, "by_name": False})
+        header = "usages of " + self._external_header(ext)
+        if not sites:
+            return header + "\nimported but never used outside the import lines."
+        return self._render_usages(header, sites, [], tests, limit, [], False, None)
 
     def _line_text(self, site) -> str:
         if site.get("text"):
@@ -706,14 +934,16 @@ class Engine:
         try:
             mtime = os.stat(full).st_mtime
         except OSError:
-            return None
+            if not idx.snapshot:
+                return None
+            mtime = 0.0
         key = (idx.db_path, rel)
         cached = self._occ_cache.get(key)
         if cached and cached[0] == mtime:
             self._occ_cache.move_to_end(key)
             return cached[1]
         try:
-            text = read_text(full)
+            text = idx.text(rel)
         except OSError:
             return None
         sc = scan_text(text, lang_of(rel))
@@ -831,7 +1061,7 @@ class Engine:
                     sc = self._occ_cache[(other.db_path, path)][1]
                     ls = sc.line_starts[line - 1]
                     code_line = sc.code[ls:].split("\n", 1)[0]
-                    if re.match(r"\s*(import|export|from)\b", code_line):
+                    if any(im.line <= line <= max(im.end, im.line) for im in sc.imports):
                         continue
                     col = m.start() - ls
                     kind = _classify(code_line[:col], code_line[col + len(m.group(0)):], sc.lang, "")
@@ -951,7 +1181,8 @@ class Engine:
             else:
                 tops = c.execute(
                     "SELECT s.name FROM symbols s JOIN files f ON f.id=s.file_id WHERE f.path LIKE ? AND s.parent=''"
-                    " AND s.exported=1 AND f.role=0 ORDER BY s.nfiles DESC LIMIT 5", (full + "/%",)).fetchall()
+                    " AND s.exported=1 AND f.role=0 GROUP BY s.name ORDER BY MAX(s.nfiles) DESC LIMIT 5",
+                    (full + "/%",)).fetchall()
                 desc = ", ".join(t["name"] for t in tops)
             tag = " (tests)" if nt and nt >= n * 0.7 else ""
             out.append(f"  {full}/ — {n} files{tag}" + (f": {clip(desc, 110)}" if desc else ""))
@@ -1084,10 +1315,7 @@ class Engine:
             f = self._file(idx, fid)
             sym = c.execute("SELECT line, end FROM symbols WHERE file_id=? AND qname=?", (fid, q)).fetchone()
             loc = self.loc(idx, f["path"], sym["line"], sym["end"]) if sym else self.path(idx, f["path"])
-            call = ""
-            if site:
-                sf = self._file(idx, site[0])
-                call = f"  → next at {self.path(idx, sf['path'])}:{site[1]}"
+            call = f"  (reaches next at line {site[1]})" if site else ""
             lines.append(f"  {q or '(module)'} {loc}{call}")
             names.append(q)
         return "\n".join(lines)

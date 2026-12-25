@@ -222,6 +222,9 @@ def scan(text: str, lang: str = "ts") -> FileScan:
         base = depth_end[start - 1] if start > 0 else 0
         i = start
         while i < limit:
+            if indents[i] < 0 and i > start:
+                i += 1
+                continue
             if depth_end[i] <= base:
                 tail = lines[i].rstrip()
                 if tail.endswith("=>"):
@@ -291,6 +294,7 @@ def scan(text: str, lang: str = "ts") -> FileScan:
         ):
             _scan_members(sym, lines, src_lines, indents, i, end, depth_end, symbols)
 
+    symbols = _merge_overloads(symbols)
     imports = _scan_imports(text, code, line_starts, exports)
     for m in _CJS_EXPORT.finditer(code):
         exports.setdefault(m.group(1), m.group(1))
@@ -435,6 +439,23 @@ def _scan_members(parent: Sym, lines, src_lines, indents, start, end, depth_end,
         count += 1
         if count >= 400 or (is_data and count >= 250):
             break
+
+
+def _merge_overloads(symbols: list) -> list:
+    """TypeScript overload signatures followed by the implementation are one
+    symbol: keep the first declaration and extend it to the last."""
+    out: list = []
+    last: dict = {}
+    for s in symbols:
+        key = (s.parent, s.name)
+        prev = last.get(key)
+        if prev is not None and s.kind == prev.kind and s.kind in ("function", "method") and s.line - prev.end <= 12:
+            prev.end = max(prev.end, s.end)
+            prev.exported = prev.exported or s.exported
+            continue
+        last[key] = s
+        out.append(s)
+    return out
 
 
 def _parse_names(clause: str) -> list:
