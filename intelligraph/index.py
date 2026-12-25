@@ -20,7 +20,7 @@ from bisect import bisect_right
 from . import scan_js, scan_md, scan_py
 from .textutil import norm_path, terms_of
 
-SCHEMA_VERSION = "11"      # bump on any scanner or schema change: forces a clean rebuild
+SCHEMA_VERSION = "15"      # bump on any scanner or schema change: forces a clean rebuild
 # Windows: do not flash a console window each time git is run from a GUI client
 _QUIET = {"creationflags": 0x08000000} if os.name == "nt" else {}
 
@@ -857,6 +857,10 @@ class SpecResolver:
             suffix = "" if star < 0 else pat[star + 1:]
             self.aliases.append((prefix, suffix, star >= 0, tgt, r["base"]))
         self.aliases.sort(key=lambda a: -len(a[0]))
+        # aliases and baseUrls belong to the tsconfig that declares them: `~/x` means a
+        # different directory in every package of a monorepo
+        self._bases = sorted({a[4] for a in self.aliases} | set(self.base_dirs), key=len, reverse=True)
+        self._scope_cache: dict = {}
         self.packages = []
         for r in conn.execute("SELECT name, dir, entry FROM packages").fetchall():
             self.packages.append((r["name"], r["dir"], json.loads(r["entry"] or "[]")))
@@ -901,17 +905,27 @@ class SpecResolver:
         from_dir = from_path.rsplit("/", 1)[0] if "/" in from_path else ""
         if spec.startswith("."):
             return self._try(os.path.join(from_dir, spec) if from_dir else spec)
-        key = spec
+        scope = self._scope_cache.get(from_dir)
+        if scope is None:
+            # the config directories that contain the importing file, nearest first
+            scope = tuple(b for b in self._bases if not b or from_dir == b or from_dir.startswith(b + "/"))
+            self._scope_cache[from_dir] = scope
+        key = (scope, spec)
         if key in self._cache:
             return self._cache[key]
         hit = None
-        for prefix, suffix, has_star, target, base in self.aliases:
-            if has_star:
-                if spec.startswith(prefix) and spec.endswith(suffix) and len(spec) >= len(prefix) + len(suffix):
-                    mid = spec[len(prefix): len(spec) - len(suffix) if suffix else None]
-                    hit = self._try(os.path.join(base, target.replace("*", mid)))
-            elif spec == prefix:
-                hit = self._try(os.path.join(base, target))
+        for own in scope:
+            for prefix, suffix, has_star, target, base in self.aliases:
+                if base != own:
+                    continue
+                if has_star:
+                    if spec.startswith(prefix) and spec.endswith(suffix) and len(spec) >= len(prefix) + len(suffix):
+                        mid = spec[len(prefix): len(spec) - len(suffix) if suffix else None]
+                        hit = self._try(os.path.join(base, target.replace("*", mid)))
+                elif spec == prefix:
+                    hit = self._try(os.path.join(base, target))
+                if hit is not None:
+                    break
             if hit is not None:
                 break
         if hit is None:
@@ -936,10 +950,11 @@ class SpecResolver:
                     hit = self._try(os.path.join(pdir, sub)) or self._try(os.path.join(pdir, "src", sub))
                     break
         if hit is None:
-            for base in self.base_dirs:
-                hit = self._try(os.path.join(base, spec) if base else spec)
-                if hit is not None:
-                    break
+            for base in scope:
+                if base in self.base_dirs:
+                    hit = self._try(os.path.join(base, spec) if base else spec)
+                    if hit is not None:
+                        break
         self._cache[key] = hit
         return hit
 

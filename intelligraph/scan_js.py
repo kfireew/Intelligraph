@@ -13,7 +13,12 @@ from dataclasses import dataclass, field
 
 IDENT = r"[A-Za-z_$][\w$]*"
 
-_TOKEN_START = re.compile(r"//|/\*|[\"'`]")
+_TOKEN_START = re.compile(r"//|/\*|[\"'`/]")
+# a regular-expression literal: body up to the closing slash on the same line, then flags
+_REGEX_BODY = re.compile(r"/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/[A-Za-z]*")
+# a slash starts a regex (not a division) after one of these, or after `=>` or these keywords
+_REGEX_AFTER = frozenset("(,=:[!&|?{;")
+_REGEX_AFTER_WORD = re.compile(r"(?:^|[^\w$.])(?:return|typeof|case|in|of|delete|void|throw|new|else|do|yield|await)$")
 _DQ_END = re.compile(r'(?:\\.|[^"\\\n])*"?')
 _SQ_END = re.compile(r"(?:\\.|[^'\\\n])*'?")
 _NON_NL = re.compile(r"[^\n]")
@@ -58,9 +63,34 @@ def strip_code(text: str, keep_strings: bool = False) -> str:
             end = _SQ_END.match(text, start + 1).end()
             out.append(text[start:end] if keep_strings else " " * (end - start))
             pos = end
+        elif tok == "/":
+            # division, or a regex literal whose quotes and backticks must not open a string
+            m2 = _REGEX_BODY.match(text, start) if _regex_can_start(text, start) else None
+            if m2:
+                out.append(text[start:m2.end()] if keep_strings else " " * (m2.end() - start))
+                pos = m2.end()
+            else:
+                out.append("/")
+                pos = start + 1
         else:  # template literal
             pos = _strip_template(text, start, out)
     return "".join(out)
+
+
+def _regex_can_start(text: str, at: int) -> bool:
+    j = at - 1
+    while j >= 0 and text[j] in " \t\r\n":
+        j -= 1
+    if j < 0:
+        return True
+    c = text[j]
+    if c in _REGEX_AFTER:
+        return True
+    if c == ">":
+        return j > 0 and text[j - 1] == "="          # `=> /re/`, not JSX text or a comparison
+    if c.isalpha():
+        return bool(_REGEX_AFTER_WORD.search(text, max(0, j - 12), j + 1))
+    return False
 
 
 def _strip_template(text: str, start: int, out: list) -> int:
@@ -181,7 +211,7 @@ _NOT_MEMBER = frozenset(
 )
 _KEYWORD_METHODS = frozenset("catch delete default import export do try in of void new continue break typeof".split())
 _CONT_END = tuple("=([{,+-*/|&?:<.")
-_CONT_START = ("|", "&", ".", "?", ":", "+", "*", "/", "=", ")", "]", "extends", "implements", "{", "=>", ",")
+_CONT_START = ("|", "&", ".", "?", ":", "+", "*", "/", "=", ")", "]", ">", "extends", "implements", "{", "=>", ",")
 
 LANG_BY_EXT = {
     ".ts": "ts", ".tsx": "tsx", ".mts": "ts", ".cts": "ts",
@@ -384,8 +414,14 @@ def _scan_members(parent: Sym, lines, src_lines, indents, start, end, depth_end,
     # the body opens on the first header line that ends with "{" — this skips
     # multi-line generic parameter lists and heritage clauses
     body = -1
-    for i in range(start, min(end, start + 12) + 1):
-        if lines[i].rstrip().endswith("{"):
+    typed = parent.kind in ("class", "interface")
+    angle = paren = 0
+    for i in range(start, min(end, start + (40 if typed else 12)) + 1):
+        ln = lines[i].replace("=>", "")
+        angle += ln.count("<") - ln.count(">")
+        paren += ln.count("(") - ln.count(")")
+        # `extends Base<\n  {` opens an object type inside the type arguments, not the body
+        if lines[i].rstrip().endswith("{") and not (typed and (angle > 0 or paren > 0)):
             body = i
             break
     if body < 0:
@@ -417,7 +453,7 @@ def _scan_members(parent: Sym, lines, src_lines, indents, start, end, depth_end,
         if name in _NOT_MEMBER:
             # `catch(...)`, `delete(...)` are legal method names; statements
             # cannot sit directly in a class or interface body
-            if not (name in _KEYWORD_METHODS and rest == "(" and parent.kind in ("class", "interface")):
+            if not (name in _KEYWORD_METHODS and rest in ("(", "<") and parent.kind in ("class", "interface")):
                 continue
         nxt = member_lines[k + 1]
         j = nxt - 1 if nxt > i else i

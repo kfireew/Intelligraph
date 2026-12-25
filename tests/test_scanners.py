@@ -211,3 +211,67 @@ def test_markdown_sections():
     names = [(s.name, s.line, s.end) for s in sc.symbols]
     assert names == [("Title", 1, 15), ("Install", 5, 11), ("Usage", 13, 15)]
     assert sc.symbols[1].doc == "Run it."
+
+
+def test_class_whose_generic_arguments_span_lines_keeps_its_members():
+    src = textwrap.dedent("""
+        export class DemoBoundary extends Component<
+          { readonly children: ReactNode },
+          { readonly failed: boolean }
+        > {
+          override state = { failed: false };
+
+          static getDerivedStateFromError() {
+            return { failed: true };
+          }
+
+          override render() {
+            return this.state.failed ? null : this.props.children;
+          }
+        }
+
+        export class Avatars extends Context.Service<
+          Avatars,
+          { readonly fetch: (image: string) => string }
+        >()('og/Avatars') {
+          static readonly layer = (options: Options = {}) =>
+            Layer.effect(Avatars, make(options));
+        }
+
+        export class Shaped extends Base<
+          Shaped,
+          {
+            readonly fetch: (image: string) => string;
+          }
+        >()('og/Shaped') {
+          static make(n: number) { return n }
+          catch<T = never>(onrejected?: (reason: unknown) => T) { return this }
+        }
+
+        export const after = 1
+    """).lstrip("\n")
+    by = {(f"{s.parent}." if s.parent else "") + s.name: s for s in scan_js.scan(src, "tsx").symbols}
+    assert by["DemoBoundary"].end == by["DemoBoundary.render"].end + 1
+    assert {"DemoBoundary.getDerivedStateFromError", "DemoBoundary.render", "Avatars.layer", "after",
+            "Shaped.make", "Shaped.catch"} <= set(by)
+    assert "Shaped.fetch" not in by            # a property of a type argument, not a member
+
+
+def test_regex_literals_do_not_open_strings():
+    src = textwrap.dedent("""
+        const codeSpan = /`([^`]+)`/g;
+        const quote = /["']/;
+        export const textParts = (text: string) => text.split(codeSpan)
+        export function clean(lines: string[]) {
+          return lines.filter((l) => !/^\\s*`{3}/.test(l)).map(l => /'/.test(l) ? l : l.replace(/"/g, ''))
+        }
+        export const half = (a: number, b: number) => a / b / 2
+        export const Tag = () => <div className="x">{count / 2}</div>
+        export const last = 1
+    """)
+    code = scan_js.strip_code(src)
+    assert len(code) == len(src) and code.count("\n") == src.count("\n")
+    assert "`" not in code and "'" not in code and '"' not in code
+    assert "a / b / 2" in code and "count / 2" in code and "</div>" in code
+    names = {s.name for s in scan_js.scan(src, "tsx").symbols}
+    assert {"codeSpan", "quote", "textParts", "clean", "half", "Tag", "last"} <= names

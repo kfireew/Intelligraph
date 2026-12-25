@@ -1,10 +1,10 @@
 import os
-import os
 import time
 
 from conftest import write_tree
 from intelligraph.index import Index
 from intelligraph.query import Engine
+from intelligraph.workspace import Workspace
 
 
 def make(root, tmp_path, name=None, **kw):
@@ -228,3 +228,24 @@ def test_shared_method_names_are_not_guessed(tmp_path):
     created = eng.usages("Scene.create")
     assert "src/clipboard.ts:11" in created, "the reported line is the line of the call, not of the chain start"
     assert "app.ts:10" not in created, "Store.create() is a static call on another class"
+
+
+MONOREPO_SAME_ALIAS = {
+    "apps/shop/tsconfig.json": '{"compilerOptions": {"paths": {"~/*": ["./src/*"]}}}',
+    "apps/shop/src/trpc/server.ts": "export function HydrateClient() { return 'shop' }\n",
+    "apps/shop/src/page.ts": "import { HydrateClient } from '~/trpc/server'\nexport const page = HydrateClient()\n",
+    "apps/admin/tsconfig.json": '{"compilerOptions": {"paths": {"~/*": ["./src/*"]}}}',
+    "apps/admin/src/trpc/server.ts": "export function HydrateClient() { return 'admin' }\n",
+    "apps/admin/src/page.ts": "import { HydrateClient } from '~/trpc/server'\nexport const page = HydrateClient()\n",
+}
+
+
+def test_the_same_alias_in_two_packages_resolves_inside_each(tmp_path):
+    """Every app of a monorepo maps `~/` to its own src; an import must not land in a sibling app."""
+    ws = Workspace(write_tree(tmp_path / "mono", MONOREPO_SAME_ALIAS))
+    ws.build()
+    for app in ("shop", "admin"):
+        other = "admin" if app == "shop" else "shop"
+        out = ws.engine.usages(f"apps/{app}/src/trpc/server.ts#HydrateClient")
+        assert f"apps/{app}/src/page.ts:2" in out, out
+        assert f"apps/{other}/src/page.ts" not in out, out

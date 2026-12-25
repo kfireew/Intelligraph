@@ -26,19 +26,35 @@ KIND_WEIGHT = {
 ROLE_WEIGHT = {ROLE_SOURCE: 1.0, ROLE_SIDE: 0.6, ROLE_TEST: 0.45}
 CALLABLE = ("function", "method", "class")
 
-# member names of built-in JavaScript / DOM / Python types: a `.then` or `.get`
-# somewhere says nothing about which class is meant
+# Member names that exist on JavaScript/DOM/Node/Python built-ins or are generic enough that an
+# access `x.name` says nothing about the type of `x`. For a method with one of these names only
+# receivers that can be tied to its class are reported (see Engine._member_by_name).
 BUILTIN_MEMBERS = frozenset("""
-then catch finally all race any resolve reject get set has add delete clear keys values entries forEach map filter
-find findIndex findLast some every reduce includes indexOf push pop shift unshift slice splice concat join sort
-reverse flat flatMap fill at length size toString valueOf toJSON normalize trim split replace replaceAll match test
-exec startsWith endsWith padStart padEnd repeat charAt substring toLowerCase toUpperCase localeCompare call apply
-bind next return throw on off once emit addEventListener removeEventListener dispatchEvent append appendChild
-remove removeChild contains querySelector querySelectorAll getAttribute setAttribute focus blur click close open
-send write read end abort signal parse stringify assign freeze create from of is name message stack type value key
-id data status headers body json text log warn error info debug now getTime update items copy extend insert index
+then catch finally all allSettled race any resolve reject get set has add delete clear keys values entries forEach
+map filter find findIndex findLast findLastIndex some every reduce reduceRight includes indexOf lastIndexOf push pop
+shift unshift slice splice concat join sort reverse flat flatMap fill at with length size toString valueOf toJSON
+toSorted toReversed copyWithin normalize trim trimStart trimEnd split replace replaceAll match matchAll search test
+exec startsWith endsWith padStart padEnd repeat charAt charCodeAt codePointAt substring substr toLowerCase
+toUpperCase localeCompare call apply bind next return throw hasOwnProperty isPrototypeOf toFixed toPrecision
+toISOString toLocaleString toLocaleDateString getFullYear getMonth getDate getHours getMinutes getSeconds
+on off once emit addEventListener removeEventListener dispatchEvent addListener removeListener
+removeAllListeners append appendChild prepend insertBefore replaceChild cloneNode remove removeChild contains closest
+matches querySelector querySelectorAll getElementById getElementsByClassName createElement createTextNode
+getAttribute setAttribute removeAttribute getBoundingClientRect scrollTo scrollBy scrollIntoView focus blur click
+select submit preventDefault stopPropagation stopImmediatePropagation observe unobserve disconnect connect
+postMessage terminate play pause load show hide toggle item getItem setItem removeItem getContext toDataURL toBlob
+save restore translate rotate scale transform setTransform resetTransform beginPath closePath moveTo lineTo
+bezierCurveTo quadraticCurveTo arc arcTo ellipse rect roundRect stroke clip fillRect strokeRect clearRect fillText
+strokeText measureText drawImage createLinearGradient createRadialGradient createPattern getImageData putImageData
+setLineDash getLineDash isPointInPath
+close open send write read end abort signal destroy resume listen kill exit ref unref flush cancel
+parse stringify assign freeze create from of is clone equals min max abs floor ceil round
+arrayBuffer blob formData redirect getAll
+name message stack type value key id data status headers body json text url ok current props state children style
+target width height x y top left right bottom default path source label title options config context parent node
+log warn error info debug now getTime update items copy extend insert index
 count format encode decode strip lower upper isdigit startswith endswith render init start stop reset run execute
-subscribe unsubscribe next complete pipe
+subscribe unsubscribe complete pipe dispose mount unmount enable disable register validate handle process
 """.split())
 
 _SNAP_RE = re.compile(r"^snapshot://([^/\s]+)/?")
@@ -1088,6 +1104,7 @@ class Engine:
         full = r["parent"].lower()
         skipped = set()
         receivers = set()
+        declared = set()        # the same names with their original case
         if ambiguous:
             # names declared with the parent's type anywhere it is referenced:
             # `bar = new Toolbar()`, `store: Store`, `(scene: Scene) =>`
@@ -1096,7 +1113,9 @@ class Engine:
             for path in list(typed_paths)[:150]:
                 sc = self._scan(idx, path)
                 if sc is not None:
-                    receivers.update(m.group(1).lower() for m in decl.finditer(sc.code))
+                    for m in decl.finditer(sc.code):
+                        receivers.add(m.group(1).lower())
+                        declared.add(m.group(1))
             receivers -= {"this", "super", "return", "typeof", "extends", "new"}
         pat = re.compile(r"([A-Za-z_$][\w$]*)?\s*\??\.\s*(?P<n>" + re.escape(name) + r")(?![\w$])")
         other_tails = set()
@@ -1113,7 +1132,7 @@ class Engine:
                     continue
                 raw = m.group(1) or ""
                 recv = raw.lower()
-                if raw[:1].isupper() and raw != r["parent"] and recv not in receivers:
+                if raw[:1].isupper() and raw != r["parent"] and raw not in declared:
                     continue            # `OtherClass.name(...)`: a static member of something else
                 if ambiguous:
                     rwords = split_identifier(raw)
