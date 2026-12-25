@@ -52,8 +52,8 @@ MCP tools are primary — start with them. grep and glob fill gaps that structur
 
 - **After search() returns [L] or no results** → grep for the symbol name to find usage sites the graph missed.
 - **After impact() misses files you expect** → grep for `Record<TypeName` or `switch(TypeName` to find type-position patterns the graph doesn't trace.
-- **Type-pattern searches** → grep for `Record<PlaneCategory`, `Partial<Config`, `extends BaseClass` — structural patterns that aren't graph nodes.
-- **String literal searches** → grep for `'KART'`, `"production"`, error messages — runtime values that no graph indexes.
+- **Type-pattern searches** → grep for `Record<ShapeCategory`, `Partial<Config`, `extends BaseClass` — structural patterns that aren't graph nodes.
+- **String literal searches** → grep for `'SQUARE'`, `"production"`, error messages — runtime values that no graph indexes.
 - **External package symbols** → grep for the import path or symbol name when `package()` doesn't cover it.
 - **Import tracing** → grep for `from '@scope/pkg'` to find all importers of a specific module.
 

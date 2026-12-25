@@ -20,8 +20,16 @@ graphify-out/
 lib/
 wheels/
 bench/competitors/
-tomamdas_output/
-ToMamdas_*
+# transfer bundles / exported archives — never commit
+transfer_output/
+*_output/
+transfer_bundle_*
+[Tt]o[A-Z]*_*
+*.docx
+*.tar.gz
+*.zip
+opencode.json
+.mcp.json
 OFFLINE_SETUP.md
 INSTALL_MCP.md
 HANDOVER.md

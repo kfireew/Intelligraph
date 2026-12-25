@@ -221,7 +221,7 @@ def main():
             f"{url}/api/v1/projects/{pid}/completions",
             json={
                 "prompt": "what is the architecture",
-                "llm_url": "http://models.ai-services.idf.cts/v1/chat/completions",
+                "llm_url": "http://llm.internal.example/v1/chat/completions",
                 "include_context": True,
             },
             headers={"X-MCP-Token": token} if token else {},
@@ -252,7 +252,7 @@ def main():
             f"{url}/api/v1/projects/{pid}/completions",
             json={
                 "prompt": "find all places the auth service is used",
-                "llm_url": "http://models.ai-services.idf.cts/v1/chat/completions",
+                "llm_url": "http://llm.internal.example/v1/chat/completions",
                 "include_context": True,
             },
             headers={"X-MCP-Token": token} if token else {},
@@ -278,7 +278,7 @@ def main():
             f"{url}/api/v1/projects/{pid}/completions",
             json={
                 "prompt": "show test coverage for the auth module",
-                "llm_url": "http://models.ai-services.idf.cts/v1/chat/completions",
+                "llm_url": "http://llm.internal.example/v1/chat/completions",
                 "include_context": True,
             },
             headers={"X-MCP-Token": token} if token else {},
@@ -304,7 +304,7 @@ def main():
             f"{url}/api/v1/projects/{pid}/completions",
             json={
                 "prompt": "all occurrences of the login function",
-                "llm_url": "http://models.ai-services.idf.cts/v1/chat/completions",
+                "llm_url": "http://llm.internal.example/v1/chat/completions",
                 "include_context": True,
             },
             headers={"X-MCP-Token": token} if token else {},

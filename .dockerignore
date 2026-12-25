@@ -2,8 +2,11 @@ node_modules
 wheels
 lib
 *.tar
-tomamdas_output
-ToMamdas_*
+transfer_output
+*_output
+transfer_bundle_*
+[Tt]o[A-Z]*_*
+*.docx
 __pycache__
 **/__pycache__
 *.pyc

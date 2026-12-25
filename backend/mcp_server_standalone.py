@@ -241,13 +241,13 @@ def _build_tools() -> list[types.Tool]:
                 "Resolve an npm package to its entry point files (main, types, exports). "
                 "Reads node_modules/{name}/package.json. "
                 "Use this when you need to find symbols in external npm packages "
-                "(e.g. @romach/enums, lodash) that aren't in the codebase graph. "
+                "(e.g. @acme/enums, lodash) that aren't in the codebase graph. "
                 "Then use built-in Read on the returned types/main file path."
             ),
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string", "description": "npm package name (e.g. @romach/enums, lodash)"},
+                    "name": {"type": "string", "description": "npm package name (e.g. @acme/enums, lodash)"},
                 },
                 "required": ["name"],
             },

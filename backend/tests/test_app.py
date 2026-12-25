@@ -363,7 +363,7 @@ def test_llm_relay_blocked_host(client):
 
 def test_llm_relay_unreachable(client):
     r = client.post("/llm/relay", json={
-        "url": "https://ai-services.ai.idf.cts:19999/chat", "token": "test",
+        "url": "https://llm.internal.example:19999/chat", "token": "test",
         "payload": {"messages": [{"role": "user", "content": "hi"}]}
     })
     assert r.status_code == 502
@@ -740,7 +740,7 @@ def test_completions_stateless_default(client):
         mock_post.return_value.text = "ok"
         r = client.post(f"/api/v1/projects/{pid}/completions", json={
             "prompt": "hello",
-            "llm_url": "https://models.ai-services.idf.cts/v1/chat/completions",
+            "llm_url": "https://llm.internal.example/v1/chat/completions",
         })
         assert r.status_code == 200
         d = json.loads(r.data)
@@ -788,14 +788,14 @@ def test_completions_no_previous_messages_included(client):
         r1 = client.post(f"/api/v1/projects/{pid}/completions", json={
             "prompt": "Remember the word banana.",
             "model": "gpt-4o-mini",
-            "llm_url": "https://models.ai-services.idf.cts/v1/chat/completions",
+            "llm_url": "https://llm.internal.example/v1/chat/completions",
             "include_context": False,
         })
         assert r1.status_code == 200
         r2 = client.post(f"/api/v1/projects/{pid}/completions", json={
             "prompt": "What word did I ask you to remember?",
             "model": "gpt-4o-mini",
-            "llm_url": "https://models.ai-services.idf.cts/v1/chat/completions",
+            "llm_url": "https://llm.internal.example/v1/chat/completions",
             "include_context": False,
         })
         assert r2.status_code == 200
@@ -830,7 +830,7 @@ def test_completions_no_provider_thread_reuse(client):
             r = client.post(f"/api/v1/projects/{pid}/completions", json={
                 "prompt": "hello",
                 "include_context": False,
-                "llm_url": "https://models.ai-services.idf.cts/v1/chat/completions",
+                "llm_url": "https://llm.internal.example/v1/chat/completions",
             })
             assert r.status_code == 200
 
@@ -1193,7 +1193,7 @@ def test_bb_dry_run_returns_cmd_shape(client):
 
     with um.patch("subprocess.run", side_effect=track):
         r = client.post("/projects/clone", json={
-            "git_url": "https://bitbucket.app.iaf/scm/romach/repo.git",
+            "git_url": "https://bitbucket.example.com/scm/acme/repo.git",
             "access_token": "BBDC-abc++/==",
             "auth_mode": "bitbucket_datacenter_bearer",
             "dry_run": True,
@@ -1210,7 +1210,7 @@ def test_bb_dry_run_returns_cmd_shape(client):
     assert "git" in pre
     assert "http.sslVerify=false" in pre
     assert "ls-remote" in pre
-    assert "https://bitbucket.app.iaf/scm/romach/repo.git" in pre
+    assert "https://bitbucket.example.com/scm/acme/repo.git" in pre
     # Bearer header present but redacted
     assert any("http.extraHeader=Authorization: Bearer" in a for a in pre)
     assert not any("BBDC-abc++/==" in a for a in pre), "Token leaked in preflight cmd"
@@ -1229,7 +1229,7 @@ def test_bb_dry_run_returns_cmd_shape(client):
 def test_bb_bearer_no_token_returns_missing(client):
     """auth_mode=bitbucket_datacenter_bearer without access_token returns 400."""
     r = client.post("/projects/clone", json={
-        "git_url": "https://bitbucket.app.iaf/scm/romach/repo.git",
+        "git_url": "https://bitbucket.example.com/scm/acme/repo.git",
         "auth_mode": "bitbucket_datacenter_bearer",
     })
     assert r.status_code == 400
@@ -1244,7 +1244,7 @@ def test_bb_bearer_no_url_embedding(client):
     captured, patcher = _clone_capture_helper()
     with patcher:
         client.post("/projects/clone", json={
-            "git_url": "https://bitbucket.app.iaf/scm/romach/repo.git",
+            "git_url": "https://bitbucket.example.com/scm/acme/repo.git",
             "access_token": "BBDC-no-url-embed",
             "auth_mode": "bitbucket_datacenter_bearer",
         })
@@ -1253,14 +1253,14 @@ def test_bb_bearer_no_url_embedding(client):
     args = captured["ls_remote_args"]
     assert args is not None
     # The URL arg should be the last element
-    url_arg = [a for a in args if a.startswith("https://bitbucket.app.iaf/")]
+    url_arg = [a for a in args if a.startswith("https://bitbucket.example.com/")]
     assert len(url_arg) == 1
     assert "x-token-auth" not in url_arg[0]
     assert "BBDC-no-url-embed" not in url_arg[0]
     # Same for clone
     clone_args = captured["clone_args"]
     assert clone_args is not None
-    clone_urls = [a for a in clone_args if a.startswith("https://bitbucket.app.iaf/")]
+    clone_urls = [a for a in clone_args if a.startswith("https://bitbucket.example.com/")]
     assert len(clone_urls) == 1
     assert "x-token-auth" not in clone_urls[0]
     assert "BBDC-no-url-embed" not in clone_urls[0]

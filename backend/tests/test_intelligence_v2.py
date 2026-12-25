@@ -361,40 +361,40 @@ def mock_crg_db_ts(tmp_path):
     conn.execute("CREATE TABLE edges (source_qualified TEXT, target_qualified TEXT, kind TEXT)")
     conn.execute("CREATE TABLE node_snippets (qualified_name TEXT PRIMARY KEY, node_name TEXT, file_path TEXT, line_start INTEGER, line_end INTEGER, snippet TEXT)")
 
-    # PlaneCategories enum is imported by many files:
-    #   - icon-resolver.ts (Record<PlaneCategory, string> — breaks on add-value)
-    #   - display.ts (switch(PlaneCategory) — breaks on add-value)
+    # ShapeCategories enum is imported by many files:
+    #   - icon-resolver.ts (Record<ShapeCategory, string> — breaks on add-value)
+    #   - display.ts (switch(ShapeCategory) — breaks on add-value)
     #   - service.ts (calls function using it — safe on add-value, breaks on rename)
     #   - test.ts (test file — should sort last)
     nodes_data = [
-        (1, "PlaneCategories", "Enum", "types.categories.PlaneCategories", "src/types/categories.ts", "enum PlaneCategories", 1, 1, 20, 0),
+        (1, "ShapeCategories", "Enum", "types.categories.ShapeCategories", "src/types/categories.ts", "enum ShapeCategories", 1, 1, 20, 0),
         (2, "iconResolver", "Function", "utils.iconResolver", "src/utils/icon-resolver.ts", "def iconResolver()", 2, 5, 30, 0),
         (3, "displayLabel", "Function", "utils.displayLabel", "src/utils/display.ts", "def displayLabel()", 2, 10, 40, 0),
-        (4, "planeService", "Function", "services.planeService", "src/services/plane.ts", "def planeService()", 3, 1, 50, 0),
-        (5, "testPlane", "Function", "tests.testPlane", "tests/test_plane.ts", "def testPlane()", 4, 1, 20, 1),
+        (4, "shapeService", "Function", "services.shapeService", "src/services/shape.ts", "def shapeService()", 3, 1, 50, 0),
+        (5, "testShape", "Function", "tests.testShape", "tests/test_shape.ts", "def testShape()", 4, 1, 20, 1),
     ]
     for nd in nodes_data:
         conn.execute("INSERT INTO nodes VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", nd)
         conn.execute("INSERT INTO nodes_fts(rowid, name, signature, file_path) VALUES(?, ?, ?, ?)", (nd[0], nd[1], nd[5], nd[4]))
 
     edges_data = [
-        ("utils.iconResolver", "types.categories.PlaneCategories", "REFERENCES"),
-        ("utils.iconResolver", "types.categories.PlaneCategories", "IMPORTS_FROM"),
-        ("utils.displayLabel", "types.categories.PlaneCategories", "REFERENCES"),
-        ("utils.displayLabel", "types.categories.PlaneCategories", "IMPORTS_FROM"),
-        ("services.planeService", "utils.iconResolver", "CALLS"),
-        ("services.planeService", "types.categories.PlaneCategories", "IMPORTS_FROM"),
-        ("tests.testPlane", "types.categories.PlaneCategories", "IMPORTS_FROM"),
-        ("tests.testPlane", "utils.iconResolver", "CALLS"),
+        ("utils.iconResolver", "types.categories.ShapeCategories", "REFERENCES"),
+        ("utils.iconResolver", "types.categories.ShapeCategories", "IMPORTS_FROM"),
+        ("utils.displayLabel", "types.categories.ShapeCategories", "REFERENCES"),
+        ("utils.displayLabel", "types.categories.ShapeCategories", "IMPORTS_FROM"),
+        ("services.shapeService", "utils.iconResolver", "CALLS"),
+        ("services.shapeService", "types.categories.ShapeCategories", "IMPORTS_FROM"),
+        ("tests.testShape", "types.categories.ShapeCategories", "IMPORTS_FROM"),
+        ("tests.testShape", "utils.iconResolver", "CALLS"),
     ]
     for ed in edges_data:
         conn.execute("INSERT INTO edges VALUES(?, ?, ?)", ed)
 
     snippets = [
-        ("utils.iconResolver", "iconResolver", "src/utils/icon-resolver.ts", 5, 30, "const iconResolver = (cat: PlaneCategory): string => {\n  const map: Record<PlaneCategory, string> = {\n    ZIK: '/zik.svg',\n  };\n  return map[cat];\n};"),
-        ("utils.displayLabel", "displayLabel", "src/utils/display.ts", 10, 40, "function displayLabel(cat: PlaneCategory) {\n  switch (cat) {\n    case ZIK: return 'Zik';\n  }\n}"),
-        ("services.planeService", "planeService", "src/services/plane.ts", 1, 50, "function planeService() {\n  return iconResolver('ZIK');\n}"),
-        ("tests.testPlane", "testPlane", "tests/test_plane.ts", 1, 20, "test('plane', () => {\n  expect(iconResolver('ZIK')).toBe('/zik.svg');\n});"),
+        ("utils.iconResolver", "iconResolver", "src/utils/icon-resolver.ts", 5, 30, "const iconResolver = (cat: ShapeCategory): string => {\n  const map: Record<ShapeCategory, string> = {\n    CIRCLE: '/circle.svg',\n  };\n  return map[cat];\n};"),
+        ("utils.displayLabel", "displayLabel", "src/utils/display.ts", 10, 40, "function displayLabel(cat: ShapeCategory) {\n  switch (cat) {\n    case CIRCLE: return 'Circle';\n  }\n}"),
+        ("services.shapeService", "shapeService", "src/services/shape.ts", 1, 50, "function shapeService() {\n  return iconResolver('CIRCLE');\n}"),
+        ("tests.testShape", "testShape", "tests/test_shape.ts", 1, 20, "test('shape', () => {\n  expect(iconResolver('CIRCLE')).toBe('/circle.svg');\n});"),
     ]
     for sq, sn, sf, sls, sle, st in snippets:
         conn.execute("INSERT INTO node_snippets VALUES(?, ?, ?, ?, ?, ?)", (sq, sn, sf, sls, sle, st))
@@ -425,14 +425,14 @@ class TestImpactChangeFiltering:
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_ts)
         provider.is_available()
-        results = provider.impact("PlaneCategories", change="add-value")
-        # Should find files that REFERENCE or IMPORT_FROM PlaneCategories
+        results = provider.impact("ShapeCategories", change="add-value")
+        # Should find files that REFERENCE or IMPORT_FROM ShapeCategories
         fps = {r["file_path"] for r in results}
         # icon-resolver and display both have REFERENCES → should be present
         assert any("icon-resolver" in fp for fp in fps)
         assert any("display" in fp for fp in fps)
-        # plane service only has CALLS to iconResolver + IMPORTS_FROM (imports counts)
-        assert any("plane" in fp for fp in fps)
+        # shape service only has CALLS to iconResolver + IMPORTS_FROM (imports counts)
+        assert any("shape" in fp for fp in fps)
         # Should NOT include test file under add-value (imports_from but is_test sorts last)
         # test file has IMPORTS_FROM so it WILL be found, but should be last
         test_results = [r for r in results if "test" in r.get("file_path", "")]
@@ -447,16 +447,16 @@ class TestImpactChangeFiltering:
         provider.is_available()
         results = provider.impact("iconResolver", change="rename")
         fps = {r["file_path"] for r in results}
-        # planeService CALLS iconResolver → should be present at depth 1
-        assert any("plane" in fp for fp in fps)
+        # shapeService CALLS iconResolver → should be present at depth 1
+        assert any("shape" in fp for fp in fps)
         # Verify depth-1 results only include CALLS callers + IMPORTS_FROM callees
         depth1 = [r for r in results if r["depth"] == 1]
         depth1_fps = {r["file_path"] for r in depth1}
-        # planeService and testPlane CALL iconResolver → depth 1
-        assert any("plane" in fp and "test" not in fp for fp in depth1_fps)
-        # PlaneCategories is an IMPORTS_FROM callee of iconResolver → depth 1
+        # shapeService and testShape CALL iconResolver → depth 1
+        assert any("shape" in fp and "test" not in fp for fp in depth1_fps)
+        # ShapeCategories is an IMPORTS_FROM callee of iconResolver → depth 1
         assert any("categories" in fp for fp in depth1_fps)
-        # display.ts REFERENCES PlaneCategories (not CALLS/IMPORTS_FROM to iconResolver)
+        # display.ts REFERENCES ShapeCategories (not CALLS/IMPORTS_FROM to iconResolver)
         # → should NOT appear at depth 1 (only possibly at depth 2 via chain)
         assert not any("display" in fp for fp in depth1_fps)
 
@@ -465,19 +465,19 @@ class TestImpactChangeFiltering:
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_ts)
         provider.is_available()
-        results = provider.impact("PlaneCategories", change="full")
+        results = provider.impact("ShapeCategories", change="full")
         fps = {r["file_path"] for r in results}
         # All files should appear
         assert any("icon-resolver" in fp for fp in fps)
         assert any("display" in fp for fp in fps)
-        assert any("plane" in fp for fp in fps)
+        assert any("shape" in fp for fp in fps)
 
     def test_breaks_tagging_via_snippets(self, mock_proj_ts):
         """Files with Record< or switch in snippets should be tagged breaks=True."""
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_ts)
         provider.is_available()
-        results = provider.impact("PlaneCategories", change="add-value")
+        results = provider.impact("ShapeCategories", change="add-value")
         # iconResolver has Record< in snippet → breaks=True
         icon = [r for r in results if "icon-resolver" in r.get("file_path", "")]
         assert len(icon) == 1
@@ -489,17 +489,17 @@ class TestImpactChangeFiltering:
         assert len(display) == 1
         assert display[0]["breaks"] is True
 
-        # planeService has no exhaustive pattern → breaks=False (safe)
-        plane = [r for r in results if "plane" in r.get("file_path", "") and "test" not in r.get("file_path", "")]
-        assert len(plane) == 1
-        assert plane[0]["breaks"] is False
+        # shapeService has no exhaustive pattern → breaks=False (safe)
+        shape = [r for r in results if "shape" in r.get("file_path", "") and "test" not in r.get("file_path", "")]
+        assert len(shape) == 1
+        assert shape[0]["breaks"] is False
 
     def test_risk_priority_sort(self, mock_proj_ts):
         """Results should be sorted: breaks first, safe second, tests last."""
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_ts)
         provider.is_available()
-        results = provider.impact("PlaneCategories", change="add-value")
+        results = provider.impact("ShapeCategories", change="add-value")
         # Depth 0 (definition) should be first
         assert results[0]["depth"] == 0
         # Find the test file index
@@ -518,7 +518,7 @@ class TestImpactChangeFiltering:
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_ts)
         provider.is_available()
-        all_results = provider.impact("PlaneCategories", change="add-value", offset=0)
+        all_results = provider.impact("ShapeCategories", change="add-value", offset=0)
         total = all_results[0].get("total_count", len(all_results))
         assert total == len(all_results)
         # Page 1: first 2 results
@@ -536,7 +536,7 @@ class TestImpactChangeFiltering:
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_ts)
         provider.is_available()
-        results = provider.impact("PlaneCategories", change="add-value")
+        results = provider.impact("ShapeCategories", change="add-value")
         assert len(results) > 0
         assert all("total_count" in r for r in results)
         assert results[0]["total_count"] == len(results)
@@ -547,11 +547,11 @@ class TestImpactChangeFiltering:
         provider = CRGProvider(mock_proj_ts)
         provider.is_available()
         # mock has 5 nodes → depth_max should be 2 for add-value
-        results = provider.impact("PlaneCategories", change="add-value")
-        # With depth 2, we should find planeService (which CALLS iconResolver)
+        results = provider.impact("ShapeCategories", change="add-value")
+        # With depth 2, we should find shapeService (which CALLS iconResolver)
         # Actually, add-value filters to REFERENCES+IMPORTS_FROM, so depth-2
-        # traversal via CALLS won't add planeService as depth-2. But the direct
-        # IMPORTS_FROM from planeService puts it at depth 1.
+        # traversal via CALLS won't add shapeService as depth-2. But the direct
+        # IMPORTS_FROM from shapeService puts it at depth 1.
         # Verify we get at least 3 files (definition + 2 type users)
         assert len(results) >= 3
 
@@ -561,8 +561,8 @@ class TestImpactChangeFiltering:
         provider = CRGProvider(mock_proj_ts)
         provider.is_available()
         # Call without change= → should default to add-value
-        results_default = provider.impact("PlaneCategories")
-        results_explicit = provider.impact("PlaneCategories", change="add-value")
+        results_default = provider.impact("ShapeCategories")
+        results_explicit = provider.impact("ShapeCategories", change="add-value")
         # Both should return the same files
         default_fps = {r["file_path"] for r in results_default}
         explicit_fps = {r["file_path"] for r in results_explicit}
@@ -584,24 +584,24 @@ def mock_crg_db_huge(tmp_path):
     conn.execute("CREATE TABLE node_snippets (qualified_name TEXT PRIMARY KEY, node_name TEXT, file_path TEXT, line_start INTEGER, line_end INTEGER, snippet TEXT)")
 
     # Target enum
-    conn.execute("INSERT INTO nodes VALUES(1, 'PlaneCategories', 'Enum', 'types.PlaneCategories', 'src/types/categories.ts', 'enum PlaneCategories', 1, 1, 20, 0)")
-    conn.execute("INSERT INTO nodes_fts(rowid, name, signature, file_path) VALUES(1, 'PlaneCategories', 'enum PlaneCategories', 'src/types/categories.ts')")
+    conn.execute("INSERT INTO nodes VALUES(1, 'ShapeCategories', 'Enum', 'types.ShapeCategories', 'src/types/categories.ts', 'enum ShapeCategories', 1, 1, 20, 0)")
+    conn.execute("INSERT INTO nodes_fts(rowid, name, signature, file_path) VALUES(1, 'ShapeCategories', 'enum ShapeCategories', 'src/types/categories.ts')")
 
     # 6 files with exhaustive patterns (breaks)
     breaks_snippets = [
-        ("iconResolver", "const iconResolver = (cat: PlaneCategory): string => {\n  const map: Record<PlaneCategory, string> = {\n    ZIK: '/zik.svg',\n  };\n  return map[cat];\n};"),
-        ("displayLabel", "function displayLabel(cat: PlaneCategory) {\n  switch (cat) {\n    case ZIK: return 'Zik';\n  }\n}"),
-        ("categoryMap", "const categoryMap: Record<PlaneCategory, Icon> = {\n  ZIK: 'icon-zik',\n};"),
-        ("planeReducer", "function planeReducer(state, action) {\n  return Object.keys(PlaneCategories).map(k => k);\n}"),
-        ("typeGuard", "function isPlane(cat: any): cat is PlaneCategory {\n  return Object.keys(PlaneCategories).includes(cat);\n}"),
-        ("enumValues", "const enumValues = Object.keys(PlaneCategories).reduce((acc, k) => { acc[k] = true; return acc; }, {});"),
+        ("iconResolver", "const iconResolver = (cat: ShapeCategory): string => {\n  const map: Record<ShapeCategory, string> = {\n    CIRCLE: '/circle.svg',\n  };\n  return map[cat];\n};"),
+        ("displayLabel", "function displayLabel(cat: ShapeCategory) {\n  switch (cat) {\n    case CIRCLE: return 'Circle';\n  }\n}"),
+        ("categoryMap", "const categoryMap: Record<ShapeCategory, Icon> = {\n  CIRCLE: 'icon-circle',\n};"),
+        ("shapeReducer", "function shapeReducer(state, action) {\n  return Object.keys(ShapeCategories).map(k => k);\n}"),
+        ("typeGuard", "function isShape(cat: any): cat is ShapeCategory {\n  return Object.keys(ShapeCategories).includes(cat);\n}"),
+        ("enumValues", "const enumValues = Object.keys(ShapeCategories).reduce((acc, k) => { acc[k] = true; return acc; }, {});"),
     ]
     for i, (sym_name, snip) in enumerate(breaks_snippets, start=2):
         qname = f"app.file_{i}.{sym_name}"
         fp = f"src/file_{i}.ts"
         conn.execute("INSERT INTO nodes VALUES(?, ?, 'Function', ?, ?, ?, 2, 1, 30, 0)", (i, sym_name, qname, fp, f"def {sym_name}()"))
         conn.execute("INSERT INTO nodes_fts(rowid, name, signature, file_path) VALUES(?, ?, ?, ?)", (i, sym_name, f"def {sym_name}()", fp))
-        conn.execute("INSERT INTO edges VALUES(?, 'types.PlaneCategories', 'IMPORTS_FROM')", (qname,))
+        conn.execute("INSERT INTO edges VALUES(?, 'types.ShapeCategories', 'IMPORTS_FROM')", (qname,))
         conn.execute("INSERT INTO node_snippets VALUES(?, ?, ?, ?, ?, ?)", (qname, sym_name, fp, 1, 30, snip))
 
     # 3466 files with plain imports (safe — no exhaustive pattern)
@@ -611,7 +611,7 @@ def mock_crg_db_huge(tmp_path):
         fp = f"src/consumer_{i}.ts"
         conn.execute("INSERT INTO nodes VALUES(?, ?, 'Function', ?, ?, ?, 3, 1, 10, 0)", (i, sym_name, qname, fp, f"def {sym_name}()"))
         conn.execute("INSERT INTO nodes_fts(rowid, name, signature, file_path) VALUES(?, ?, ?, ?)", (i, sym_name, f"def {sym_name}()", fp))
-        conn.execute("INSERT INTO edges VALUES(?, 'types.PlaneCategories', 'IMPORTS_FROM')", (qname,))
+        conn.execute("INSERT INTO edges VALUES(?, 'types.ShapeCategories', 'IMPORTS_FROM')", (qname,))
 
     conn.commit()
     conn.close()
@@ -631,7 +631,7 @@ class TestImpact3472FileBlastRadius:
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_huge)
         provider.is_available()
-        results = provider.impact("PlaneCategories", change="add-value")
+        results = provider.impact("ShapeCategories", change="add-value")
         # 3472 dependents + 1 definition = 3473
         assert len(results) == 3473
         assert results[0]["total_count"] == 3473
@@ -641,7 +641,7 @@ class TestImpact3472FileBlastRadius:
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_huge)
         provider.is_available()
-        results = provider.impact("PlaneCategories", change="add-value")
+        results = provider.impact("ShapeCategories", change="add-value")
         # Depth 0 (definition) is first
         assert results[0]["depth"] == 0
         # Next results should be breaks=True
@@ -666,7 +666,7 @@ class TestImpact3472FileBlastRadius:
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_huge)
         provider.is_available()
-        output = intelligraph_mcp._dispatch("impact", {"name": "PlaneCategories"}, provider)
+        output = intelligraph_mcp._dispatch("impact", {"name": "ShapeCategories"}, provider)
         est_tokens = len(output) // 4
         # Must be under 1500 tokens (the default max_tokens budget)
         assert est_tokens <= 1500, f"Output was {est_tokens} tokens (expected <=1500). Output length: {len(output)} chars"
@@ -683,7 +683,7 @@ class TestImpact3472FileBlastRadius:
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_huge)
         provider.is_available()
-        output = intelligraph_mcp._dispatch("impact", {"name": "PlaneCategories", "change": "full"}, provider)
+        output = intelligraph_mcp._dispatch("impact", {"name": "ShapeCategories", "change": "full"}, provider)
         est_tokens = len(output) // 4
         # Full mode max_tokens=4000 — must stay under that
         assert est_tokens <= 4000, f"Full output was {est_tokens} tokens (expected <=4000)"
@@ -697,7 +697,7 @@ class TestImpact3472FileBlastRadius:
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_huge)
         provider.is_available()
-        output = intelligraph_mcp._dispatch("impact", {"name": "PlaneCategories"}, provider)
+        output = intelligraph_mcp._dispatch("impact", {"name": "ShapeCategories"}, provider)
         # At least one [breaks] tag should appear
         assert "[breaks]" in output
         # At least one pattern should be shown
@@ -711,7 +711,7 @@ class TestImpact3472FileBlastRadius:
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_huge)
         provider.is_available()
-        output = intelligraph_mcp._dispatch("impact", {"name": "PlaneCategories"}, provider)
+        output = intelligraph_mcp._dispatch("impact", {"name": "ShapeCategories"}, provider)
         # The first page should show breaks files, not safe ones
         # If [safe] appears, it should be near the end of the page (if at all)
         lines = output.split("\n")
@@ -731,7 +731,7 @@ class TestImpact3472FileBlastRadius:
 @pytest.fixture
 def mock_crg_db_snippets(tmp_path):
     """Mock CRG DB with v2 snippet schema (qualified_name + file_path)
-    and a const object whose snippet contains a property value (TRACK_ZIK)
+    and a const object whose snippet contains a property value (ICON_CIRCLE)
     that is NOT a graph node."""
     db_path = str(tmp_path / "graph.db")
     conn = sqlite3.connect(db_path)
@@ -747,12 +747,12 @@ def mock_crg_db_snippets(tmp_path):
     conn.execute("CREATE INDEX idx_snippet_file ON node_snippets(file_path)")
 
     nodes_data = [
-        (1, "IconsNames", "Const", "icons.IconsNames", "src/icons/icons.ts",
-         "const IconsNames = {}", 1, 200, 210, 0),
+        (1, "IconNames", "Const", "icons.IconNames", "src/icons/icons.ts",
+         "const IconNames = {}", 1, 200, 210, 0),
         (2, "iconResolver", "Function", "utils.iconResolver", "src/utils/icon-resolver.ts",
          "function iconResolver()", 1, 5, 30, 0),
-        (3, "planeService", "Function", "services.planeService", "src/services/plane.ts",
-         "function planeService()", 2, 1, 50, 0),
+        (3, "shapeService", "Function", "services.shapeService", "src/services/shape.ts",
+         "function shapeService()", 2, 1, 50, 0),
     ]
     for nd in nodes_data:
         conn.execute("INSERT INTO nodes VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", nd)
@@ -760,20 +760,20 @@ def mock_crg_db_snippets(tmp_path):
                      (nd[0], nd[1], nd[5], nd[4]))
 
     edges_data = [
-        ("utils.iconResolver", "icons.IconsNames", "REFERENCES"),
-        ("utils.iconResolver", "icons.IconsNames", "IMPORTS_FROM"),
-        ("services.planeService", "utils.iconResolver", "CALLS"),
+        ("utils.iconResolver", "icons.IconNames", "REFERENCES"),
+        ("utils.iconResolver", "icons.IconNames", "IMPORTS_FROM"),
+        ("services.shapeService", "utils.iconResolver", "CALLS"),
     ]
     for ed in edges_data:
         conn.execute("INSERT INTO edges VALUES(?, ?, ?)", ed)
 
-    # Snippet for IconsNames contains TRACK_ZIK as a property value
-    snip_icons = "const IconsNames = {\n  TRACK_ZIK: 'zik',\n  TRACK_KARISH: 'karish',\n};"
+    # Snippet for IconNames contains ICON_CIRCLE as a property value
+    snip_icons = "const IconNames = {\n  ICON_CIRCLE: 'circle',\n  TRACK_KARISH: 'karish',\n};"
     conn.execute("INSERT INTO node_snippets VALUES(?, ?, ?, ?, ?, ?)",
-                 ("icons.IconsNames", "IconsNames", "src/icons/icons.ts", 200, 210, snip_icons))
+                 ("icons.IconNames", "IconNames", "src/icons/icons.ts", 200, 210, snip_icons))
     conn.execute("INSERT INTO node_snippets VALUES(?, ?, ?, ?, ?, ?)",
                  ("utils.iconResolver", "iconResolver", "src/utils/icon-resolver.ts", 5, 30,
-                  "function iconResolver() {\n  return IconsNames.TRACK_ZIK;\n}"))
+                  "function iconResolver() {\n  return IconNames.ICON_CIRCLE;\n}"))
 
     conn.commit()
     conn.close()
@@ -789,15 +789,15 @@ class TestNearResilience:
     """Tests for near= snippet fallback, no-zero-out, and path validation."""
 
     def test_near_snippet_fallback_resolves_value(self, mock_proj_snippets):
-        """near='TRACK_ZIK' should resolve via snippet fallback (not a graph node
-        but appears in IconsNames snippet), returning the IconsNames file."""
+        """near='ICON_CIRCLE' should resolve via snippet fallback (not a graph node
+        but appears in IconNames snippet), returning the IconNames file."""
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_snippets)
         assert provider.is_available()
-        results = provider.search("iconResolver", near="TRACK_ZIK")
-        # Should NOT return [] — snippet fallback finds IconsNames file
-        assert len(results) > 0, "near='TRACK_ZIK' should resolve via snippet, not return empty"
-        # The result should include the IconsNames file or icon-resolver
+        results = provider.search("iconResolver", near="ICON_CIRCLE")
+        # Should NOT return [] — snippet fallback finds IconNames file
+        assert len(results) > 0, "near='ICON_CIRCLE' should resolve via snippet, not return empty"
+        # The result should include the IconNames file or icon-resolver
         files = {r.get("file_path", "") for r in results}
         assert any("icons.ts" in f or "icon-resolver" in f for f in files), \
             f"Expected icons.ts or icon-resolver in results, got {files}"
@@ -861,9 +861,9 @@ class TestNearResilience:
         provider = CRGProvider(mock_proj_snippets)
         assert provider.is_available()
         provider._get_conn()
-        result = provider.get_snippets(["IconsNames"], max_chars=500)
-        assert "IconsNames" in result
-        assert "TRACK_ZIK" in result["IconsNames"]["snippet"]
+        result = provider.get_snippets(["IconNames"], max_chars=500)
+        assert "IconNames" in result
+        assert "ICON_CIRCLE" in result["IconNames"]["snippet"]
 
 
 # ── Phase 2: lexical retrieval, focus anchors, smarter guidance ───
@@ -878,7 +878,7 @@ class TestLexicalRetrieval:
         provider = CRGProvider(mock_proj_snippets)
         assert provider.is_available()
         results = provider.search("TRACK_KARISH")
-        assert len(results) > 0, "Lexical pass should find TRACK_KARISH in IconsNames snippet"
+        assert len(results) > 0, "Lexical pass should find TRACK_KARISH in IconNames snippet"
         # At least one result should have 'lexical' in its reason
         has_lexical = any("lexical" in r.get("reason", []) for r in results)
         assert has_lexical, f"Expected 'lexical' reason, got reasons: {[r.get('reason') for r in results]}"
@@ -908,7 +908,7 @@ class TestLexicalRetrieval:
         intelligraph_mcp._SESSION_SEEN.clear()
         intelligraph_mcp._SESSION_CALL_COUNTER[0] = 0
         # Create the files so they're not stale
-        for fp in ["utils/icon-resolver.ts", "icons/icons.ts", "services/plane.ts"]:
+        for fp in ["utils/icon-resolver.ts", "icons/icons.ts", "services/shape.ts"]:
             full = os.path.join(str(tmp_path), fp)
             os.makedirs(os.path.dirname(full), exist_ok=True)
             with open(full, "w") as f:
@@ -937,7 +937,7 @@ class TestLexicalRetrieval:
         provider = CRGProvider(mock_proj_snippets)
         provider.is_available()
         output = intelligraph_mcp._dispatch(
-            "search", {"query": "iconResolver", "near": "IconsNames"}, provider)
+            "search", {"query": "iconResolver", "near": "IconNames"}, provider)
         assert "sufficiently focused" in output or "node()" in output, \
             f"Expected 'sufficiently focused' or 'node()' for focused results:\n{output}"
 
@@ -1046,7 +1046,7 @@ class TestRetrievalRouter:
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_snippets)
         assert provider.is_available()
-        results = provider.hybrid_search("iconResolver", max_results=5, near="IconsNames")
+        results = provider.hybrid_search("iconResolver", max_results=5, near="IconNames")
         assert len(results) > 0
         # near= was valid, should have filtered to connected files
         # Stages should still show lexical was tried
@@ -1085,27 +1085,27 @@ def mock_crg_db_nm(tmp_path):
     conn.execute("CREATE TABLE node_snippets (qualified_name TEXT PRIMARY KEY, "
                  "node_name TEXT, file_path TEXT, line_start INTEGER, line_end INTEGER, snippet TEXT)")
 
-    # codebase file that imports RomachCategories from @romach/enums
+    # codebase file that imports AcmeCategories from @acme/enums
     nodes_data = [
         (1, "iconResolver", "Function", "utils.iconResolver", "src/utils/icon-resolver.ts",
          "function iconResolver()", 1, 5, 30, 0),
-        (2, "planeFilter", "Function", "filters.planeFilter", "src/filters/plane-filter.ts",
-         "function planeFilter()", 1, 10, 40, 0),
+        (2, "shapeFilter", "Function", "filters.shapeFilter", "src/filters/shape-filter.ts",
+         "function shapeFilter()", 1, 10, 40, 0),
     ]
     for nd in nodes_data:
         conn.execute("INSERT INTO nodes VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", nd)
         conn.execute("INSERT INTO nodes_fts(rowid, name, signature, file_path) VALUES(?, ?, ?, ?)",
                      (nd[0], nd[1], nd[5], nd[4]))
 
-    # icon-resolver imports RomachCategories (which is in node_modules, not in CRG graph)
+    # icon-resolver imports AcmeCategories (which is in node_modules, not in CRG graph)
     conn.execute("INSERT INTO edges VALUES(?, ?, ?)",
-                 ("utils.iconResolver", "external.RomachCategories", "IMPORTS_FROM"))
+                 ("utils.iconResolver", "external.AcmeCategories", "IMPORTS_FROM"))
     # We need a node for the external symbol so the edge has a target
     conn.execute("INSERT INTO nodes VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                 (3, "RomachCategories", "Enum", "external.RomachCategories",
-                  "node_modules/@romach/enums/dist/index.d.ts", "enum RomachCategories", 0, 100, 120, 0))
+                 (3, "AcmeCategories", "Enum", "external.AcmeCategories",
+                  "node_modules/@acme/enums/dist/index.d.ts", "enum AcmeCategories", 0, 100, 120, 0))
     conn.execute("INSERT INTO nodes_fts(rowid, name, signature, file_path) VALUES(?, ?, ?, ?)",
-                 (3, "RomachCategories", "enum RomachCategories", "node_modules/@romach/enums/dist/index.d.ts"))
+                 (3, "AcmeCategories", "enum AcmeCategories", "node_modules/@acme/enums/dist/index.d.ts"))
 
     conn.commit()
     conn.close()
@@ -1117,8 +1117,8 @@ def mock_crg_db_nm(tmp_path):
                      "line_start INTEGER, line_end INTEGER, signature TEXT, package_name TEXT)")
     nm_conn.execute("CREATE INDEX idx_nm_name ON nm_symbols(LOWER(name))")
     nm_conn.execute("INSERT INTO nm_symbols VALUES(?, ?, ?, ?, ?, ?, ?)",
-                    ("RomachCategories", "Enum", "node_modules/@romach/enums/dist/index.d.ts",
-                     100, 120, "enum RomachCategories", "@romach/enums"))
+                    ("AcmeCategories", "Enum", "node_modules/@acme/enums/dist/index.d.ts",
+                     100, 120, "enum AcmeCategories", "@acme/enums"))
     nm_conn.commit()
     nm_conn.close()
 
@@ -1135,15 +1135,15 @@ class TestNearResolutionGaps:
     """Tests for nm_index near=, basename near=, graph-anchor tags."""
 
     def test_near_resolves_nm_index_symbol(self, mock_proj_nm):
-        """near='RomachCategories' should resolve via nm_index.db, returning
+        """near='AcmeCategories' should resolve via nm_index.db, returning
         files connected to the .d.ts file (importers in the CRG graph)."""
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_nm)
         assert provider.is_available()
-        results = provider.search("iconResolver", near="RomachCategories")
-        # nm_index fallback should have resolved RomachCategories
+        results = provider.search("iconResolver", near="AcmeCategories")
+        # nm_index fallback should have resolved AcmeCategories
         # Results should be filtered to files connected to the .d.ts
-        assert len(results) > 0, "near='RomachCategories' should resolve via nm_index"
+        assert len(results) > 0, "near='AcmeCategories' should resolve via nm_index"
 
     def test_near_accepts_basename_path(self, mock_proj_snippets):
         """near='icon-resolver' (a file basename, no slash/extension) should
@@ -1151,7 +1151,7 @@ class TestNearResolutionGaps:
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_snippets)
         assert provider.is_available()
-        results = provider.search("planeService", near="icon-resolver")
+        results = provider.search("shapeService", near="icon-resolver")
         # Should return results filtered to icon-resolver's neighborhood
         assert len(results) > 0, "near='icon-resolver' should resolve via basename fallback"
 
@@ -1176,7 +1176,7 @@ class TestNearResolutionGaps:
         intelligraph_mcp._SESSION_SEARCHES.clear()
         intelligraph_mcp._SESSION_SEEN.clear()
         intelligraph_mcp._SESSION_CALL_COUNTER[0] = 0
-        for fp in ["utils/icon-resolver.ts", "icons/icons.ts", "services/plane.ts"]:
+        for fp in ["utils/icon-resolver.ts", "icons/icons.ts", "services/shape.ts"]:
             full = os.path.join(str(tmp_path), fp)
             os.makedirs(os.path.dirname(full), exist_ok=True)
             with open(full, "w") as f:
@@ -1200,8 +1200,8 @@ class TestNearResolutionGaps:
         # Create a test file
         test_file = os.path.join(str(tmp_path), "test.d.ts")
         with open(test_file, "w") as f:
-            f.write("export enum Platforms {\n  ZIK = 'zik',\n  KARISH = 'karish',\n}\n")
-            f.write("export enum RomachCategories {\n  FOO = 'foo',\n}\n")
+            f.write("export enum Platforms {\n  CIRCLE = 'circle',\n  KARISH = 'karish',\n}\n")
+            f.write("export enum AcmeCategories {\n  FOO = 'foo',\n}\n")
         result = intelligraph_mcp._search_in_file("Platforms", test_file, max_lines=10)
         assert "Platforms" in result
         assert "1:" in result  # line number — Platforms is on line 1
@@ -1213,7 +1213,7 @@ class TestNearResolutionGaps:
         test_file = os.path.join(str(tmp_path), "test.ts")
         with open(test_file, "w") as f:
             for i in range(50):
-                f.write(f"// line {i}: Platforms = 'zik'\n")
+                f.write(f"// line {i}: Platforms = 'circle'\n")
         result = intelligraph_mcp._search_in_file("Platforms", test_file, max_lines=5)
         # Should only show 5 match lines (excluding header/footer)
         match_lines = [l for l in result.split("\n") if l and l[0].isdigit() and ": " in l]
@@ -1238,71 +1238,71 @@ def mock_crg_db_broad(tmp_path):
     conn.execute("CREATE TABLE node_snippets (qualified_name TEXT PRIMARY KEY, "
                  "node_name TEXT, file_path TEXT, line_start INTEGER, line_end INTEGER, snippet TEXT)")
 
-    # Two separate subsystems: "plane" files and "icon" files.
-    # "plane" query matches files in both, but each subsystem's
-    # anchor (PlaneCategories / IconsNames) only connects to its own files.
+    # Two separate subsystems: "shape" files and "icon" files.
+    # "shape" query matches files in both, but each subsystem's
+    # anchor (ShapeCategories / IconNames) only connects to its own files.
     nodes = [
-        # Plane subsystem (files with "plane" in path)
-        (1, "planeFilter", "Function", "filters.planeFilter", "src/filters/plane-filter.ts",
-         "function planeFilter()", 1, 10, 40, 0),
-        (2, "planeService", "Function", "services.planeService", "src/services/plane.ts",
-         "function planeService()", 1, 1, 50, 0),
-        (3, "planeUtils", "Function", "utils.planeUtils", "src/utils/plane-utils.ts",
-         "function planeUtils()", 1, 1, 30, 0),
-        (4, "planeConfig", "Function", "config.planeConfig", "src/config/plane-config.ts",
-         "function planeConfig()", 1, 1, 20, 0),
-        (5, "planeStore", "Function", "store.planeStore", "src/store/plane-store.ts",
-         "function planeStore()", 1, 1, 40, 0),
-        (6, "planeRoutes", "Function", "routes.planeRoutes", "src/routes/plane-routes.ts",
-         "function planeRoutes()", 1, 1, 30, 0),
-        (7, "PlaneCategories", "Enum", "types.PlaneCategories", "src/types/categories.ts",
-         "enum PlaneCategories", 1, 1, 20, 0),
-        # Icon subsystem (files with "plane" in path but connected to icons)
-        (8, "iconResolver", "Function", "utils.iconResolver", "src/icons/plane-icon-resolver.ts",
+        # Shape subsystem (files with "shape" in path)
+        (1, "shapeFilter", "Function", "filters.shapeFilter", "src/filters/shape-filter.ts",
+         "function shapeFilter()", 1, 10, 40, 0),
+        (2, "shapeService", "Function", "services.shapeService", "src/services/shape.ts",
+         "function shapeService()", 1, 1, 50, 0),
+        (3, "shapeUtils", "Function", "utils.shapeUtils", "src/utils/shape-utils.ts",
+         "function shapeUtils()", 1, 1, 30, 0),
+        (4, "shapeConfig", "Function", "config.shapeConfig", "src/config/shape-config.ts",
+         "function shapeConfig()", 1, 1, 20, 0),
+        (5, "shapeStore", "Function", "store.shapeStore", "src/store/shape-store.ts",
+         "function shapeStore()", 1, 1, 40, 0),
+        (6, "shapeRoutes", "Function", "routes.shapeRoutes", "src/routes/shape-routes.ts",
+         "function shapeRoutes()", 1, 1, 30, 0),
+        (7, "ShapeCategories", "Enum", "types.ShapeCategories", "src/types/categories.ts",
+         "enum ShapeCategories", 1, 1, 20, 0),
+        # Icon subsystem (files with "shape" in path but connected to icons)
+        (8, "iconResolver", "Function", "utils.iconResolver", "src/icons/shape-icon-resolver.ts",
          "function iconResolver()", 2, 5, 30, 0),
-        (9, "IconsNames", "Const", "icons.IconsNames", "src/icons/plane-icons.ts",
-         "const IconsNames", 2, 200, 210, 0),
-        (10, "iconHelper", "Function", "utils.iconHelper", "src/icons/plane-icon-helper.ts",
+        (9, "IconNames", "Const", "icons.IconNames", "src/icons/shape-icons.ts",
+         "const IconNames", 2, 200, 210, 0),
+        (10, "iconHelper", "Function", "utils.iconHelper", "src/icons/shape-icon-helper.ts",
          "function iconHelper()", 2, 5, 20, 0),
-        (11, "iconConfig", "Function", "config.iconConfig", "src/icons/plane-icon-config.ts",
+        (11, "iconConfig", "Function", "config.iconConfig", "src/icons/shape-icon-config.ts",
          "function iconConfig()", 2, 1, 20, 0),
-        (12, "iconStore", "Function", "store.iconStore", "src/icons/plane-icon-store.ts",
+        (12, "iconStore", "Function", "store.iconStore", "src/icons/shape-icon-store.ts",
          "function iconStore()", 2, 1, 30, 0),
-        (13, "iconRoutes", "Function", "routes.iconRoutes", "src/icons/plane-icon-routes.ts",
+        (13, "iconRoutes", "Function", "routes.iconRoutes", "src/icons/shape-icon-routes.ts",
          "function iconRoutes()", 2, 1, 25, 0),
         # Test file
-        (14, "testPlane", "Function", "tests.testPlane", "tests/test_plane.ts",
-         "function testPlane()", 3, 1, 20, 1),
+        (14, "testShape", "Function", "tests.testShape", "tests/test_shape.ts",
+         "function testShape()", 3, 1, 20, 1),
     ]
     for nd in nodes:
         conn.execute("INSERT INTO nodes VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", nd)
         conn.execute("INSERT INTO nodes_fts(rowid, name, signature, file_path) VALUES(?, ?, ?, ?)",
                      (nd[0], nd[1], nd[5], nd[4]))
 
-    # Edges: Plane subsystem connects to PlaneCategories only.
-    # Icon subsystem connects to IconsNames only.
+    # Edges: Shape subsystem connects to ShapeCategories only.
+    # Icon subsystem connects to IconNames only.
     # No cross-edges between subsystems — BFS from one won't reach the other.
     edges = [
-        # Plane subsystem
-        ("filters.planeFilter", "types.PlaneCategories", "REFERENCES"),
-        ("services.planeService", "types.PlaneCategories", "IMPORTS_FROM"),
-        ("utils.planeUtils", "types.PlaneCategories", "IMPORTS_FROM"),
-        ("config.planeConfig", "types.PlaneCategories", "IMPORTS_FROM"),
-        ("store.planeStore", "types.PlaneCategories", "IMPORTS_FROM"),
-        ("routes.planeRoutes", "types.PlaneCategories", "IMPORTS_FROM"),
-        ("services.planeService", "filters.planeFilter", "CALLS"),
-        ("store.planeStore", "services.planeService", "CALLS"),
-        ("routes.planeRoutes", "services.planeService", "CALLS"),
+        # Shape subsystem
+        ("filters.shapeFilter", "types.ShapeCategories", "REFERENCES"),
+        ("services.shapeService", "types.ShapeCategories", "IMPORTS_FROM"),
+        ("utils.shapeUtils", "types.ShapeCategories", "IMPORTS_FROM"),
+        ("config.shapeConfig", "types.ShapeCategories", "IMPORTS_FROM"),
+        ("store.shapeStore", "types.ShapeCategories", "IMPORTS_FROM"),
+        ("routes.shapeRoutes", "types.ShapeCategories", "IMPORTS_FROM"),
+        ("services.shapeService", "filters.shapeFilter", "CALLS"),
+        ("store.shapeStore", "services.shapeService", "CALLS"),
+        ("routes.shapeRoutes", "services.shapeService", "CALLS"),
         # Icon subsystem (separate)
-        ("utils.iconResolver", "icons.IconsNames", "REFERENCES"),
-        ("utils.iconHelper", "icons.IconsNames", "REFERENCES"),
-        ("config.iconConfig", "icons.IconsNames", "IMPORTS_FROM"),
-        ("store.iconStore", "icons.IconsNames", "IMPORTS_FROM"),
-        ("routes.iconRoutes", "icons.IconsNames", "IMPORTS_FROM"),
+        ("utils.iconResolver", "icons.IconNames", "REFERENCES"),
+        ("utils.iconHelper", "icons.IconNames", "REFERENCES"),
+        ("config.iconConfig", "icons.IconNames", "IMPORTS_FROM"),
+        ("store.iconStore", "icons.IconNames", "IMPORTS_FROM"),
+        ("routes.iconRoutes", "icons.IconNames", "IMPORTS_FROM"),
         ("store.iconStore", "utils.iconResolver", "CALLS"),
         ("routes.iconRoutes", "utils.iconResolver", "CALLS"),
-        # Test file connects to plane subsystem only
-        ("tests.testPlane", "filters.planeFilter", "CALLS"),
+        # Test file connects to shape subsystem only
+        ("tests.testShape", "filters.shapeFilter", "CALLS"),
     ]
     for ed in edges:
         conn.execute("INSERT INTO edges VALUES(?, ?, ?)", ed)
@@ -1326,7 +1326,7 @@ class TestBackendOptimizer:
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_broad)
         assert provider.is_available()
-        results = provider.hybrid_search("plane", max_results=20, embedding_weight=0.0)
+        results = provider.hybrid_search("shape", max_results=20, embedding_weight=0.0)
         # Should have auto-anchored and narrowed
         assert any(r.get("auto_anchor") for r in results), \
             f"Expected auto_anchor tag, got: {[r.get('auto_anchor') for r in results]}"
@@ -1350,7 +1350,7 @@ class TestBackendOptimizer:
         provider = CRGProvider(mock_proj_broad)
         assert provider.is_available()
         # Get unfiltered results first
-        unfiltered = provider.search("plane", max_results=20)
+        unfiltered = provider.search("shape", max_results=20)
         anchor, near_files = provider._auto_select_anchor(unfiltered)
         if anchor:
             # Verify the anchor actually narrows
@@ -1366,22 +1366,22 @@ class TestBackendOptimizer:
         provider = CRGProvider(mock_proj_broad)
         assert provider.is_available()
         # Use a broad near= that connects to most files
-        results = provider.hybrid_search("plane", max_results=20, embedding_weight=0.0,
-                                          near="PlaneCategories")
-        # If PlaneCategories is a hub (connects to most), auto-refinement should fire
+        results = provider.hybrid_search("shape", max_results=20, embedding_weight=0.0,
+                                          near="ShapeCategories")
+        # If ShapeCategories is a hub (connects to most), auto-refinement should fire
         # and pick a better anchor. Check that results are narrowed.
         if any(r.get("auto_anchor") for r in results):
             auto = results[0].get("auto_anchor")
-            assert auto != "PlaneCategories", \
+            assert auto != "ShapeCategories", \
                 "Auto-refinement should replace the bad near= with a better anchor"
 
     def test_nm_index_searched_first_for_external_symbol(self, mock_proj_nm):
-        """search('RomachCategories') should find the nm_index result BEFORE
+        """search('AcmeCategories') should find the nm_index result BEFORE
         FTS — the external definition should appear in results."""
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_nm)
         assert provider.is_available()
-        results = provider.search("RomachCategories", max_results=10)
+        results = provider.search("AcmeCategories", max_results=10)
         assert len(results) > 0
         # At least one result should be from nm_index
         nm_results = [r for r in results if r.get("source") == "node_modules"]
@@ -1399,17 +1399,17 @@ class TestBackendOptimizer:
         intelligraph_mcp._SESSION_SEEN.clear()
         intelligraph_mcp._SESSION_CALL_COUNTER[0] = 0
         # Create the .d.ts file locally so search_in_file can read it
-        dts_dir = os.path.join(str(tmp_path), "node_modules", "@romach", "enums", "dist")
+        dts_dir = os.path.join(str(tmp_path), "node_modules", "@acme", "enums", "dist")
         os.makedirs(dts_dir, exist_ok=True)
         dts_file = os.path.join(dts_dir, "index.d.ts")
         with open(dts_file, "w") as f:
-            f.write("export enum RomachCategories {\n  ZIK = 'zik',\n  KARISH = 'karish',\n}\n")
+            f.write("export enum AcmeCategories {\n  CIRCLE = 'circle',\n  KARISH = 'karish',\n}\n")
         from crg_intelligence import CRGProvider
         provider = CRGProvider(mock_proj_nm)
         provider.is_available()
-        output = intelligraph_mcp._dispatch("search", {"query": "RomachCategories"}, provider)
+        output = intelligraph_mcp._dispatch("search", {"query": "AcmeCategories"}, provider)
         # Should contain matching lines from the .d.ts file
-        assert "RomachCategories" in output
+        assert "AcmeCategories" in output
         # Should have line-numbered matches from search_in_file
         assert any(l.strip().startswith(("1:", "2:", "3:", "4:")) for l in output.split("\n")), \
             f"Expected line-numbered matches from search_in_file:\n{output}"
@@ -1484,16 +1484,16 @@ class TestReliabilityFixes:
         pkg_dir = os.path.join(str(tmp_path), "node_modules", "@test", "pkg", "dist")
         os.makedirs(pkg_dir, exist_ok=True)
         with open(os.path.join(pkg_dir, "index.d.ts"), "w") as f:
-            f.write("export enum PlaneCategories {\n  ZIK = 'zik',\n}\n")
-            f.write("export const IconsNames = {};\n")
+            f.write("export enum ShapeCategories {\n  CIRCLE = 'circle',\n}\n")
+            f.write("export const IconNames = {};\n")
         pkg_json_path = os.path.join(str(tmp_path), "node_modules", "@test", "pkg", "package.json")
         with open(pkg_json_path, "w") as f:
             json.dump({"name": "@test/pkg", "version": "1.0.0", "types": "./dist/index.d.ts"}, f)
         result = intelligraph_mcp._resolve_package("@test/pkg")
         # Should find symbols via file scan (fallback)
         assert "symbols" in result.lower(), f"Expected symbols in output:\n{result}"
-        assert "PlaneCategories" in result
-        assert "IconsNames" in result
+        assert "ShapeCategories" in result
+        assert "IconNames" in result
 
     def test_package_fallback_to_search_in_file(self, tmp_path):
         """When nm_index.db is unavailable, package() should fall back to
@@ -1537,7 +1537,7 @@ class TestReliabilityFixes:
         mock_proj_broad["nodes"] = 10000
         provider = CRGProvider(mock_proj_broad)
         assert provider.is_available()
-        results = provider.hybrid_search("plane", max_results=20, embedding_weight=0.0)
+        results = provider.hybrid_search("shape", max_results=20, embedding_weight=0.0)
         # Auto-anchor SHOULD have fired (SQL path, not BFS)
         assert any(r.get("auto_anchor") for r in results), \
             "Auto-anchor should work on large graphs via SQL 1-hop"
@@ -1634,12 +1634,12 @@ class TestPositiveActionMessages:
         mock_results = [
             {"file_path": "src/foo.ts", "name": "FooComponent", "kind": "Class",
              "confidence": "MEDIUM", "exact_match": False, "reason": ["crg_fts_match"],
-             "source": "crg", "score": 5.0, "matched_terms": ["IconsNames"],
+             "source": "crg", "score": 5.0, "matched_terms": ["IconNames"],
              "line_start": 1, "line_end": 20, "found_via": "FTS",
              "_stages_tried": ["lexical"], "_stages_hit": ["lexical"],
              "is_graph_anchor": True},
         ]
-        output = intelligraph_mcp._format_search(mock_results, "IconsNames", near="", provider=None)
+        output = intelligraph_mcp._format_search(mock_results, "IconNames", near="", provider=None)
         # Should contain external package hint
         assert "external" in output.lower() or "package" in output.lower(), \
             f"Expected external package hint for [M]-only symbol search:\n{output}"

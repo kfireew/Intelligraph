@@ -13,7 +13,7 @@ function normalizeModels(items) {
 
 export function useLLM() {
   const [llmUrl, setLlmUrl] = useState(
-    () => (localStorage.getItem("llm-url") || "https://models.ai-services.idf.cts/v1/chat/completions").trim().replace(/\/+$/, "")
+    () => (localStorage.getItem("llm-url") || "https://llm.internal.example/v1/chat/completions").trim().replace(/\/+$/, "")
   );
   const [llmToken, setLlmToken] = useState(
     () => localStorage.getItem("llm-token") || ""

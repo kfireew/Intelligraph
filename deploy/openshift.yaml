@@ -38,10 +38,10 @@ spec:
             - name: INTELLIGRAPH_GIT_SSL_VERIFY
               value: "false"
             - name: LLM_ALLOWED_HOSTS
-              value: "models.ai-services.idf.cts"
+              value: "llm.internal.example"
             # ── LLM ──
             - name: INTELLIGRAPH_LLM_URL
-              value: "https://models.ai-services.idf.cts/v1/chat/completions"
+              value: "https://llm.internal.example/v1/chat/completions"
             - name: INTELLIGRAPH_LLM_MODEL
               value: "Qwen/Qwen3.6-27B-FP8"
             - name: INTELLIGRAPH_LLM_TOKEN

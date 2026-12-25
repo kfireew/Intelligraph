@@ -149,7 +149,7 @@ CREATE VIRTUAL TABLE nodes_fts USING fts5(
 
 ### Stage 4: Post-process TS Symbols (`app.py: _post_process_ts_symbols`)
 
-**Why this exists:** CRG misses TypeScript type aliases (`type VehicleType = typeof VehicleTypes[number]`), const object literals (`const typeIconMap: Record<VehicleType, string> = {...}`), interfaces, and enums. Without these, `impact("VehicleTypes")` can't find `icon.ts` because the dependency chain goes through `VehicleType` (a type alias) which CRG didn't index.
+**Why this exists:** CRG misses TypeScript type aliases (`type WidgetKind = typeof WidgetKinds[number]`), const object literals (`const typeIconMap: Record<WidgetKind, string> = {...}`), interfaces, and enums. Without these, `impact("WidgetKinds")` can't find `icon.ts` because the dependency chain goes through `WidgetKind` (a type alias) which CRG didn't index.
 
 **What happens:** After CRG build, the post-processing function walks all `.ts`/`.tsx` files (excluding `node_modules`, `.d.ts`, build dirs) and applies regex patterns to find symbols CRG missed.
 
@@ -168,8 +168,8 @@ For each match, it records: `(name, kind, file_path, line_start, line_end)`. Lin
 
 For type aliases, the RHS (right-hand side of `=`) is extracted from the **full declaration body** (line_start to line_end), not just the regex match group. This handles multi-line type aliases like:
 ```typescript
-type VehicleType =
-  typeof VehicleTypes[number];
+type WidgetKind =
+  typeof WidgetKinds[number];
 ```
 
 Type references are extracted from the RHS using `\b([A-Z]\w+)\b` and filtered against `_BUILTIN_TYPES` (Array, Record, Partial, Pick, Omit, Readonly, Promise, Map, Set, etc.).
@@ -179,8 +179,8 @@ Type references are extracted from the RHS using `\b([A-Z]\w+)\b` and filtered a
 **Phase 3 — Signature scanning:** Scans CRG-built function/class nodes' `signature` and `return_type` columns for post-processed type names. Creates REFERENCES edges from functions to types they mention in their signatures. This connects the two subgraphs (CRG-built functions ↔ post-processed types).
 
 **Phase 4 — Create REFERENCES edges:** For each type reference found in Phase 1, looks up the target by name in the nodes table and creates a REFERENCES edge. For example:
-- `type VehicleType = typeof VehicleTypes[number]` → edge `VehicleType → VehicleTypes`
-- `const typeIconMap: Record<VehicleType, string>` → edge `typeIconMap → VehicleType`
+- `type WidgetKind = typeof WidgetKinds[number]` → edge `WidgetKind → WidgetKinds`
+- `const typeIconMap: Record<WidgetKind, string>` → edge `typeIconMap → WidgetKind`
 
 **File:** `app.py` lines ~1372-1598
 
@@ -218,7 +218,7 @@ name TEXT, kind TEXT, file_path TEXT, line_start INTEGER,
 line_end INTEGER, signature TEXT, package_name TEXT
 ```
 
-**What it indexes:** Interfaces, classes, types, functions, const enums, and variable declarations in `.d.ts` files. For example, `@romach/enums` package's `.d.ts` file would have `BaseVehicleTypes`, `BaseVehicleType`, `Models`, `Model`, etc.
+**What it indexes:** Interfaces, classes, types, functions, const enums, and variable declarations in `.d.ts` files. For example, `@acme/enums` package's `.d.ts` file would have `BaseWidgetKinds`, `BaseWidgetKind`, `Models`, `Model`, etc.
 
 **File:** `app.py` lines ~1300-1369
 
@@ -308,7 +308,7 @@ External content FTS5 table — auto-populated from the `nodes` table. Rebuilt v
 Flask application serving on port 5050. The main file is ~4290 lines.
 
 ### Network Modes
-- `closed` (default): SSL verify off, git SSL off, allowed LLM host = `models.ai-services.idf.cts`
+- `closed` (default): SSL verify off, git SSL off, allowed LLM host = `llm.internal.example`
 - `open`: SSL verify on, git SSL on, allowed LLM host = `openrouter.ai`
 
 Controlled by `INTELLIGRAPH_NETWORK_MODE` env var. Individual settings can be overridden via `LLM_SSL_VERIFY`, `INTELLIGRAPH_GIT_SSL_VERIFY`, `LLM_ALLOWED_HOSTS`.
@@ -475,7 +475,7 @@ If a pattern is found in a symbol's snippet, the file is tagged `breaks=True` wi
 **Step 6 — Lexical fallback (always runs for add-value):** Even after BFS finds files, scans `node_snippets` for additional type-position patterns:
 1. **Resolve type aliases:** Scans snippets for `type Y = typeof X` or `type Y = X` → collects alias names
 2. **Scan snippets for target + aliases:** `SELECT DISTINCT node_name, file_path, snippet FROM node_snippets WHERE LOWER(snippet) LIKE ?`
-3. **Python-side pattern detection:** For each matching snippet, checks which `_BREAKS_PATTERNS` appear (decoupled from name matching — catches `switch (cat as VehicleType)`, `.map((v: VehicleType) => ...)` etc.)
+3. **Python-side pattern detection:** For each matching snippet, checks which `_BREAKS_PATTERNS` appear (decoupled from name matching — catches `switch (cat as WidgetKind)`, `.map((v: WidgetKind) => ...)` etc.)
 4. New files tagged `source="lexical"`, `breaks=True`
 
 **Step 7 — Risk-priority sort:**
@@ -550,8 +550,8 @@ When the LLM calls `search("query")`, the retrieval goes through these stages in
 **Why so many fallbacks?** The graph is built by tree-sitter + regex post-processing. It misses block-scoped consts, string literals, computed property keys, and symbols in external packages. Each fallback targets a different gap:
 - Path LIKE catches file-path queries (the LLM often passes file names)
 - FTS5 catches exact and fuzzy name matches
-- Lexical catches values in source code that aren't graph nodes (e.g., `TRACK_ZIK` as an object property value)
-- nm_index catches external package symbols (e.g., `BaseVehicleTypes` in `@romach/enums`)
+- Lexical catches values in source code that aren't graph nodes (e.g., `ICON_CIRCLE` as an object property value)
+- nm_index catches external package symbols (e.g., `BaseWidgetKinds` in `@acme/enums`)
 - Source file scan catches anything in the source files that the graph doesn't have
 - Seen-file fallback catches symbols the LLM has already seen in a previous tool call
 
@@ -674,13 +674,13 @@ Each fallback exists because a real failure mode was observed in testing:
 
 | Fallback | What failure it fixes |
 |----------|---------------------|
-| Lexical (search) | `search("TRACK_ZIK")` — string value in object literal, not a graph node |
-| nm_index (search) | `search("BaseVehicleTypes")` — symbol in external npm package |
+| Lexical (search) | `search("ICON_CIRCLE")` — string value in object literal, not a graph node |
+| nm_index (search) | `search("BaseWidgetKinds")` — symbol in external npm package |
 | Source file scan | `search("categoryResolver")` — private const not in graph (regex missed it) |
 | Seen-file fallback | `search("validateEntity")` — already seen via previous `search("upsertEntity")` result |
 | CRG direct (chat) | Chat asking about `typeIconMap` — in CRG but not graphify |
-| Lexical (impact) | `impact("VehicleTypes")` — `icon.ts` uses `Record<VehicleType>` but no graph edge connects them |
-| Type alias resolution (impact) | `impact("VehicleTypes")` — `VehicleType` is an alias, not directly referenced |
+| Lexical (impact) | `impact("WidgetKinds")` — `icon.ts` uses `Record<WidgetKind>` but no graph edge connects them |
+| Type alias resolution (impact) | `impact("WidgetKinds")` — `WidgetKind` is an alias, not directly referenced |
 
 ---
 
@@ -738,7 +738,7 @@ Intent-specific prompt structure:
 - `what_is` (default): Summary + Explanation + Code (when relevant) + References.
 
 **Step 4 — LLM call:**
-POST to the allowed LLM host (`models.ai-services.idf.cts` in closed network). Streams response back as NDJSON:
+POST to the allowed LLM host (`llm.internal.example` in closed network). Streams response back as NDJSON:
 ```json
 {"type": "progress", "step": "search", "message": "Searching code graph..."}
 {"type": "answer", "answer": "...", "intent": "what_is", "sources": {...}, "context_savings": {...}, "path_warnings": [...]}
@@ -833,7 +833,7 @@ Contains:
 | `INTELLIGRAPH_NETWORK_MODE` | `closed` | closed=internal hosts, open=public internet |
 | `INTELLIGRAPH_REQUIRE_SSO` | `true` | Require SSO login (Docker), false for dev |
 | `SECRET_KEY` | (must set) | Flask session key, min 32 chars when SSO on |
-| `LLM_ALLOWED_HOSTS` | `models.ai-services.idf.cts` | Comma-separated allowed LLM hostnames |
+| `LLM_ALLOWED_HOSTS` | `llm.internal.example` | Comma-separated allowed LLM hostnames |
 | `LLM_SSL_VERIFY` | `false` (closed) | Verify SSL for LLM requests |
 | `INTELLIGRAPH_GIT_SSL_VERIFY` | `false` (closed) | Verify SSL for git operations |
 | `INTELLIGRAPH_LLM_URL` | — | Default LLM endpoint |

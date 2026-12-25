@@ -396,7 +396,7 @@ class CRGProvider(IntelligenceProvider):
             compounds.append("_".join(current_compound))
 
         # Return compounds first (more specific), then individual words.
-        # Dedupe: "plane type enum plane types" -> ["plane"] not ["plane", "plane"].
+        # Dedupe: "shape type enum shape types" -> ["shape"] not ["shape", "shape"].
         # If nothing extracted (e.g. all stopwords), fall back to the raw query.
         seen = set()
         terms = []
@@ -606,7 +606,7 @@ class CRGProvider(IntelligenceProvider):
         """Search node_modules .d.ts index for symbols not in the graph.
 
         Falls back when graph search finds <3 results. Returns symbols from
-        external npm packages (e.g. @romach/enums) with their .d.ts file:line.
+        external npm packages (e.g. @acme/enums) with their .d.ts file:line.
         """
         nm_path = self.proj.get("nm_index_path")
         if not nm_path or not os.path.isfile(nm_path):
@@ -754,7 +754,7 @@ class CRGProvider(IntelligenceProvider):
 
         if not start_nodes:
             # Snippet fallback: scan node_snippets for the symbol string.
-            # Catches object property values (TRACK_ZIK), string literals,
+            # Catches object property values (ICON_CIRCLE), string literals,
             # and dotted accessors that are never graph nodes but DO appear
             # in source snippets. Returns the containing files directly —
             # no BFS needed (the snippets define/use the value).
@@ -778,7 +778,7 @@ class CRGProvider(IntelligenceProvider):
                 log.warning("CRG BFS snippet fallback failed: %s", e)
 
             # Fix G: nm_index fallback — catch external package symbols
-            # (RomachCategories, Platforms, IconsNames) that live in .d.ts
+            # (AcmeCategories, Platforms, IconNames) that live in .d.ts
             # files indexed by nm_index.db, not in the CRG graph. Returns
             # the .d.ts file_path(s) as the near_files set. Results then
             # filter to CRG files that import it (via IMPORTS_FROM edges).
@@ -901,8 +901,8 @@ class CRGProvider(IntelligenceProvider):
                                            "line_start": 0, "line_end": 0})
 
         # Phase C: nm_index first — when a term exactly matches an external
-        # package symbol (RomachCategories, Platforms), include it BEFORE FTS.
-        # This makes search("RomachCategories") find the .d.ts definition
+        # package symbol (AcmeCategories, Platforms), include it BEFORE FTS.
+        # This makes search("AcmeCategories") find the .d.ts definition
         # immediately, without the LLM calling package() for discovery.
         nm_early_results = []
         try:
@@ -1014,8 +1014,8 @@ class CRGProvider(IntelligenceProvider):
                 log.warning("CRG FTS search for '%s' failed: %s", term, e)
 
         # Pass 1b: Lexical (snippet/value) lookup — catches string values that
-        # FTS misses: const object properties (TRACK_ZIK), string literals,
-        # dotted accessors (IconsNames.TRACK_ZIK). These live in source code
+        # FTS misses: const object properties (ICON_CIRCLE), string literals,
+        # dotted accessors (IconNames.ICON_CIRCLE). These live in source code
         # snippets, not as graph nodes. Additive — only runs when results are
         # sparse OR a term looks like a constant/dotted accessor.
         _constant_re = re.compile(r"^[A-Z][A-Z0-9_]{2,}$")
@@ -2520,9 +2520,9 @@ class CRGProvider(IntelligenceProvider):
 
         # ── Lexical fallback: scan node_snippets for type-position patterns ──
         # Always runs for add-value. Resolves type aliases (e.g.,
-        # PlaneCategory = typeof PlaneCategories) to catch indirect type-level
+        # ShapeCategory = typeof ShapeCategories) to catch indirect type-level
         # dependencies. Decouples pattern detection from name matching so
-        # `switch (cat as VehicleType)` and `.map((v: VehicleType) =>` are caught.
+        # `switch (cat as WidgetKind)` and `.map((v: WidgetKind) =>` are caught.
         if change == "add-value":
             search_names = {target_lower}
             try:

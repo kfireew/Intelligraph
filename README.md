@@ -109,7 +109,7 @@ The frontend replaces em dashes and other mojibake from the stream before render
 ## Project structure
 
 ```
-Kfirs-Intelligraph/
+Intelligraph/
 ├── backend/
 │   ├── app.py              # Flask application — all endpoints
 │   ├── mcp_server.py       # MCP server (HTTP)

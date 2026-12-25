@@ -38,7 +38,9 @@ if NETWORK_MODE == "open":
     _DEFAULT_GIT_SSL_VERIFY = "true"
 else:
     _DEFAULT_SSL_VERIFY = "false"
-    _DEFAULT_ALLOWED_HOSTS = "models.ai-services.idf.cts"
+    # No host is baked in: closed deployments allow the host of
+    # INTELLIGRAPH_LLM_URL, or whatever LLM_ALLOWED_HOSTS lists.
+    _DEFAULT_ALLOWED_HOSTS = (urlparse(os.environ.get("INTELLIGRAPH_LLM_URL", "")).hostname or "")
     _DEFAULT_GIT_SSL_VERIFY = "false"
 
 # ── SSL: closed-network internal CAs ────────────────────────────
@@ -3479,8 +3481,8 @@ def project_completions(pid):
         {
             "prompt": "Show me code",
             "conversation_history": [     # optional, last N messages for follow-up context
-                {"role": "user", "content": "How to add entities to map"},
-                {"role": "assistant", "content": "To add entities, modify..."}
+                {"role": "user", "content": "How does login work"},
+                {"role": "assistant", "content": "Login is handled by..."}
             ],
             "include_context": true,       # default true; retrieve project context
             "llm_url": "...",              # optional, falls back to INTELLIGRAPH_LLM_URL env
