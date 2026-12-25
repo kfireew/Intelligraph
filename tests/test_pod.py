@@ -63,14 +63,27 @@ def _events(resp):
     return [json.loads(l) for l in resp.data.decode().splitlines() if l.strip()]
 
 
-def test_chat_answers_from_a_small_evidence_pack(pod, project, monkeypatch):
+def fake_model(monkeypatch, reply):
+    """Stand in for the model endpoint. `reply(payload)` returns the answer text, a
+    (text, finish_reason) pair, or raises LLMError. Returns the list of payloads sent."""
+    import io as _io
+    from intelligraph import chat
     sent = []
 
-    def fake_post(url, json=None, **kw):
-        sent.append(json)
-        return FakeResponse("<think>...</think>It is an enum in `src/kinds.ts:2`; also see src/invented.ts.")
+    def _request(self, payload):
+        sent.append(payload)
+        out = reply(payload)
+        text, finish = out if isinstance(out, tuple) else (out, "stop")
+        body = {"choices": [{"message": {"content": text}, "finish_reason": finish}], "usage": {"total_tokens": 1}}
+        return _io.BytesIO(json.dumps(body).encode())
 
-    monkeypatch.setattr(pod.requests, "post", fake_post)
+    monkeypatch.setattr(chat.LLM, "_request", _request)
+    return sent
+
+
+def test_chat_answers_from_a_small_evidence_pack(pod, project, monkeypatch):
+    sent = fake_model(monkeypatch,
+                      lambda p: "<think>...</think>It is an enum in `src/kinds.ts:2`; also see src/invented.ts.")
     with pod.app.test_client() as c:
         r = c.post("/api/v1/projects/41/completions", json={
             "prompt": "what would break if I add a value to ShapeKind?",
@@ -98,15 +111,67 @@ def test_chat_refuses_hosts_that_are_not_allowed(pod, project):
 
 
 def test_chat_reports_model_errors_without_crashing(pod, project, monkeypatch):
-    class Boom(FakeResponse):
-        status_code = 503
-        text = "overloaded"
-    monkeypatch.setattr(pod.requests, "post", lambda *a, **k: Boom(""))
+    from intelligraph.chat import LLMError
+
+    def boom(payload):
+        raise LLMError("the model endpoint returned 503", 503, "overloaded")
+    fake_model(monkeypatch, boom)
     with pod.app.test_client() as c:
         r = c.post("/api/v1/projects/41/completions", json={
             "prompt": "where is ShapeKind defined?", "llm_url": "https://llm.test/v1", "model": "m"})
     last = _events(r)[-1]
-    assert last["type"] == "error" and "503" in last["error"]
+    assert last["type"] == "error" and "503" in last["error"] and last["detail"] == "overloaded"
+
+
+def test_chat_fits_a_small_context_window(pod, project, monkeypatch):
+    """Prompt + answer limit must fit the window, or servers like vLLM reject the request."""
+    sent = fake_model(monkeypatch, lambda p: "It is an enum in src/kinds.ts:2.")
+    with pod.app.test_client() as c:
+        for ctx in (2048, 4096, 16384):
+            r = c.post("/api/v1/projects/41/completions", json={
+                "prompt": "what would break if I add a value to ShapeKind?", "context_tokens": ctx,
+                "conversation_history": [{"role": "user", "content": "x " * 3000},
+                                         {"role": "assistant", "content": "y " * 3000}],
+                "llm_url": "https://llm.test/v1", "model": "m"})
+            assert _events(r)[-1]["type"] == "answer"
+            prompt_tokens = sum(len(m["content"]) for m in sent[-1]["messages"]) / 3.3
+            assert prompt_tokens + sent[-1]["max_tokens"] <= ctx, ctx
+            assert sent[-1]["max_tokens"] >= 128
+    assert sent[0]["max_tokens"] < sent[-1]["max_tokens"] == 2048
+
+
+def test_chat_recovers_when_thinking_eats_the_answer(pod, project, monkeypatch):
+    def reply(p):
+        if (p.get("chat_template_kwargs") or {}).get("enable_thinking") is False:
+            return "It is an enum in src/kinds.ts:2."
+        return ("", "length")
+    sent = fake_model(monkeypatch, reply)
+    with pod.app.test_client() as c:
+        r = c.post("/api/v1/projects/41/completions", json={
+            "prompt": "where is ShapeKind defined?", "llm_url": "https://llm.test/v1", "model": "m"})
+    a = _events(r)[-1]
+    assert a["answer"].startswith("It is an enum") and len(sent) == 2
+    assert "thinking" in a["context_stats"]["notes"][0]
+
+
+def test_chat_retries_with_less_evidence_when_the_server_says_too_long(pod, project, monkeypatch):
+    from intelligraph.chat import LLMError
+    sizes = []
+
+    def reply(p):
+        sizes.append(len(p["messages"][-1]["content"]))
+        if len(sizes) == 1:
+            raise LLMError("the model endpoint returned 400", 400,
+                           "This model's maximum context length is 2048 tokens. However, you requested 3100 tokens")
+        return "It is used in src/labels.ts."
+    fake_model(monkeypatch, reply)
+    with pod.app.test_client() as c:
+        r = c.post("/api/v1/projects/41/completions", json={
+            "prompt": "what would break if I add a value to ShapeKind?",
+            "llm_url": "https://llm.test/v1", "model": "m"})
+    a = _events(r)[-1]
+    assert a["type"] == "answer" and sizes[1] < sizes[0]
+    assert "smaller" in a["context_stats"]["notes"][0]
 
 
 def test_evidence_endpoint_needs_no_model(pod, project):
@@ -124,6 +189,35 @@ def test_docs_endpoint_returns_markdown(pod, project):
         d = c.get("/api/v1/projects/41/docs").get_json()
     assert "README.md" in d["files"] and d["count"] >= 2
     assert "ShapeKind" in "".join(d["files"].values())
+    assert d["report"]["model_calls"] == 0
+
+
+def test_docs_endpoint_lets_the_model_write_and_streams_progress(pod, project, monkeypatch):
+    def reply(p):
+        if "For each definition" in p["messages"][0]["content"]:
+            return "area: Computes the surface of a shape."
+        return "PURPOSE: Geometry helpers for shapes.\n- `area` returns the surface of a shape."
+    sent = fake_model(monkeypatch, reply)
+    with pod.app.test_client() as c:
+        assert c.post("/api/v1/projects/41/docs", json={"write": True}).status_code == 400    # no model chosen
+        assert c.post("/api/v1/projects/41/docs", json={
+            "write": True, "llm_url": "https://evil.example/v1", "model": "m"}).status_code == 403
+        r = c.post("/api/v1/projects/41/docs", json={
+            "write": True, "llm_url": "https://llm.test/v1", "model": "qwen-test", "context_tokens": 4096})
+        ev = _events(r)
+        assert ev[-1]["type"] == "done" and any(e["type"] == "progress" for e in ev)
+        rep = ev[-1]["report"]
+        assert rep["model_calls"] == len(sent) > 0 and rep["written"] and rep["model"] == "qwen-test"
+        assert "Geometry helpers for shapes." in "".join(ev[-1]["files"].values())
+        for p in sent:
+            assert sum(len(m["content"]) for m in p["messages"]) / 3.3 + p["max_tokens"] < 4096
+        # nothing changed: a second request reuses every description without calling the model
+        n = len(sent)
+        ev = _events(c.post("/api/v1/projects/41/docs", json={
+            "write": True, "llm_url": "https://llm.test/v1", "model": "qwen-test"}))
+        assert ev[-1]["report"]["model_calls"] == 0 and len(sent) == n
+        # and the plain GET now serves the model-written text
+        assert "Geometry helpers for shapes." in "".join(c.get("/api/v1/projects/41/docs").get_json()["files"].values())
 
 
 def test_sync_serves_the_snapshot_index(pod, project, tmp_path):
@@ -142,7 +236,7 @@ def test_sync_serves_the_snapshot_index(pod, project, tmp_path):
 
 def test_project_without_an_index_gets_a_clear_message(pod, monkeypatch):
     pod._PROJECTS.setdefault("local", {})[42] = {"name": "old", "status": "ready"}
-    monkeypatch.setattr(pod.requests, "post", lambda *a, **k: FakeResponse("I have no code to look at."))
+    fake_model(monkeypatch, lambda p: "I have no code to look at.")
     try:
         with pod.app.test_client() as c:
             assert c.get("/api/v1/projects/42/docs").status_code == 409
@@ -212,3 +306,69 @@ def test_stored_snapshot_survives_a_schema_change(tmp_path, monkeypatch):
     raw = sqlite3.connect(db)
     assert raw.execute("SELECT text FROM notes WHERE layer='graphify'").fetchone()[0] == "Checkout maths"
     assert not [r for r in raw.execute("SELECT name FROM sqlite_master WHERE name LIKE 'old_%'")]
+
+
+# ── branches ─────────────────────────────────────────────────────────
+def _git(repo, *args):
+    import subprocess
+    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, env=env,
+                          check=True).stdout.strip()
+
+
+@pytest.mark.parametrize("keep_checkout", [False, True])
+def test_branches_are_tracked_from_clone_through_pull_and_switch(pod, tmp_path, monkeypatch, keep_checkout):
+    origin = write_tree(tmp_path / "origin", {"src/a.ts": "export function onMain() { return 1 }\n"})
+    _git(origin, "init", "-q", "-b", "main")
+    _git(origin, "add", "-A"); _git(origin, "commit", "-qm", "first commit")
+    _git(origin, "checkout", "-qb", "feature/login")
+    write_tree(tmp_path / "origin", {"src/login.ts": "export function onFeature() { return 2 }\n"})
+    _git(origin, "add", "-A"); _git(origin, "commit", "-qm", "add login")
+    feature_sha = _git(origin, "rev-parse", "HEAD")
+    _git(origin, "checkout", "-q", "main")
+    main_sha = _git(origin, "rev-parse", "HEAD")
+    monkeypatch.setattr(pod, "REPO_DIR", str(tmp_path / "repos"))
+    monkeypatch.setattr(pod, "KEEP_REPO_AFTER_BUILD", keep_checkout)
+    os.makedirs(pod.REPO_DIR, exist_ok=True)
+    url = "file://" + str(origin)
+
+    def evidence(c, pid, q):
+        return c.post(f"/api/v1/projects/{pid}/evidence", json={"prompt": q}).get_json()["evidence"]
+
+    with pod.app.test_client() as c:
+        assert c.post("/projects/clone", json={"git_url": url, "type": "git", "branch": "--upload-pack=x"}).status_code == 400
+        r = c.post("/projects/clone", json={"git_url": url, "type": "git", "name": "demo"}).get_json()
+        pid = r["id"]
+        try:
+            listed = [p for p in c.get("/projects").get_json() if p["id"] == pid][0]
+            assert (listed["branch"], listed["commit"], listed["commit_subject"]) == ("main", main_sha, "first commit")
+            assert listed["built_at"] and listed["commit_date"]
+
+            b = c.get(f"/projects/{pid}/branches").get_json()
+            assert b["branches"] == ["feature/login", "main"] and b["default"] == "main"
+            assert (b["current"], b["current_commit"], b["update_available"]) == ("main", main_sha, False)
+            assert b["heads"]["feature/login"] == feature_sha
+
+            # the remote moves on: the pod notices without pulling
+            write_tree(tmp_path / "origin", {"src/b.ts": "export function addedOnMain() { return 3 }\n"})
+            _git(origin, "add", "-A"); _git(origin, "commit", "-qm", "second commit")
+            new_main = _git(origin, "rev-parse", "HEAD")
+            assert c.get(f"/projects/{pid}/branches").get_json()["update_available"] is True
+            p = c.post(f"/projects/{pid}/pull", json={}).get_json()
+            assert (p["branch"], p["commit"]) == ("main", new_main)
+            assert "addedOnMain" in evidence(c, pid, "where is addedOnMain defined?")
+            assert c.get(f"/projects/{pid}/branches").get_json()["update_available"] is False
+
+            # switch branch, then "pull latest" must stay on it instead of going back to the default
+            assert c.post(f"/projects/{pid}/pull", json={"branch": "-x"}).status_code == 400
+            p = c.post(f"/projects/{pid}/pull", json={"branch": "feature/login"}).get_json()
+            assert (p["branch"], p["commit"]) == ("feature/login", feature_sha)
+            assert "onFeature" in evidence(c, pid, "where is onFeature defined?")
+            p = c.post(f"/projects/{pid}/pull", json={}).get_json()
+            assert (p["branch"], p["commit"]) == ("feature/login", feature_sha)
+            b = c.get(f"/projects/{pid}/branches").get_json()
+            assert (b["current"], b["update_available"]) == ("feature/login", False)
+            assert "src/login.ts" in evidence(c, pid, "where is onFeature defined?")
+        finally:
+            c.delete(f"/projects/{pid}")

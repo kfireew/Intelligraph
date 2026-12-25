@@ -1,0 +1,45 @@
+{
+  "repo": "https://github.com/excalidraw/excalidraw",
+  "note": "Expected answers were taken from the TypeScript compiler (bench/refs_oracle.js) on the checkout used for bench/results/excalidraw*.json and re-checked by hand. On another commit, regenerate them.",
+  "tasks": [
+    {
+      "id": "locate",
+      "prompt": "In which file is the function `isInvisiblySmallElement` defined? Answer with the file path.",
+      "must_contain": ["sizeHelpers.ts"]
+    },
+    {
+      "id": "signature",
+      "prompt": "List the parameter names of the function `bindBindingElement`, in order.",
+      "must_contain": ["arrow", "hoveredElement", "mode", "startOrEnd", "scene", "zoom", "focusPoint", "shouldSnapToOutline", "isMidpointSnappingEnabled"]
+    },
+    {
+      "id": "read-body",
+      "prompt": "In the function `getBoundTextMaxWidth`, what value is returned when the container is an arrow element? Quote the return expression.",
+      "must_contain": ["ARROW_LABEL_WIDTH_FRACTION", "minWidth"]
+    },
+    {
+      "id": "usages-function",
+      "prompt": "Which source files (not tests) use the function `encryptData`? List every file path.",
+      "files": ["excalidraw-app/collab/Portal.tsx", "excalidraw-app/components/ExportToExcalidrawPlus.tsx", "excalidraw-app/data/firebase.ts", "packages/excalidraw/data/encode.ts"],
+      "ignore_files": ["packages/excalidraw/data/encryption.ts"]
+    },
+    {
+      "id": "usages-common-word",
+      "prompt": "The constant `rough` is defined in packages/sloppy/src/rough.ts. Which source files (not tests) import it? List every file path.",
+      "files": ["packages/element/src/bounds.ts", "packages/element/src/renderElement.ts", "packages/excalidraw/components/App.tsx", "packages/excalidraw/scene/export.ts", "packages/excalidraw/scene/tiledPng.ts"],
+      "ignore_files": ["packages/sloppy/src/rough.ts", "packages/sloppy/src/index.ts"]
+    },
+    {
+      "id": "usages-method",
+      "prompt": "Which source files (not tests) call the `translate` method of the class `AppViewport`? List every file path.",
+      "files": ["packages/excalidraw/components/App.pan.ts", "packages/excalidraw/components/App.text.ts", "packages/excalidraw/components/App.tsx", "packages/excalidraw/components/App.wheel.ts", "packages/excalidraw/components/Minimap/minimap-controller.chunk.ts", "packages/excalidraw/wysiwyg/textWysiwyg.tsx"],
+      "ignore_files": ["packages/excalidraw/components/App.viewport.ts"]
+    },
+    {
+      "id": "impact",
+      "prompt": "I want to add a parameter to the function `getBoundTextMaxWidth`. Which source files (not tests) contain calls that I would have to update? List every file path.",
+      "files": ["packages/element/src/newElement.ts", "packages/element/src/renderElement.ts", "packages/element/src/resizeElements.ts", "packages/excalidraw/components/ConvertElementTypePopup.tsx", "packages/excalidraw/wysiwyg/textWysiwyg.tsx"],
+      "ignore_files": ["packages/element/src/textElement.ts"]
+    }
+  ]
+}

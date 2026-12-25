@@ -126,6 +126,46 @@ def read_text(path: str) -> str:
     return data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
 
 
+def git_head(root: str) -> dict:
+    """Branch and commit of a checkout, read straight from .git (no subprocess, so it is cheap
+    enough to do on every build). {} when `root` is not a git checkout."""
+    try:
+        gitdir = os.path.join(root, ".git")
+        if os.path.isfile(gitdir):                       # worktree or submodule: "gitdir: <path>"
+            with open(gitdir, encoding="utf-8") as f:
+                line = f.read().strip()
+            if not line.startswith("gitdir:"):
+                return {}
+            gitdir = os.path.normpath(os.path.join(root, line[7:].strip()))
+        with open(os.path.join(gitdir, "HEAD"), encoding="utf-8") as f:
+            head = f.read().strip()
+        if not head.startswith("ref:"):
+            return {"branch": "", "commit": head[:40]}    # detached
+        ref = head[4:].strip()
+        branch = ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
+        common = gitdir
+        cd = os.path.join(gitdir, "commondir")
+        if os.path.isfile(cd):
+            with open(cd, encoding="utf-8") as f:
+                common = os.path.normpath(os.path.join(gitdir, f.read().strip()))
+        for base in (gitdir, common):
+            try:
+                with open(os.path.join(base, *ref.split("/")), encoding="utf-8") as f:
+                    return {"branch": branch, "commit": f.read().strip()[:40]}
+            except OSError:
+                pass
+        try:
+            with open(os.path.join(common, "packed-refs"), encoding="utf-8") as f:
+                for ln in f:
+                    if ln.rstrip().endswith(" " + ref):
+                        return {"branch": branch, "commit": ln.split(" ", 1)[0][:40]}
+        except OSError:
+            pass
+        return {"branch": branch, "commit": ""}           # a branch with no commit yet
+    except (OSError, UnicodeDecodeError):
+        return {}
+
+
 def list_source_files(root: str) -> list[str]:
     """Repo-relative paths of indexable files. Uses git when available so the
     repository's own ignore rules apply; falls back to a filtered walk."""
@@ -232,6 +272,19 @@ class Index:
             if snapshot and self.meta("snapshot") != "1":
                 self.set_meta("snapshot", "1")
                 conn.commit()
+
+    def revision(self) -> str:
+        """'main @ 1a2b3c4' for what this index reflects, '' when unknown."""
+        branch, commit = self.meta("branch") or "", (self.meta("commit") or "")[:7]
+        if branch and commit:
+            return f"{branch} @ {commit}"
+        return branch or (f"detached @ {commit}" if commit else "")
+
+    def age_days(self) -> float | None:
+        try:
+            return max(0.0, (time.time() - float(self.meta("built_at") or 0)) / 86400)
+        except ValueError:
+            return None
 
     def _is_stored_snapshot(self, conn) -> bool:
         """True when this index holds the only copy of its source text (a pod's project after
@@ -501,6 +554,10 @@ class Index:
                 self._recount(conn)
             self.set_meta("built_at", str(time.time()))
             self.set_meta("root", self.root)
+            head = git_head(self.root)
+            if head:
+                self.set_meta("branch", head.get("branch", ""))
+                self.set_meta("commit", head.get("commit", ""))
             conn.commit()
             st.update(phase="idle")
         nfiles = self.conn().execute("SELECT COUNT(*) FROM files").fetchone()[0]

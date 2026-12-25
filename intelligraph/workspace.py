@@ -58,6 +58,14 @@ def log(msg: str):
         pass
 
 
+def _ago(days: float) -> str:
+    if days < 1 / 24:
+        return "just now"
+    if days < 1:
+        return f"{int(days * 24)} h ago"
+    return f"{int(days)} day{'s' if int(days) != 1 else ''} ago"
+
+
 def find_project_root(start: str) -> str:
     """Nearest ancestor holding `.intelligraph.json` or `.git`; else `start`."""
     cur = os.path.abspath(start)
@@ -279,7 +287,16 @@ class Workspace:
             if st.get("error"):
                 state = "error: " + st["error"]
             layers = idx.meta("layers") or "scan"
-            lines.append(f"{idx.name}: {idx.root} — {nf} files, {ns} symbols, {nr} references [{state}; layers: {layers}]")
+            rev = idx.revision()
+            where = f"{idx.root} ({rev})" if rev else idx.root
+            lines.append(f"{idx.name}: {where} — {nf} files, {ns} symbols, {nr} references [{state}; layers: {layers}]")
+            if idx.remote:
+                age = idx.age_days()
+                src = idx.meta("pod") or ""
+                note = f"  snapshot built {_ago(age)}" if age is not None else "  snapshot"
+                if src:
+                    note += f", from {src} project {idx.meta('pod_project') or '?'}"
+                lines.append(note + " — refresh with: intelligraph sync")
         for m in self.missing:
             lines.append(f"missing: {m} (listed in the configuration but not found)")
         return "\n".join(lines) or "no repositories"

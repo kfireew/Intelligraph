@@ -877,7 +877,8 @@ def project_sync(pid):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         if has_index:
-            zf.write(ig_path, "intelligraph.db")
+            with tempfile.TemporaryDirectory() as tmp:
+                zf.write(ig_bridge.consistent_copy(ig_path, os.path.join(tmp, "intelligraph.db")), "intelligraph.db")
         if has_crg:
             zf.write(crg_path, "graph.db")
         if gf_path and os.path.isfile(gf_path):
@@ -957,13 +958,9 @@ def _name_from_url(url):
 
 @app.route("/projects", methods=["GET"])
 def list_projects():
-    return jsonify([{"id": pid, "name": p.get("name"), "status": p.get("status"),
-                    "nodes": p.get("nodes", 0), "edges": p.get("edges", 0),
-                    "has_graphify": bool(p.get("graphify_data")),
-                    "has_crg": bool(p.get("crg_db_path") and os.path.exists(p.get("crg_db_path", ""))),
-                    "git_url": p.get("git_url", ""),
-                    "original_repo_dir": p.get("original_repo_dir", "")}
-                   for pid, p in _projects().items()])
+    return jsonify([{**_project_summary(pid, p), "git_url": p.get("git_url", ""),
+                     "original_repo_dir": p.get("original_repo_dir", "")}
+                    for pid, p in _projects().items()])
 
 
 # ── Git helpers ────────────────────────────────────────────────────
@@ -983,6 +980,49 @@ def _git_auth_args(access_token=None):
 def _git_env():
     """Minimal git env - no token in here, just suppress interactive prompts."""
     return {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+
+
+_BRANCH_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._/\-]{0,199}$")
+
+
+def _valid_branch(name):
+    """A branch name that is safe to hand to git as an argument (it can never be read as an option)."""
+    return bool(name) and bool(_BRANCH_RE.match(name)) and ".." not in name and not name.endswith(("/", ".lock"))
+
+
+def _record_revision(proj, repo_dir, keep_branch=False):
+    """Remember which branch and commit the project's graphs and index are built from.
+
+    keep_branch: the caller already set proj["branch"] (after a fetch + reset the local HEAD
+    still carries the name of the branch that was cloned first, so it cannot be trusted)."""
+    try:
+        from intelligraph.index import git_head
+        head = git_head(repo_dir)
+        if not head:
+            return
+        if head.get("branch") and not (keep_branch and proj.get("branch")):
+            proj["branch"] = head["branch"]
+        proj["commit"] = head.get("commit", "")
+        r = subprocess.run(["git", "log", "-1", "--format=%cI%x09%s"], capture_output=True, text=True,
+                           timeout=10, cwd=repo_dir, env=_git_env())
+        if r.returncode == 0 and "\t" in r.stdout:
+            date, subject = r.stdout.strip().split("\t", 1)
+            proj["commit_date"], proj["commit_subject"] = date, subject[:200]
+        proj["built_at"] = datetime.now(timezone.utc).isoformat()
+    except Exception as e:
+        app.logger.warning("could not record revision: %s", e)
+
+
+def _project_summary(pid, p):
+    """What the UI needs to list a project."""
+    return {"id": pid, "name": p.get("name"), "status": p.get("status"),
+            "nodes": p.get("nodes", 0), "edges": p.get("edges", 0),
+            "has_graphify": bool(p.get("graphify_data")),
+            "has_crg": bool(p.get("crg_db_path") and os.path.exists(p.get("crg_db_path", ""))),
+            "workspace_type": p.get("workspace_type", "standard"),
+            "branch": p.get("branch", ""), "commit": p.get("commit", ""),
+            "commit_date": p.get("commit_date", ""), "commit_subject": p.get("commit_subject", ""),
+            "built_at": p.get("built_at", "")}
 
 
 def redact_secret(text, token=None):
@@ -1025,6 +1065,9 @@ def clone_project():
         if access_token is not None:
             access_token = access_token.strip() or None
         name = data.get("name") or _name_from_url(git_url)
+        clone_branch = (data.get("branch") or "").strip()
+        if clone_branch and not _valid_branch(clone_branch):
+            return jsonify({"error": "invalid_branch", "message": "That is not a valid branch name."}), 400
         pid = _next_pid()
         proj = {"name": name, "git_url": git_url, "status": "cloning", "nodes": 0, "edges": 0}
 
@@ -1115,8 +1158,9 @@ def clone_project():
             # ── Clone ──
             _vmsg("CLONE GIT pid=%d - git clone --depth 1 %s", pid, git_url)
             proj["status"] = "building"
-            r = subprocess.run(["git"] + git_auth + ["clone", "--depth", "1", clone_url, repo_dir],
-                             capture_output=True, text=True, timeout=120, env=git_env)
+            r = subprocess.run(["git"] + git_auth + ["clone", "--depth", "1"]
+                               + (["--branch", clone_branch] if clone_branch else []) + [clone_url, repo_dir],
+                               capture_output=True, text=True, timeout=120, env=git_env)
             if r.returncode != 0:
                 _vmsg("CLONE GIT FAIL pid=%d - rc=%d stderr=%s", pid, r.returncode, (r.stderr or "")[:200])
                 _projects().pop(pid, None)
@@ -1144,6 +1188,7 @@ def clone_project():
             def _build_job(pid=pid, proj=proj, repo_dir=repo_dir, uk=uk):
                 try:
                     _vmsg("BUILD START pid=%d - graphify + CRG", pid)
+                    _record_revision(proj, repo_dir)
                     _build_graphs(pid, proj, repo_dir, user_key=uk)
                     proj["status"] = "ready"
                     _save_project(pid, proj, uk=uk)
@@ -1163,29 +1208,11 @@ def clone_project():
                 _vmsg("BUILD QUEUED pid=%d - enqueued to build_queue", pid)
 
             # Return immediately - frontend polls /status until ready
-            return jsonify({
-                "id": pid,
-                "name": proj.get("name"),
-                "status": proj.get("status"),
-                "nodes": proj.get("nodes", 0),
-                "edges": proj.get("edges", 0),
-                "has_graphify": bool(proj.get("graphify_data")),
-                "has_crg": bool(proj.get("crg_db_path") and os.path.exists(proj.get("crg_db_path", ""))),
-                "workspace_type": proj.get("workspace_type", "standard"),
-            })
+            return jsonify(_project_summary(pid, proj))
 
         _projects()[pid] = proj
         # Return lightweight response - graph data is fetched separately via /graph-data
-        return jsonify({
-            "id": pid,
-            "name": proj.get("name"),
-            "status": proj.get("status"),
-            "nodes": proj.get("nodes", 0),
-            "edges": proj.get("edges", 0),
-            "has_graphify": bool(proj.get("graphify_data")),
-            "has_crg": bool(proj.get("crg_db_path") and os.path.exists(proj.get("crg_db_path", ""))),
-            "workspace_type": proj.get("workspace_type", "standard"),
-        })
+        return jsonify(_project_summary(pid, proj))
 
     except Exception as e:
         import traceback
@@ -1878,7 +1905,10 @@ def pull_project(pid):
             return jsonify({"error": "not a cloned project (no git_url)"}), 400
 
         data = request.get_json(silent=True) or {}
-        target_branch = data.get("branch", "").strip()
+        # no branch given means "the latest of the branch this project is on", not the remote's default
+        target_branch = (data.get("branch") or "").strip() or (proj.get("branch") or "")
+        if target_branch and not _valid_branch(target_branch):
+            return jsonify({"error": "invalid_branch", "message": "That is not a valid branch name."}), 400
 
         _vmsg("PULL START pid=%d name=%s url=%s branch=%s", pid, proj.get("name"), git_url, target_branch or "(default)")
         proj["status"] = "pulling"
@@ -1941,7 +1971,8 @@ def pull_project(pid):
                 if any(p in err_lower for p in ("401", "403", "authentication", "access denied", "could not read", "authorization")):
                     return jsonify({"error": "token_expired_or_invalid", "message": "Your Bitbucket access token has expired or is invalid. Please update it."}), 401
                 return jsonify({"error": "pull_failed", "message": redact_secret(r.stderr[:500], access_token)}), 500
-            reset_ref = f"origin/{target_branch}" if target_branch else "origin/HEAD"
+            # a shallow single-branch clone has no origin/<other-branch>; what was just fetched is FETCH_HEAD
+            reset_ref = "FETCH_HEAD" if target_branch else "origin/HEAD"
             r = subprocess.run(["git", "reset", "--hard", reset_ref],
                              capture_output=True, text=True, timeout=60, env=git_env, cwd=repo_dir)
             if r.returncode != 0 and not target_branch:
@@ -1964,22 +1995,14 @@ def pull_project(pid):
         # Rebuild graphs (shared logic)
         _vmsg("PULL BUILD pid=%d - rebuilding graphs", pid)
         uk = _user_key()
+        _record_revision(proj, repo_dir, keep_branch=bool(target_branch))
         _build_graphs(pid, proj, repo_dir, user_key=uk)
 
         proj["status"] = "ready"
         _save_project(pid, proj)
         _projects()[pid] = proj
 
-        return jsonify({
-            "id": pid,
-            "name": proj.get("name"),
-            "status": proj.get("status"),
-            "nodes": proj.get("nodes", 0),
-            "edges": proj.get("edges", 0),
-            "has_graphify": bool(proj.get("graphify_data")),
-            "has_crg": bool(proj.get("crg_db_path") and os.path.exists(proj.get("crg_db_path", ""))),
-            "workspace_type": proj.get("workspace_type", "standard"),
-        })
+        return jsonify(_project_summary(pid, proj))
     except Exception as e:
         import traceback
         app.logger.warning("Pull error [%s]: %s\n%s", _user_key(), str(e)[:500], traceback.format_exc())
@@ -2015,18 +2038,33 @@ def project_branches(pid):
                 clone_url = f"https://x-token-auth:{access_token}@{host}/{path}"
             except (ValueError, IndexError):
                 pass
-        r = subprocess.run(["git"] + git_auth + ["ls-remote", "--heads", clone_url],
+        r = subprocess.run(["git"] + git_auth + ["ls-remote", "--symref", clone_url, "HEAD", "refs/heads/*"],
                          capture_output=True, text=True, timeout=30, env=_git_env())
         if r.returncode != 0:
             err_lower = (r.stderr or "").lower()
             if any(p in err_lower for p in ("401", "403", "authentication", "access denied", "could not read", "authorization")):
                 return jsonify({"error": "token_expired_or_invalid", "message": "Your Bitbucket access token has expired or is invalid."}), 401
             return jsonify({"error": "branch_list_failed", "message": redact_secret((r.stderr or "")[:500], access_token)}), 500
-        branches = []
+        heads, default = {}, ""
         for line in r.stdout.strip().split("\n"):
-            if "\trefs/heads/" in line:
-                branches.append(line.split("\trefs/heads/")[1])
-        return jsonify({"branches": sorted(branches), "current": proj.get("branch", "")})
+            if line.startswith("ref: refs/heads/") and line.endswith("\tHEAD"):
+                default = line[len("ref: refs/heads/"):].split("\t")[0]
+            elif "\trefs/heads/" in line:
+                sha, ref = line.split("\t", 1)
+                heads[ref[len("refs/heads/"):]] = sha
+        # a project cloned before branches were recorded sits on the default branch
+        current = proj.get("branch") or default
+        commit = proj.get("commit", "")
+        remote_sha = heads.get(current, "")
+        return jsonify({
+            "branches": sorted(heads), "heads": heads, "default": default,
+            "current": current, "current_commit": commit,
+            "commit_date": proj.get("commit_date", ""), "commit_subject": proj.get("commit_subject", ""),
+            "built_at": proj.get("built_at", ""),
+            # the remote branch has moved since this project was built
+            "update_available": bool(commit and remote_sha and remote_sha != commit),
+            "branch_deleted": bool(current and heads and current not in heads),
+        })
     except subprocess.TimeoutExpired:
         return jsonify({"error": "branch_list_timeout", "message": "Timed out listing branches."}), 504
     except Exception as e:
@@ -2037,11 +2075,7 @@ def get_project(pid):
     proj = _projects().get(pid) or _get_shared_project(pid)
     if not proj:
         return jsonify({"error": "project not found"}), 404
-    return jsonify({"id": pid, "name": proj.get("name"), "status": proj.get("status"),
-                    "nodes": proj.get("nodes", 0), "edges": proj.get("edges", 0),
-                    "has_graphify": bool(proj.get("graphify_data")),
-                    "has_crg": bool(proj.get("crg_db_path") and os.path.exists(proj.get("crg_db_path", ""))),
-                    "workspace_type": proj.get("workspace_type", "standard")})
+    return jsonify(_project_summary(pid, proj))
 
 
 @app.route("/projects/<int:pid>", methods=["PATCH"])
@@ -2776,13 +2810,15 @@ def _stream_completions(pid, proj, data, prompt, uk="", auto_weight=0.4, conn=No
     llm_url = (data.get("llm_url") or os.environ.get("INTELLIGRAPH_LLM_URL") or "").strip().rstrip("/")
     llm_token = data.get("llm_token") or os.environ.get("INTELLIGRAPH_LLM_TOKEN") or ""
     model = data.get("model") or os.environ.get("INTELLIGRAPH_LLM_MODEL") or "Qwen/Qwen3.6-27B-FP8"
-    # room for a model that thinks before it answers; the prompt keeps the answer itself short
-    max_tokens = max(64, min(int(data.get("max_tokens") or 2048), 8192))
-    # extra request fields, e.g. {"chat_template_kwargs": {"enable_thinking": false}} for vLLM + Qwen
+    # the model's context window: evidence, history and the answer limit are all sized from it
     try:
-        extra_body = json.loads(os.environ.get("INTELLIGRAPH_LLM_EXTRA_BODY") or "{}")
-    except ValueError:
-        extra_body = {}
+        context = max(2048, min(int(data.get("context_tokens") or ig_chat.context_tokens()), 1_000_000))
+    except (TypeError, ValueError):
+        context = ig_chat.context_tokens()
+    try:
+        max_tokens = max(64, min(int(data.get("max_tokens") or 2048), 8192))
+    except (TypeError, ValueError):
+        max_tokens = 2048
 
     if not llm_url:
         yield yield_error("init", "llm_url required")
@@ -2791,92 +2827,57 @@ def _stream_completions(pid, proj, data, prompt, uk="", auto_weight=0.4, conn=No
     if host not in ALLOWED_LLM_HOSTS:
         yield yield_error("init", "LLM provider not allowed")
         return
+    extra_headers = {"HTTP-Referer": "https://localhost", "X-Title": "Intelligraph"} if host == "openrouter.ai" else {}
+    llm = ig_chat.LLM(llm_url, model, key=llm_token, timeout=int(os.environ.get("INTELLIGRAPH_LLM_TIMEOUT", "120")),
+                      verify_tls=LLM_SSL_VERIFY, headers=extra_headers)
+    trace_id = f"req_{uuid.uuid4().hex[:12]}"
 
     evidence = None
     context_stats = {}
     retrieval_strategy = "none"
+    eng = None
     if include_context:
         yield yield_progress("search", "Searching the code index...")
         try:
             pct = max(1, min(int(data.get("resolution_pct") or 100), 200))
-            budget = max(500, min(int(2200 * pct / 100), 4400))
-            evidence = ig_bridge.evidence_for(pid, proj, ARTIFACTS_DIR, prompt, conversation_history, budget)
-            if evidence is None:
+            budget = max(300, min(int(ig_chat.evidence_budget(context) * pct / 100), 4400))
+            eng = ig_bridge.engine_for(pid, proj, ARTIFACTS_DIR)
+            if eng is None:
                 context_stats = {"mode": "none", "reason": "project has no index yet - pull or rebuild it"}
             else:
+                evidence, planned = ig_chat.gather(eng, prompt, llm, conversation_history,
+                                                   budget_tokens=budget, context=context)
                 retrieval_strategy = evidence.intent
                 context_stats = {"mode": "evidence", "intent": evidence.intent, "tokens": evidence.tokens,
-                                 "focus": evidence.focus[:6], "confident": evidence.confident}
+                                 "focus": evidence.focus[:6], "confident": evidence.confident,
+                                 "context_window": context}
+                if planned:
+                    context_stats["planned_terms"] = planned
         except Exception as e:
             app.logger.exception("evidence build failed for project %s", pid)
             context_stats = {"mode": "error", "error": str(e)[:200]}
 
     if evidence is None:
         evidence = ig_chat.Evidence("(no code index is available for this project)", 0, "none", confident=False)
-    retrieved = evidence.text if evidence.tokens else ""
-    retrieved_files = sorted({s.split(":")[0] for s in evidence.sources})[:40]
-    matched_nodes = [{"id": f, "label": f} for f in evidence.focus[:8]]
 
-    headers = {"Content-Type": "application/json"}
-    if llm_token:
-        headers["Authorization"] = f"Bearer {llm_token}"
-    if host == "openrouter.ai":
-        headers["HTTP-Referer"] = "https://localhost"
-        headers["X-Title"] = "Intelligraph"
-    timeout = int(os.environ.get("INTELLIGRAPH_LLM_TIMEOUT", "120"))
-    trace_id = f"req_{uuid.uuid4().hex[:12]}"
+    def describe(ev):
+        return (ev.text if ev.tokens else "", sorted({x.split(":")[0] for x in ev.sources})[:40],
+                [{"id": f, "label": f} for f in ev.focus[:8]])
 
-    def call_llm(messages, limit):
-        resp = requests.post(llm_url, json={**extra_body, "model": model, "messages": messages, "max_tokens": limit,
-                                            "temperature": 0.1, "stream": False},
-                             headers=headers, timeout=timeout, verify=LLM_SSL_VERIFY)
-        resp.encoding = "utf-8"
-        return resp
-
+    retrieved, retrieved_files, matched_nodes = describe(evidence)
     err_ctx = dict(intent=retrieval_strategy, context_used=bool(retrieved), context_stats=context_stats,
                    files=retrieved_files[:10], trace_id=trace_id)
     try:
-        # a vague question that matched nothing confidently: let the model propose search terms once
-        if include_context and evidence.tokens and not evidence.confident:
-            try:
-                plan = call_llm([{"role": "system", "content": ig_chat.PLAN_PROMPT},
-                                 {"role": "user", "content": prompt}], 400)
-                if plan.status_code == 200:
-                    raw = ig_chat.strip_reasoning(plan.json()["choices"][0]["message"].get("content") or "")
-                    terms = [re.sub(r"^[-*\d.\s]+", "", t).strip("`\"' ") for t in raw.split("\n")]
-                    terms = [t for t in terms if 2 < len(t) < 60][:3]
-                    if terms:
-                        eng = ig_bridge.engine_for(pid, proj, ARTIFACTS_DIR)
-                        better = ig_chat.build_evidence(eng, prompt, conversation_history, evidence.tokens + 600,
-                                                        extra_terms=terms)
-                        if better.focus:
-                            evidence = better
-                            retrieved = evidence.text
-                            retrieved_files = sorted({s.split(":")[0] for s in evidence.sources})[:40]
-                            matched_nodes = [{"id": f, "label": f} for f in evidence.focus[:8]]
-                            context_stats.update(tokens=evidence.tokens, focus=evidence.focus[:6], planned_terms=terms)
-            except Exception:
-                pass
-
         yield yield_progress("llm", "Generating answer...")
-        resp = call_llm(ig_chat.build_messages(prompt, evidence, conversation_history), max_tokens)
-        if resp.status_code != 200:
-            yield yield_error("llm", f"LLM returned {resp.status_code}", detail=resp.text[:1000],
-                              context_preview=retrieved[:500], **err_ctx)
-            return
-        body = resp.json()
-        choices = body.get("choices", [])
-        if not choices:
-            yield yield_error("llm", "empty LLM response", context_preview=retrieved[:500], **err_ctx)
-            return
-        answer = ig_chat.strip_reasoning(choices[0].get("message", {}).get("content", "") or "")
-        if not answer:
-            if choices[0].get("finish_reason") == "length":
-                answer = ("(No response content: the model spent its whole token budget before answering. "
-                          "Raise the answer limit, or turn its thinking off with INTELLIGRAPH_LLM_EXTRA_BODY.)")
-            else:
-                answer = "(No response content. Try rephrasing your question.)"
-        path_warnings = ig_chat.check_citations(answer, evidence) if retrieved else []
+        res = ig_chat.respond(eng, prompt, evidence, llm, conversation_history, max_tokens=max_tokens,
+                              context=context)
+        evidence = res["evidence"]
+        retrieved, retrieved_files, matched_nodes = describe(evidence)
+        context_stats["tokens"] = evidence.tokens
+        if res["notes"]:
+            context_stats["notes"] = res["notes"]
+        answer = res["answer"]
+        path_warnings = res["unverified_paths"] if retrieved else []
 
         context_tokens = evidence.tokens
         try:
@@ -2905,11 +2906,11 @@ def _stream_completions(pid, proj, data, prompt, uk="", auto_weight=0.4, conn=No
             "context_stats": context_stats,
             "context_savings": {"context_tokens": context_tokens},
             "path_warnings": path_warnings,
-            "usage": body.get("usage", {}),
+            "usage": res["usage"],
         }) + "\n"
 
-    except requests.exceptions.Timeout:
-        yield yield_error("llm", "LLM request timed out", context_preview=retrieved[:500], **err_ctx)
+    except ig_chat.LLMError as e:
+        yield yield_error("llm", str(e), detail=e.detail, context_preview=retrieved[:500], **err_ctx)
     except Exception as e:
         yield yield_error("llm", str(e), context_preview=retrieved[:500], **err_ctx)
 
@@ -2936,16 +2937,73 @@ def project_evidence(pid):
 
 @app.route("/api/v1/projects/<int:pid>/docs", methods=["GET", "POST"])
 def project_docs(pid):
-    """Generate Markdown documentation for the project from its index.
-    Returns {"files": {"README.md": "...", "modules/<name>.md": "..."}}."""
+    """Documentation for the project, generated from its index.
+
+    GET, or POST {}: returns {"files": {"README.md": "...", "modules/<name>.md": "..."}, "report": {...}}.
+    Descriptions a model wrote earlier are reused; nothing is sent to a model.
+
+    POST {"write": true, "llm_url", "llm_token", "model", "context_tokens", "force"}: the model writes
+    the descriptions of modules whose code changed since they were last written. The reply is a stream
+    of NDJSON lines: {"type":"progress","done":3,"total":12,"label":"src/cart"} ... and finally
+    {"type":"done","files":{...},"report":{...}} or {"type":"error","error":"..."}.
+    """
     proj = _projects().get(pid)
     if not proj:
         return jsonify({"error": "project not found"}), 404
     import ig_bridge
-    files = ig_bridge.write_docs(pid, proj, ARTIFACTS_DIR)
-    if not files:
+    data = (request.get_json(silent=True) or {}) if request.method == "POST" else {}
+    if not data.get("write"):
+        files = ig_bridge.write_docs(pid, proj, ARTIFACTS_DIR)
+        if not files:
+            return jsonify({"error": "project has no index yet - pull or rebuild it"}), 409
+        return jsonify({"files": files, "count": len(files), "report": files.report})
+
+    from intelligraph import chat as ig_chat
+    llm_url = (data.get("llm_url") or os.environ.get("INTELLIGRAPH_LLM_URL") or "").strip().rstrip("/")
+    model = data.get("model") or os.environ.get("INTELLIGRAPH_LLM_MODEL") or ""
+    if not llm_url or not model:
+        return jsonify({"error": "choose a model in Settings first (llm_url and model are required)"}), 400
+    if urlparse(llm_url).hostname not in ALLOWED_LLM_HOSTS:
+        return jsonify({"error": "LLM provider not allowed"}), 403
+    if ig_bridge.engine_for(pid, proj, ARTIFACTS_DIR) is None:
         return jsonify({"error": "project has no index yet - pull or rebuild it"}), 409
-    return jsonify({"files": files, "count": len(files)})
+    llm = ig_chat.LLM(llm_url, model, key=data.get("llm_token") or os.environ.get("INTELLIGRAPH_LLM_TOKEN") or "",
+                      timeout=int(os.environ.get("INTELLIGRAPH_LLM_TIMEOUT", "120")), verify_tls=LLM_SSL_VERIFY)
+    try:
+        ctx = max(2048, min(int(data.get("context_tokens") or ig_chat.context_tokens()), 1_000_000))
+    except (TypeError, ValueError):
+        ctx = ig_chat.context_tokens()
+    force = bool(data.get("force"))
+
+    def stream():
+        import queue
+        import threading
+        q: queue.Queue = queue.Queue()
+
+        def work():
+            try:
+                files = ig_bridge.write_docs(
+                    pid, proj, ARTIFACTS_DIR, llm=llm, context_tokens=ctx, force=force,
+                    progress=lambda done, total, label: q.put(
+                        {"type": "progress", "done": done, "total": total, "label": label}))
+                q.put({"type": "done", "files": files, "count": len(files), "report": files.report})
+            except Exception as e:
+                app.logger.exception("docs generation failed for project %s", pid)
+                q.put({"type": "error", "error": str(e)[:500]})
+
+        threading.Thread(target=work, daemon=True).start()
+        while True:
+            try:
+                msg = q.get(timeout=15)
+            except queue.Empty:
+                yield json.dumps({"type": "waiting"}) + "\n"      # keeps proxies from closing the stream
+                continue
+            yield json.dumps(msg) + "\n"
+            if msg["type"] in ("done", "error"):
+                return
+
+    return Response(stream(), mimetype="application/x-ndjson",
+                    headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"})
 
 
 @app.route("/api/v1/projects/<int:pid>/conversations", methods=["GET"])

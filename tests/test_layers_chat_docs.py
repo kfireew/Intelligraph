@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import sqlite3
+import subprocess
 import threading
 import zipfile
 
@@ -410,5 +411,84 @@ def test_docs_can_use_a_model_for_module_summaries(tmp_path, py_repo, http_serve
     assert "Handles carts and pricing." in text
     calls = len(_Model.requests_seen)
     assert calls >= 1
-    docs.generate(idx, str(tmp_path / "site2"), llm=chat.LLM(http_server(_Model), "m"))
-    assert len(_Model.requests_seen) == calls, "summaries are cached in the index, not regenerated"
+    docs.generate(idx, str(tmp_path / "site"), llm=chat.LLM(http_server(_Model), "m"))
+    assert len(_Model.requests_seen) == calls, "descriptions are cached next to the pages, not regenerated"
+
+
+# ── branches: what an index reflects, and keeping snapshots current ──
+def _git(repo, *args):
+    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+    return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, env=env, check=True).stdout.strip()
+
+
+def test_index_knows_its_branch_and_follows_a_switch(tmp_path):
+    from intelligraph.index import git_head
+    repo = write_tree(tmp_path / "app", {"src/a.ts": "export function onMain() { return 1 }\n"})
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "add", "-A"); _git(repo, "commit", "-qm", "one")
+    ws = Workspace(repo)
+    ws.build()
+    idx = ws.indexes[0]
+    sha = _git(repo, "rev-parse", "HEAD")
+    assert git_head(repo) == {"branch": "main", "commit": sha}
+    assert idx.revision() == f"main @ {sha[:7]}" and f"(main @ {sha[:7]})" in ws.status()
+
+    _git(repo, "checkout", "-qb", "feature/login")
+    write_tree(tmp_path / "app", {"src/b.ts": "export function onFeature() { return 2 }\n"})
+    _git(repo, "add", "-A"); _git(repo, "commit", "-qm", "two")
+    ws.build()
+    assert idx.revision().startswith("feature/login @ ") and "onFeature" in ws.engine.find("onFeature")
+    _git(repo, "checkout", "-q", "main")
+    ws.build()
+    assert idx.revision() == f"main @ {sha[:7]}"
+    assert "no match" in ws.engine.find("onFeature").lower() or "onFeature (" not in ws.engine.find("onFeature")
+    _git(repo, "pack-refs", "--all")                    # refs move into packed-refs after gc
+    assert git_head(repo)["commit"] == sha
+    _git(repo, "checkout", "-q", "--detach")
+    assert git_head(repo) == {"branch": "", "commit": sha}
+    assert git_head(str(tmp_path)) == {}
+
+
+def test_sync_without_arguments_refreshes_earlier_downloads(tmp_path, shapes_repo, editor_repo, http_server, capsys):
+    from intelligraph import cli
+    _git(shapes_repo, "init", "-q", "-b", "release/2.x")
+    _git(shapes_repo, "add", "-A"); _git(shapes_repo, "commit", "-qm", "one")
+    db = str(tmp_path / "pod" / "intelligraph.db")
+
+    def publish():
+        idx = Index(shapes_repo, db, name="shapes", snapshot=True)
+        idx.build(full=True)
+        idx.close()
+        with open(db, "rb") as f:
+            _Pod.payload = _zip_bytes({"intelligraph.db": f.read(),
+                                       "metadata.json": json.dumps({"project_name": "shapes"})})
+
+    publish()
+    _Pod.token, _Pod.seen = "", []
+    url = http_server(_Pod)
+    assert cli.main(["sync", "--cwd", editor_repo]) == 1            # nothing downloaded yet
+    assert "nothing to refresh" in capsys.readouterr().out
+    assert cli.main(["sync", "--cwd", editor_repo, "--pod", url, "--project", "7"]) == 0
+    out = capsys.readouterr().out
+    assert "snapshot of shapes (release/2.x @ " in out
+    cfg = json.load(open(os.path.join(editor_repo, ".intelligraph.json")))
+    assert cfg["snapshots"] == [{"path": cfg["snapshots"][0]["path"], "pod": url, "project": "7"}]
+    assert "token" not in json.dumps(cfg)
+
+    ws = Workspace(editor_repo)
+    ws.build()
+    assert "snapshot of release/2.x @ " in ws.engine.map("shapes") or "snapshot of release/2.x @ " in ws.engine.map("")
+    status = ws.status()
+    assert f"from {url} project 7" in status and "intelligraph sync" in status
+
+    # the pod's project moves on; one command with no arguments brings the snapshot up to date
+    write_tree(shapes_repo, {"src/extra.ts": "export function addedLater() { return 1 }\n"})
+    _git(shapes_repo, "add", "-A"); _git(shapes_repo, "commit", "-qm", "two")
+    publish()
+    assert "addedLater (" not in Workspace(editor_repo).engine.find("addedLater")
+    assert cli.main(["sync", "--cwd", editor_repo]) == 0
+    assert "shapes: refreshed (release/2.x @ " in capsys.readouterr().out
+    assert _Pod.seen[-1][0] == "/projects/7/sync"
+    assert "addedLater" in Workspace(editor_repo).engine.find("addedLater")
+    assert len(json.load(open(os.path.join(editor_repo, ".intelligraph.json")))["snapshots"]) == 1

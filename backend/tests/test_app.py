@@ -1158,10 +1158,11 @@ def test_branches_endpoint(client):
     pid = _clone_for_pull_helper(client)
     assert pid is not None
 
-    ls_remote_output = "abc123\trefs/heads/main\ndef456\trefs/heads/develop\n789abc\trefs/heads/feature/x\n"
+    ls_remote_output = ("ref: refs/heads/develop\tHEAD\ndef456\tHEAD\n"
+                        "abc123\trefs/heads/main\ndef456\trefs/heads/develop\n789abc\trefs/heads/feature/x\n")
 
     def fake_git(cmd_args, **kwargs):
-        if "ls-remote" in cmd_args and "--heads" in cmd_args:
+        if "ls-remote" in cmd_args and "--symref" in cmd_args:
             return um.MagicMock(returncode=0, stdout=ls_remote_output, stderr="")
         return um.MagicMock(returncode=0, stdout="", stderr="")
 
@@ -1175,6 +1176,7 @@ def test_branches_endpoint(client):
     assert "develop" in data["branches"]
     assert "feature/x" in data["branches"]
     assert data["branches"] == sorted(["main", "develop", "feature/x"])
+    assert data["default"] == "develop" and data["heads"]["main"] == "abc123"
 
 
 def test_branches_endpoint_no_git_url(client):

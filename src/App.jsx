@@ -123,7 +123,7 @@ export default function App() {
         onOpenSettings={() => setTab("settings")} />
     ),
     graph: <GraphPanel activeProject={activeProject} graph={graph} matchedNodes={matchedNodes} />,
-    docs: <DocsPanel activeProject={activeProject} />,
+    docs: <DocsPanel activeProject={activeProject} llm={llm} />,
     branches: <BranchPanel activeProject={activeProject} onPull={projects.pullProject} fetchBranches={projects.fetchBranches} />,
     setup: <SetupPanel activeProject={activeProject} />,
     settings: <SettingsPanel llm={llm} />,

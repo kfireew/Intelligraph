@@ -32,10 +32,19 @@ def build_project_index(pid, proj: dict, repo_dir: str, artifacts_dir: str) -> d
     (before artifacts are relocated and the checkout is removed)."""
     path = index_path(artifacts_dir, pid)
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    with _lock:
+        old = _engines.pop(pid, None)
+    if old:                                 # a re-pull: let go of the previous build's connections
+        for i in old[1].indexes:
+            i.close()
     idx = Index(repo_dir, path, name=str(proj.get("name") or f"project-{pid}"), snapshot=True)
     stats = idx.build(full=True)
     stats["layers"] = layers.ingest_all(idx)
     docs.harvest_summaries(idx)
+    try:
+        idx.conn().execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    except Exception:
+        pass
     idx.close()
     proj["ig_index_path"] = path
     proj["ig_root"] = repo_dir
@@ -52,6 +61,24 @@ def resolve_index_path(pid, proj: dict, artifacts_dir: str) -> str:
     if os.path.isfile(here) or not stored or not os.path.isfile(stored):
         return here
     return stored
+
+
+def consistent_copy(path: str, dest: str) -> str:
+    """Copy an index that may be in use. The file alone is not enough: recent writes sit in the
+    write-ahead log next to it, so a plain file copy can be stale or empty."""
+    import sqlite3
+    src = sqlite3.connect(path, timeout=30)
+    try:
+        out = sqlite3.connect(dest)
+        try:
+            src.backup(out)
+            out.execute("PRAGMA journal_mode=DELETE")
+            out.commit()
+        finally:
+            out.close()
+    finally:
+        src.close()
+    return dest
 
 
 def engine_for(pid, proj: dict, artifacts_dir: str):
@@ -86,15 +113,25 @@ def evidence_for(pid, proj: dict, artifacts_dir: str, prompt: str, history: list
     return chat.build_evidence(eng, prompt, history, budget_tokens=budget_tokens)
 
 
-def write_docs(pid, proj: dict, artifacts_dir: str) -> dict:
-    """Generate the Markdown documentation; returns {relative_name: markdown}."""
+def write_docs(pid, proj: dict, artifacts_dir: str, llm=None, context_tokens: int = 8192,
+               progress=None, force: bool = False) -> dict:
+    """Generate the Markdown documentation; returns {relative_name: markdown}.
+
+    With `llm`, the model writes the descriptions of modules whose code changed since they were
+    last written (see intelligraph/docs.py). The result's `.report` says what was done."""
     eng = engine_for(pid, proj, artifacts_dir)
+    result = _Files()
     if eng is None:
-        return {}
+        return result
     out_dir = os.path.join(artifacts_dir, str(pid), "docs")
-    files = docs.generate(eng.indexes[0], out_dir)
-    result = {}
+    files = docs.generate(eng.indexes[0], out_dir, llm=llm, context_tokens=context_tokens,
+                          progress=progress, force=force)
     for f in files:
         with open(f, encoding="utf-8") as fh:
             result[os.path.relpath(f, out_dir).replace(os.sep, "/")] = fh.read()
+    result.report = files.report
     return result
+
+
+class _Files(dict):
+    report: dict = {}

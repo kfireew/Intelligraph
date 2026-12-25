@@ -31,10 +31,11 @@ export function ProjectHeader({ project, onRename, onPull, onShare, onDelete }) 
           <h1 className="text-base font-semibold text-fg truncate">{project.name}</h1>
         )}
         {project.branch && (
-          <span className="inline-flex items-center gap-1 shrink-0 h-5 px-1.5 rounded border border-border font-mono text-xs text-muted"
-            title="Current branch">
-            <GitBranch size={11} aria-hidden="true" />
-            {project.branch}
+          <span className="inline-flex items-center gap-1 shrink min-w-0 h-5 px-1.5 rounded border border-border font-mono text-xs text-muted"
+            title={`Built from ${project.branch}${project.commit ? ` at commit ${project.commit.slice(0, 7)}` : ""}${project.commit_subject ? ` (${project.commit_subject})` : ""}`}>
+            <GitBranch size={11} className="shrink-0" aria-hidden="true" />
+            <span className="truncate">{project.branch}</span>
+            {project.commit && <span className="shrink-0 text-subtle">@ {project.commit.slice(0, 7)}</span>}
           </span>
         )}
         <StatusPill tone={status.tone} icon={status.icon} spin={status.spin}>{status.label}</StatusPill>

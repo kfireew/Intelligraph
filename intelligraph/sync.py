@@ -79,10 +79,16 @@ def sync_from_pod(project_root: str, pod: str, project, token: str = "", name: s
         with open(tmp, "wb") as f:
             f.write(zf.read("intelligraph.db"))
         os.replace(tmp, dest)
+        for suffix in ("-wal", "-shm"):             # leftovers of the snapshot this one replaces
+            try:
+                os.remove(dest + suffix)
+            except OSError:
+                pass
         info["snapshot"] = dest
         info["stored"].append(dest)
+        info["revision"] = _stamp(dest, pod, project)
         if register:
-            info["registered_in"] = _register(project_root, dest)
+            info["registered_in"] = _register(project_root, dest, pod, project)
     else:
         info["note"] = "the pod has no index for this project yet (rebuild or pull it on the pod)"
 
@@ -97,8 +103,27 @@ def sync_from_pod(project_root: str, pod: str, project, token: str = "", name: s
     return info
 
 
-def _register(project_root: str, snapshot_path: str) -> str:
-    """List the snapshot in the project's .intelligraph.json (once)."""
+def _stamp(snapshot_path: str, pod: str, project) -> str:
+    """Note inside the snapshot where it came from; returns the branch/commit it holds."""
+    import sqlite3
+    try:
+        c = sqlite3.connect(snapshot_path)
+        try:
+            c.executemany("INSERT OR REPLACE INTO meta VALUES(?, ?)",
+                          [("pod", pod.rstrip("/")), ("pod_project", str(project))])
+            c.commit()
+            got = dict(c.execute("SELECT key, value FROM meta WHERE key IN ('branch', 'commit')").fetchall())
+        finally:
+            c.close()
+    except sqlite3.Error:
+        return ""
+    branch, commit = got.get("branch") or "", (got.get("commit") or "")[:7]
+    return f"{branch} @ {commit}" if branch and commit else branch or commit
+
+
+def _register(project_root: str, snapshot_path: str, pod: str = "", project="") -> str:
+    """List the snapshot in the project's .intelligraph.json, with where it came from so that
+    `intelligraph sync` can refresh it later. The token is never stored."""
     cfg_path = os.path.join(project_root, CONFIG_NAME)
     cfg = load_config(project_root)
     snaps = [s for s in (cfg.get("snapshots") or []) if s]
@@ -106,11 +131,34 @@ def _register(project_root: str, snapshot_path: str) -> str:
     shown = snapshot_path
     if snapshot_path.startswith(home + os.sep):
         shown = "~/" + snapshot_path[len(home) + 1:].replace(os.sep, "/")
-    known = {os.path.abspath(os.path.expanduser(s if isinstance(s, str) else str(s.get("path") or ""))) for s in snaps}
-    if os.path.abspath(snapshot_path) not in known:
-        snaps.append(shown)
-        cfg["snapshots"] = snaps
+
+    def path_of(s):
+        return os.path.abspath(os.path.expanduser(s if isinstance(s, str) else str(s.get("path") or "")))
+
+    entry = {"path": shown, "pod": pod.rstrip("/"), "project": project} if pod else shown
+    kept = [s for s in snaps if path_of(s) != os.path.abspath(snapshot_path)]
+    old = [s for s in snaps if path_of(s) == os.path.abspath(snapshot_path)]
+    if old and isinstance(old[0], dict) and isinstance(entry, dict) and old[0].get("name"):
+        entry["name"] = old[0]["name"]
+    if not old or old[0] != entry:
+        cfg["snapshots"] = kept + [entry]
         with open(cfg_path, "w", encoding="utf-8") as f:
             json.dump(cfg, f, indent=2)
             f.write("\n")
     return cfg_path
+
+
+def refresh_all(project_root: str, token: str = "", insecure: bool = False) -> list[dict]:
+    """Download again every snapshot that remembers its pod. One entry per snapshot:
+    the sync result, or {"project", "error"}."""
+    out = []
+    for s in load_config(project_root).get("snapshots") or []:
+        if not isinstance(s, dict) or not s.get("pod") or s.get("project") in (None, ""):
+            continue
+        label = os.path.splitext(os.path.basename(str(s.get("path") or "")))[0]
+        try:
+            out.append(sync_from_pod(project_root, s["pod"], s["project"], token=token, name=label,
+                                     insecure=insecure))
+        except (RuntimeError, ValueError) as e:
+            out.append({"project": label, "error": str(e)})
+    return out

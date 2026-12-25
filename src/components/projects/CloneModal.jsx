@@ -7,6 +7,7 @@ import { Notice } from "../ui/Notice";
 export function CloneModal({ onClone, onClose, loading, auth }) {
   const [gitUrl, setGitUrl] = useState("");
   const [name, setName] = useState("");
+  const [branch, setBranch] = useState("");
   const [accessToken, setAccessToken] = useState("");
   const [error, setError] = useState("");
 
@@ -18,7 +19,7 @@ export function CloneModal({ onClone, onClose, loading, auth }) {
     if (!canClone) return;
     setError("");
     try {
-      const payload = { gitUrl: gitUrl.trim(), name: name.trim() || undefined };
+      const payload = { gitUrl: gitUrl.trim(), name: name.trim() || undefined, branch: branch.trim() || undefined };
       if (accessToken.trim()) {
         payload.accessToken = accessToken.trim();
         payload.authMode = "bitbucket_datacenter_bearer";
@@ -60,6 +61,10 @@ export function CloneModal({ onClone, onClose, loading, auth }) {
         <Field label="Name" optional>
           {(id) => <TextInput id={id} value={name} onChange={(e) => setName(e.target.value)}
             placeholder="Detected from the URL" autoComplete="off" />}
+        </Field>
+        <Field label="Branch" optional hint="Leave empty for the repository's default branch. You can switch later on the Branches tab.">
+          {(id) => <TextInput id={id} mono value={branch} onChange={(e) => setBranch(e.target.value)}
+            placeholder="main" autoComplete="off" spellCheck={false} />}
         </Field>
         <Field label="Bitbucket HTTP access token" optional
           hint={<>Only needed for <strong className="font-medium text-muted">private</strong> Bitbucket repositories. It needs <strong className="font-medium text-muted">Read</strong> permission on the repository; OpenID login alone does not grant Git clone access. Prefer a read-only token.</>}>

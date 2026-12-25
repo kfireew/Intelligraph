@@ -225,6 +225,7 @@ export function useChat({ activePid, llmUrl, llmToken, model, onMatchedNodes, on
     // Read tuning settings directly from localStorage (not stale props)
     const maxTokens = parseInt(localStorage.getItem("tuning-max-tokens") || "2048", 10);
     const resolutionPct = parseInt(localStorage.getItem("tuning-resolution-pct") || "100", 10);
+    const contextTokens = parseInt(localStorage.getItem("tuning-context-tokens") || "0", 10);
 
     // Single request to completions endpoint — backend does retrieval + LLM internally
     setStatus("answering");
@@ -273,6 +274,7 @@ export function useChat({ activePid, llmUrl, llmToken, model, onMatchedNodes, on
           model: model,
           max_tokens: maxTokens,
           resolution_pct: resolutionPct,
+          ...(contextTokens ? { context_tokens: contextTokens } : {}),
         }),
       });
 

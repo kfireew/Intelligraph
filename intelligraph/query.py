@@ -1273,7 +1273,11 @@ class Engine:
                 for i in others:
                     nf = i.conn().execute("SELECT COUNT(*) FROM files").fetchone()[0]
                     pk = [p["name"] for p in i.conn().execute("SELECT name FROM packages WHERE name != '' LIMIT 4")]
-                    where = "snapshot, not on disk: read it with show" if getattr(i, "remote", False) else i.root
+                    rev = i.revision()
+                    if getattr(i, "remote", False):
+                        where = (f"snapshot of {rev}" if rev else "snapshot") + ", not on disk: read it with show"
+                    else:
+                        where = i.root + (f" ({rev})" if rev else "")
                     lines.append(f"  {i.name} — {where} · {nf} files" + (f" · provides {', '.join(pk)}" if pk else ""))
                 parts.append("\n".join(lines))
             return note + "\n\n".join(parts)
@@ -1309,6 +1313,11 @@ class Engine:
         langs = c.execute("SELECT lang, COUNT(*) n FROM files GROUP BY lang ORDER BY n DESC").fetchall()
         lines = [f"repo {idx.name} — {self.path(idx, '') or '.'} · {nfiles} files"
                  f" ({', '.join(f'{l[0]} {l[1]}' for l in langs[:5])}) · {nsyms} symbols"]
+        rev = idx.revision()
+        if idx.remote and rev:
+            # a snapshot is someone else's checkout: say which, so nobody reads it as their branch
+            age = idx.age_days()
+            lines[0] += f" · snapshot of {rev}" + (f", {int(age)} days old" if age and age >= 1 else "")
         summary = c.execute("SELECT text FROM notes WHERE key='' AND kind='summary' LIMIT 1").fetchone()
         if summary:
             lines.append(summary["text"])

@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import socket
 import ssl
 import time
 import urllib.error
@@ -47,6 +48,20 @@ _OVERVIEW_RE = re.compile(
 _TRACE_RE = re.compile(r"\bhow does\b.{1,60}\b(reach|get to|end up|call|lead to|connect)\b|\bpath (from|between)\b|\bflow from\b", re.I)
 _IDENT_RE = re.compile(r"`([^`\n]{1,80})`|\b([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+)\b|\b([A-Za-z_$][\w$]*)\b")
 _PATH_RE = re.compile(r"[\w@./\\-]+\.(?:tsx?|jsx?|mjs|cjs|py|md|json|go|java|rs|cs)\b(?::\d+(?:-\d+)?)?")
+
+
+def context_tokens(default: int = 8192) -> int:
+    """The model's context window, from INTELLIGRAPH_CONTEXT. Everything sent to it is sized from this."""
+    try:
+        return max(2048, int(os.environ.get("INTELLIGRAPH_CONTEXT") or default))
+    except ValueError:
+        return default
+
+
+def evidence_budget(context: int) -> int:
+    """Evidence tokens for a question: under a third of the window, and never more than a small
+    model can sift (more evidence makes answers worse, not better)."""
+    return max(500, min(2200, int(context * 0.3)))
 
 
 @dataclass
@@ -216,15 +231,25 @@ def build_evidence(engine, question: str, history: list | None = None, budget_to
                     sources=sorted(set(sources)), confident=confident and bool(parts))
 
 
-def build_messages(question: str, evidence: Evidence, history: list | None = None) -> list[dict]:
+def build_messages(question: str, evidence: Evidence, history: list | None = None,
+                   context: int | None = None) -> list[dict]:
     msgs = [{"role": "system", "content": SYSTEM_PROMPT}]
+    # earlier turns get at most ~12% of the window: enough to resolve "it", not enough to crowd out evidence
+    per_turn = 1200 if context is None else max(200, min(1200, int(context * 0.12 * 3.3 / 4)))
     for h in (history or [])[-4:]:
         role = h.get("role")
         content = str(h.get("content") or "")
         if role in ("user", "assistant") and content:
-            msgs.append({"role": role, "content": content[:1200]})
+            msgs.append({"role": role, "content": content[:per_turn]})
     msgs.append({"role": "user", "content": f"QUESTION: {question.strip()}\n\nEVIDENCE:\n{evidence.text}"})
     return msgs
+
+
+def answer_limit(messages: list, context: int, max_tokens: int) -> int:
+    """Tokens the answer may use so that prompt + answer fit the window (servers such as vLLM
+    reject a request outright when they do not)."""
+    used = sum(est_tokens(str(m.get("content") or "")) + 8 for m in messages)
+    return max(128, min(max_tokens, context - int(used * 1.1) - 64))
 
 
 def check_citations(answer_text: str, evidence: Evidence) -> list[str]:
@@ -239,14 +264,31 @@ def check_citations(answer_text: str, evidence: Evidence) -> list[str]:
     return bad
 
 
+class LLMError(RuntimeError):
+    def __init__(self, message: str, status: int = 0, detail: str = ""):
+        super().__init__(message)
+        self.status, self.detail = status, detail
+
+    @property
+    def too_long(self) -> bool:
+        d = self.detail.lower()
+        return self.status in (400, 413, 422) and any(
+            k in d for k in ("context", "maximum", "too long", "too many tokens", "exceed", "max_tokens"))
+
+
+NO_THINKING = {"chat_template_kwargs": {"enable_thinking": False}}
+
+
 class LLM:
     """Minimal OpenAI-compatible chat client (standard library only)."""
 
-    def __init__(self, url: str, model: str, key: str = "", timeout: float = 180.0, verify_tls: bool = True):
+    def __init__(self, url: str, model: str, key: str = "", timeout: float = 180.0, verify_tls: bool = True,
+                 headers: dict | None = None):
         url = url.rstrip("/")
         if not url.endswith("/chat/completions"):
             url += "/chat/completions" if url.endswith("/v1") else "/v1/chat/completions"
         self.url, self.model, self.key, self.timeout = url, model, key, timeout
+        self.headers = dict(headers or {})
         # extra request fields, e.g. {"chat_template_kwargs": {"enable_thinking": false}}
         try:
             self.extra = json.loads(os.environ.get("INTELLIGRAPH_LLM_EXTRA_BODY") or "{}")
@@ -264,25 +306,52 @@ class LLM:
         model = model or os.environ.get("INTELLIGRAPH_LLM_MODEL", "")
         if not url or not model:
             return None
+        try:
+            timeout = float(os.environ.get("INTELLIGRAPH_LLM_TIMEOUT") or 180)
+        except ValueError:
+            timeout = 180.0
         return cls(url, model, key=os.environ.get("INTELLIGRAPH_LLM_TOKEN") or os.environ.get("INTELLIGRAPH_LLM_KEY", ""),
+                   timeout=timeout,
                    verify_tls=os.environ.get("INTELLIGRAPH_LLM_INSECURE", "") not in ("1", "true"))
 
     def _request(self, payload: dict):
-        headers = {"Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json", **self.headers}
         if self.key:
             headers["Authorization"] = f"Bearer {self.key}"
         req = urllib.request.Request(self.url, data=json.dumps(payload).encode("utf-8"), headers=headers)
-        return urllib.request.urlopen(req, timeout=self.timeout, context=self._ctx)
+        try:
+            return urllib.request.urlopen(req, timeout=self.timeout, context=self._ctx)
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", "replace")[:1000]
+            raise LLMError(f"the model endpoint returned {e.code}", e.code, detail) from None
+        except (TimeoutError, socket.timeout):
+            raise LLMError(f"the model endpoint did not answer within {int(self.timeout)}s") from None
+        except urllib.error.URLError as e:
+            if isinstance(e.reason, (TimeoutError, socket.timeout)):
+                raise LLMError(f"the model endpoint did not answer within {int(self.timeout)}s") from None
+            raise LLMError(f"cannot reach the model endpoint: {e.reason}") from None
+
+    def chat(self, messages: list, max_tokens: int = 700, temperature: float = 0.1, extra: dict | None = None) -> dict:
+        """One completion: {"text", "finish", "usage"}. Reasoning blocks are already removed from text."""
+        payload = {**self.extra, **(extra or {}), "model": self.model, "messages": messages,
+                   "max_tokens": max_tokens, "temperature": temperature, "stream": False}
+        try:
+            with self._request(payload) as resp:
+                data = json.loads(resp.read().decode("utf-8", "replace"))
+        except (TimeoutError, socket.timeout):
+            raise LLMError(f"the model endpoint did not answer within {int(self.timeout)}s") from None
+        except ValueError:
+            raise LLMError("the model endpoint did not return JSON") from None
+        try:
+            choice = data["choices"][0]
+            text = choice["message"].get("content") or ""
+        except (KeyError, IndexError, TypeError):
+            raise LLMError(f"unexpected reply from the model endpoint: {str(data)[:200]}") from None
+        return {"text": strip_reasoning(text), "finish": choice.get("finish_reason") or "",
+                "usage": data.get("usage") or {}}
 
     def complete(self, messages: list, max_tokens: int = 700, temperature: float = 0.1) -> str:
-        payload = {**self.extra, "model": self.model, "messages": messages, "max_tokens": max_tokens,
-                   "temperature": temperature, "stream": False}
-        with self._request(payload) as resp:
-            data = json.loads(resp.read().decode("utf-8", "replace"))
-        try:
-            return (data["choices"][0]["message"].get("content") or "").strip()
-        except (KeyError, IndexError, TypeError):
-            raise RuntimeError(f"unexpected reply from the model endpoint: {str(data)[:200]}")
+        return self.chat(messages, max_tokens, temperature)["text"]
 
     def stream(self, messages: list, max_tokens: int = 700, temperature: float = 0.1):
         payload = {**self.extra, "model": self.model, "messages": messages, "max_tokens": max_tokens,
@@ -309,28 +378,69 @@ def strip_reasoning(text: str) -> str:
     return re.sub(r"^.*?</think>", "", text, flags=re.S).strip()
 
 
-def answer(engine, question: str, llm: LLM, history: list | None = None, repo: str | None = None,
-           budget_tokens: int = 2200, max_tokens: int = 2048) -> dict:
-    t0 = time.time()
-    ev = build_evidence(engine, question, history, budget_tokens, repo)
-    planned = []
-    if not ev.confident:
-        # one cheap extra call: let the model turn a vague question into search terms
+def gather(engine, question: str, llm: LLM | None = None, history: list | None = None, repo: str | None = None,
+           budget_tokens: int | None = None, context: int | None = None) -> tuple[Evidence, list]:
+    """Step 1: find the evidence. A vague question that matched nothing confidently gets one cheap
+    extra model call that turns it into search terms."""
+    context = context or context_tokens()
+    budget = budget_tokens or evidence_budget(context)
+    ev = build_evidence(engine, question, history, budget, repo)
+    planned: list = []
+    if llm is not None and ev.tokens and not ev.confident:
         try:
-            raw = llm.complete([{"role": "system", "content": PLAN_PROMPT},
-                                {"role": "user", "content": question}], max_tokens=400)
-            planned = [re.sub(r"^[-*\d.\s]+", "", l).strip("`\"' ") for l in strip_reasoning(raw).split("\n")]
+            raw = llm.chat([{"role": "system", "content": PLAN_PROMPT},
+                            {"role": "user", "content": question}], max_tokens=120, extra=NO_THINKING)["text"]
+            planned = [re.sub(r"^[-*\d.\s]+", "", l).strip("`\"' ") for l in raw.split("\n")]
             planned = [p for p in planned if 2 < len(p) < 60][:3]
             if planned:
-                ev2 = build_evidence(engine, question, history, budget_tokens, repo, extra_terms=planned)
+                ev2 = build_evidence(engine, question, history, budget, repo, extra_terms=planned)
                 if ev2.focus:
                     ev = ev2
-        except (urllib.error.URLError, RuntimeError, OSError, ValueError):
+        except (LLMError, OSError, ValueError):
             planned = []
-    text = strip_reasoning(llm.complete(build_messages(question, ev, history), max_tokens=max_tokens))
+    return ev, planned
+
+
+def respond(engine, question: str, ev: Evidence, llm: LLM, history: list | None = None, repo: str | None = None,
+            max_tokens: int = 1024, context: int | None = None) -> dict:
+    """Step 2: ask the model, sized to its context window, and recover from the two failures a
+    small-window deployment produces: prompt too long, and thinking that eats the whole answer."""
+    context = context or context_tokens()
+    notes: list[str] = []
+    messages = build_messages(question, ev, history, context)
+    limit = answer_limit(messages, context, max_tokens)
+    try:
+        res = llm.chat(messages, limit)
+    except LLMError as e:
+        if not e.too_long or ev.tokens < 300:
+            raise
+        # the window is smaller than configured: halve the evidence and try once more
+        ev = build_evidence(engine, question, history, max(300, ev.tokens // 2), repo)
+        messages = build_messages(question, ev, None, context)
+        limit = max(128, min(limit, 512))
+        notes.append("the model's context window is smaller than INTELLIGRAPH_CONTEXT says; evidence was halved")
+        res = llm.chat(messages, limit)
+    if not res["text"] and res["finish"] == "length":
+        res = llm.chat(messages, limit, extra=NO_THINKING)
+        notes.append("the model used its whole answer budget thinking; asked again with thinking off")
+    text = res["text"]
+    if not text:
+        text = ("(The model returned no answer"
+                + (": it ran out of tokens before answering.)" if res["finish"] == "length" else ".)"))
     bad = check_citations(text, ev)
-    if bad:
-        text += "\n\n(not verified against the index: " + ", ".join(bad[:4]) + ")"
+    return {"answer": text, "unverified_paths": bad, "evidence": ev, "finish": res["finish"], "usage": res["usage"],
+            "answer_limit": limit, "notes": notes}
+
+
+def answer(engine, question: str, llm: LLM, history: list | None = None, repo: str | None = None,
+           budget_tokens: int | None = None, max_tokens: int = 1024, context: int | None = None) -> dict:
+    t0 = time.time()
+    ev, planned = gather(engine, question, llm, history, repo, budget_tokens, context)
+    res = respond(engine, question, ev, llm, history, repo, max_tokens, context)
+    ev = res["evidence"]
+    text = res["answer"]
+    if res["unverified_paths"]:
+        text += "\n\n(not verified against the index: " + ", ".join(res["unverified_paths"][:4]) + ")"
     return {"answer": text, "evidence": ev.text, "evidence_tokens": ev.tokens, "intent": ev.intent,
-            "focus": ev.focus, "sources": ev.sources, "planned_terms": planned,
-            "seconds": time.time() - t0}
+            "focus": ev.focus, "sources": ev.sources, "planned_terms": planned, "notes": res["notes"],
+            "usage": res["usage"], "seconds": time.time() - t0}
