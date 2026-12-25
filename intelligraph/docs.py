@@ -251,7 +251,7 @@ BRIEF_PROMPT = """You document one module of a codebase for a developer who has 
 Use only the LISTING in the user message. Do not guess. Do not mention anything that is not in the listing.
 
 Reply in exactly this form and nothing else:
-PURPOSE: one or two plain sentences saying what this module is for within the PROJECT named in the listing.
+PURPOSE: one or two plain sentences saying what this module is for. The PROJECT line is background: do not repeat it or the project's name.
 - three to five short points on how it works or how it is used, one per line
 Put code names in `backticks`, spelled exactly as in the listing. No headings, no praise, no advice."""
 
@@ -302,6 +302,8 @@ def _unknown_names(text: str, sheet_words: set[str], sheet: str) -> list[str]:
                 low_sheet = sheet.lower()
             if n.lower() in _PROSE_WORDS or n.lower() in low_sheet:
                 continue
+        if not strict and re.fullmatch(r"[a-z]+/[a-z]+", n) and n.split("/")[0] + "/" not in sheet:
+            continue            # "read/write", "client/server": prose, not a path under a directory we listed
         if n not in bad:
             bad.append(n)
     return bad

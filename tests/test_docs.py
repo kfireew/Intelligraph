@@ -148,3 +148,8 @@ def test_reply_shapes_seen_from_a_small_qwen_are_understood():
     assert docs._unknown_names("Works in plain JavaScript and with the DevTools panel.", words, shown) == []
     assert docs._unknown_names("Calls `devtoolsImpl` and FooBarBaz.", words, shown) == ["devtoolsImpl", "FooBarBaz"]
     assert "NAME" not in docs.API_PROMPT
+    # "read/write" is prose; a path under a listed directory that does not exist is still caught
+    sheet = "MODULE src/middleware\n- persist.ts\nIMPORTS FROM\n- src/vanilla: shallow\n"
+    words = set(docs._WORD.findall(sheet))
+    assert docs._unknown_names("Provides JSON read/write methods.", words, sheet) == []
+    assert docs._unknown_names("Saves through src/server on the client/server boundary.", words, sheet) == ["src/server"]
