@@ -1,0 +1,1045 @@
+"""Query engine: find / show / usages / map / trace over one or more indexes.
+
+Every public method returns plain text that is already token-budgeted. The
+formats are deliberately terse and regular: `path:start-end` locations that a
+Read tool accepts, one fact per line, and at most one next-step hint.
+"""
+
+from __future__ import annotations
+
+import difflib
+import json
+import math
+import os
+import re
+import time
+from collections import OrderedDict, defaultdict
+
+from . import scan_js, scan_py
+from .index import ROLE_SIDE, ROLE_SOURCE, ROLE_TEST, Index, lang_of, read_text
+from .textutil import clip, est_tokens, identifiers_in, norm_path, query_terms, split_identifier, stem
+
+KIND_WEIGHT = {
+    "class": 1.0, "function": 1.0, "interface": 1.0, "type": 1.0, "enum": 1.0, "namespace": 0.9,
+    "const": 0.9, "var": 0.8, "method": 0.85, "prop": 0.55, "member": 0.6,
+}
+ROLE_WEIGHT = {ROLE_SOURCE: 1.0, ROLE_SIDE: 0.6, ROLE_TEST: 0.45}
+CALLABLE = ("function", "method", "class")
+
+_LOC_RE = re.compile(r"^(?P<path>[^:#]+?)(?::(?P<a>\d+)(?:-(?P<b>\d+))?)?$")
+_ALIAS_TMPL = (
+    r"=\s*(?:readonly\s+)?(?:keyof\s+)?\(?\s*(?:typeof\s+)?{n}\b\s*\)?(?:\s*\[[^\]]*\])*\s*;?\s*$"
+    r"|=\s*[A-Za-z]+<\s*(?:keyof\s+)?(?:typeof\s+)?{n}\b[^=]*>\s*(?:\[[^\]]*\])*\s*;?\s*$"
+)
+
+
+class Hit:
+    __slots__ = ("idx", "row", "score", "why")
+
+    def __init__(self, idx, row, score, why=""):
+        self.idx, self.row, self.score, self.why = idx, row, score, why
+
+    @property
+    def qname(self):
+        return self.row["qname"]
+
+
+class Engine:
+    def __init__(self, indexes: list[Index], primary: Index | None = None, abs_paths: bool = False):
+        self.indexes = indexes
+        self.primary = primary or (indexes[0] if indexes else None)
+        self.abs_paths = abs_paths
+        self._occ_cache: OrderedDict = OrderedDict()
+
+    # ── helpers ────────────────────────────────────────────────────
+    def _select(self, repo: str | None) -> list[Index]:
+        if not repo:
+            return self.indexes
+        want = repo.lower()
+        hits = [i for i in self.indexes if i.name.lower() == want]
+        return hits or [i for i in self.indexes if want in i.name.lower()] or self.indexes
+
+    def path(self, idx: Index, rel: str) -> str:
+        """How a file is shown to the agent: relative for the repository the
+        agent works in, absolute for the others (so Read works either way)."""
+        if self.abs_paths or idx is not self.primary:
+            return f"{idx.root}/{rel}"
+        return rel
+
+    def loc(self, idx: Index, rel: str, a: int = 0, b: int = 0) -> str:
+        p = self.path(idx, rel)
+        if a and b and b > a:
+            return f"{p}:{a}-{b}"
+        return f"{p}:{a}" if a else p
+
+    def _repo_tag(self, idx: Index) -> str:
+        return f" [{idx.name}]" if len(self.indexes) > 1 and idx is not self.primary else ""
+
+    def _file(self, idx: Index, fid: int):
+        return idx.conn().execute("SELECT * FROM files WHERE id=?", (fid,)).fetchone()
+
+    def _status_note(self) -> str:
+        notes = []
+        for idx in self.indexes:
+            st = idx.build_state
+            if st["phase"] not in ("idle",):
+                pct = f" {st['done']}/{st['total']}" if st["total"] else ""
+                notes.append(f"{idx.name}: indexing ({st['phase']}{pct})")
+            elif st.get("error"):
+                notes.append(f"{idx.name}: index error: {st['error']}")
+        return ("note: " + "; ".join(notes) + " — results may be incomplete.\n") if notes else ""
+
+    # ── symbol lookup / ranking ────────────────────────────────────
+    def _search(self, query: str, repo: str | None = None, kind: str | None = None,
+                limit: int = 30, exact_only: bool = False) -> list[Hit]:
+        q = query.strip().strip("`'\"")
+        q = re.sub(r"\(\)$", "", q)
+        hits: dict = {}
+
+        def add(idx, row, score, why):
+            if kind and row["kind"] != kind and not (kind == "function" and row["kind"] == "method"):
+                return
+            key = (id(idx), row["id"])
+            role = row["role"]
+            score *= ROLE_WEIGHT.get(role, 1.0) * KIND_WEIGHT.get(row["kind"], 0.8)
+            if row["exported"]:
+                score *= 1.1
+            if row["layer"] != "scan":
+                score *= 0.9
+            score += min(12.0, 3.0 * math.log2(1 + (row["nfiles"] or 0)))
+            if idx is self.primary:
+                score += 0.5
+            prev = hits.get(key)
+            if prev is None or prev.score < score:
+                hits[key] = Hit(idx, row, score, why)
+
+        base_sql = ("SELECT s.*, f.path AS path, f.role AS role, f.lang AS lang FROM symbols s"
+                    " JOIN files f ON f.id = s.file_id WHERE ")
+        is_ident = re.fullmatch(r"[A-Za-z_$#][\w$]*(?:\.[A-Za-z_$#][\w$]*)*", q) is not None
+        for idx in self._select(repo):
+            c = idx.conn()
+            if is_ident:
+                last = q.split(".")[-1]
+                parent = q.rsplit(".", 1)[0].split(".")[-1] if "." in q else ""
+                for row in c.execute(base_sql + "s.lname = ? LIMIT 200", (last.lower(),)):
+                    if parent and row["parent"].lower() != parent.lower():
+                        # `module.func` style: accept when the parent names the file
+                        if parent.lower() not in row["path"].lower():
+                            continue
+                        add(idx, row, 80 + (10 if row["name"] == last else 0), "name")
+                        continue
+                    score = 100 + (10 if row["name"] == last else 0) + (15 if parent else 0)
+                    if not parent and row["parent"]:
+                        score -= 12
+                    add(idx, row, score, "exact")
+            if exact_only:
+                continue
+            if is_ident and "." not in q and len(q) >= 3:
+                ql = q.lower()
+                esc = ql.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                for row in c.execute(base_sql + "s.lname LIKE ? ESCAPE '\\' AND s.lname != ? LIMIT 60",
+                                     (esc + "%", ql)):
+                    add(idx, row, 30 + 25 * len(ql) / max(len(row["lname"]), 1), "prefix")
+                if len(hits) < limit:
+                    for row in c.execute(base_sql + "s.lname LIKE ? ESCAPE '\\' AND s.lname NOT LIKE ? ESCAPE '\\' LIMIT 60",
+                                         ("%" + esc + "%", esc + "%")):
+                        add(idx, row, 18 + 20 * len(ql) / max(len(row["lname"]), 1), "contains")
+            terms = query_terms(q)
+            if not terms:
+                continue
+            nsyms = max(1, c.execute("SELECT COUNT(*) FROM symbols").fetchone()[0])
+            acc: dict[int, dict] = defaultdict(dict)
+            for t in terms:
+                rows = c.execute("SELECT sym_id, w FROM terms WHERE term = ? LIMIT 20000", (t,)).fetchall()
+                partial = False
+                if len(rows) < 3 and len(t) >= 4:
+                    rows = c.execute("SELECT sym_id, w FROM terms WHERE term >= ? AND term < ? LIMIT 5000",
+                                     (t, t + "\uffff")).fetchall()
+                    partial = True
+                if not rows:
+                    continue
+                idf = math.log(1 + nsyms / len(rows))
+                for r in rows:
+                    w = r["w"] * idf * (0.6 if partial else 1.0)
+                    d = acc[r["sym_id"]]
+                    if d.get(t, 0) < w:
+                        d[t] = w
+            if not acc:
+                continue
+            scored = []
+            for sid, d in acc.items():
+                cov = len(d) / len(terms)
+                scored.append((sum(d.values()) * (cov ** 1.5), sid, len(d)))
+            scored.sort(reverse=True)
+            top = scored[: max(limit * 4, 60)]
+            best = top[0][0] if top else 1.0
+            ids = [sid for _, sid, _ in top]
+            rows = {}
+            for chunk_start in range(0, len(ids), 400):
+                chunk = ids[chunk_start:chunk_start + 400]
+                for row in c.execute(base_sql + f"s.id IN ({','.join('?' * len(chunk))})", chunk):
+                    rows[row["id"]] = row
+            qset = set(terms)
+            for sc, sid, nmatch in top:
+                row = rows.get(sid)
+                if row is None:
+                    continue
+                name_terms = {stem(p) for p in split_identifier(row["name"])}
+                bonus = 1.0
+                if name_terms and name_terms <= qset:
+                    bonus = 1.35           # every word of the name is in the query
+                if qset <= name_terms:
+                    bonus *= 1.15          # the name contains every query word
+                add(idx, row, 55.0 * (sc / best) * bonus * (0.55 + 0.45 * nmatch / len(terms)), "words")
+        out = sorted(hits.values(), key=lambda h: -h.score)
+        return out[:limit]
+
+    def _resolve_symbol(self, target: str, repo: str | None = None):
+        """Best symbol for a name; returns (hit, alternates)."""
+        t = target.strip().strip("`'\"")
+        # `path#Name` / `path::Name`
+        m = re.match(r"^(.*?)(?:#|::)([\w$.]+)$", t)
+        path_filter = ""
+        if m and ("/" in m.group(1) or "." in m.group(1)):
+            path_filter, t = norm_path(m.group(1)), m.group(2)
+        hits = self._search(t, repo=repo, exact_only=True)
+        if path_filter:
+            pf = path_filter.lower()
+            hits = [h for h in hits if pf in h.row["path"].lower() or h.row["path"].lower() in pf] or hits
+        if not hits:
+            return None, []
+        top = hits[0]
+        alts = [h for h in hits[1:] if h.row["name"].lower() == top.row["name"].lower()][:6]
+        return top, alts
+
+    def _refresh(self, idx: Index, rels):
+        try:
+            idx.refresh_paths(list(rels))
+        except Exception:
+            pass
+
+    # ── find ───────────────────────────────────────────────────────
+    def find(self, query: str, repo: str | None = None, kind: str | None = None, limit: int = 8) -> str:
+        query = (query or "").strip()
+        if not query:
+            return "find: give a symbol name, a file name, or a few words."
+        limit = max(1, min(int(limit or 8), 20))
+        note = self._status_note()
+        file_hits = self._find_files(query, repo)
+        hits = self._search(query, repo=repo, kind=kind, limit=limit + 12)
+        if hits:
+            by_idx = defaultdict(set)
+            for h in hits[:limit]:
+                by_idx[h.idx].add(h.row["path"])
+            refreshed = sum(idx.refresh_paths(list(p)) or 0 for idx, p in by_idx.items())
+            if refreshed:
+                hits = self._search(query, repo=repo, kind=kind, limit=limit + 12)
+        lines = []
+        if file_hits and (not hits or _looks_like_path(query) or hits[0].score < 60):
+            lines.append(f'files matching "{query}":')
+            for idx, row in file_hits[:5]:
+                top = self._top_symbols(idx, row["id"], 5)
+                lines.append(f"  {self.loc(idx, row['path'])}{self._repo_tag(idx)} ({row['nlines']} lines)"
+                             + (f" — {', '.join(top)}" if top else ""))
+            if _looks_like_path(query) or not hits:
+                if not hits:
+                    return note + "\n".join(lines)
+        if not hits:
+            text = self._text_search(query, repo, limit=limit)
+            if text:
+                return note + text
+            return note + self._no_match(query, repo)
+        strong = [h for h in hits if h.score >= hits[0].score * 0.35 or h.why == "exact"]
+        shown = strong[:limit]
+        exact = [h for h in shown if h.why == "exact"]
+        header = f'{len(shown)} match{"es" if len(shown) != 1 else ""} for "{query}"'
+        if len(strong) > len(shown):
+            header += f" (top {len(shown)} of {len(strong)}+)"
+        lines.insert(0, header + ":")
+        body = []
+        for i, h in enumerate(shown, 1):
+            r = h.row
+            used = f" · used in {r['nfiles']} file{'s' if r['nfiles'] != 1 else ''}" if r["nfiles"] else ""
+            role = " · test" if r["role"] == ROLE_TEST else ""
+            body.append(f"{i}. {r['qname']} ({r['kind']}) {self.loc(h.idx, r['path'], r['line'], r['end'])}"
+                        f"{self._repo_tag(h.idx)}{used}{role}")
+            if i <= 5 and r["kind"] not in ("prop", "member"):
+                sig = clip(r["sig"] or "", 110)
+                if sig and sig != r["name"]:
+                    body.append(f"   {sig}")
+                if r["doc"] and i <= 3:
+                    body.append(f"   // {clip(r['doc'], 100)}")
+        lines[1:1] = body
+        # a single clear winner: include a short peek so no follow-up call is needed
+        if len(exact) == 1 and shown[0] is exact[0] and (len(shown) == 1 or shown[1].score < shown[0].score * 0.8):
+            peek = self._peek(exact[0], max_lines=14)
+            if peek:
+                lines.append("")
+                lines.extend(peek)
+        return note + "\n".join(lines)
+
+    def _top_symbols(self, idx: Index, fid: int, n: int) -> list[str]:
+        rows = idx.conn().execute(
+            "SELECT name FROM symbols WHERE file_id=? AND parent='' ORDER BY exported DESC, nfiles DESC, line LIMIT ?",
+            (fid, n)).fetchall()
+        return [r["name"] for r in rows]
+
+    def _find_files(self, query: str, repo: str | None):
+        q = norm_path(query.strip().strip("`'\""))
+        q = re.sub(r":\d+(-\d+)?$", "", q)
+        if not re.fullmatch(r"[\w@.\-/\[\]()+ ]+", q) or " " in q.strip():
+            return []
+        ql = q.lower().lstrip("./")
+        out = []
+        for idx in self._select(repo):
+            root_l = idx.root.lower() + "/"
+            rel = ql[len(root_l):] if ql.startswith(root_l) else ql
+            esc = rel.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            rows = idx.conn().execute(
+                "SELECT * FROM files WHERE lower(path) = ? OR lower(path) LIKE ? ESCAPE '\\'"
+                " OR lower(path) LIKE ? ESCAPE '\\' ORDER BY role, length(path) LIMIT 12",
+                (rel, "%/" + esc, "%/" + esc + ".%")).fetchall()
+            if not rows and ("/" in rel or "." in rel or len(rel) >= 4):
+                rows = idx.conn().execute(
+                    "SELECT * FROM files WHERE lower(path) LIKE ? ESCAPE '\\' ORDER BY role, length(path) LIMIT 8",
+                    ("%" + esc + "%",)).fetchall()
+                if "/" not in rel and "." not in rel:
+                    rows = [r for r in rows if rel in r["path"].rsplit("/", 1)[-1].lower()]
+            out.extend((idx, r) for r in rows)
+        return out
+
+    def _peek(self, hit: Hit, max_lines: int = 14) -> list[str]:
+        r = hit.row
+        n = r["end"] - r["line"] + 1
+        take = n if n <= max_lines + 4 else max_lines
+        src = hit.idx.read_lines(r["path"], r["line"], r["line"] + take - 1)
+        if not src:
+            return []
+        out = [f"{r['line'] + i}| {clip_code(l)}" for i, l in enumerate(src)]
+        if take < n:
+            out.append(f"… {n - take} more lines — show {r['qname']}")
+        return out
+
+    def _no_match(self, query: str, repo: str | None) -> str:
+        ql = query.lower()
+        names = set()
+        for idx in self._select(repo):
+            c = idx.conn()
+            for term in {ql[:2], ql[:3]} | {t[:3] for t in query_terms(query)}:
+                if len(term) >= 2:
+                    for r in c.execute("SELECT DISTINCT name FROM symbols WHERE lname LIKE ? LIMIT 800", (term + "%",)):
+                        names.add(r["name"])
+        close = difflib.get_close_matches(query, list(names), n=5, cutoff=0.6)
+        msg = f'no match for "{query}" in the index or in file text.'
+        if close:
+            msg += " similar names: " + ", ".join(close)
+        return msg
+
+    def _text_search(self, query: str, repo: str | None, limit: int = 8, budget_s: float = 2.0) -> str:
+        """Literal text search over indexed files (strings, comments, anything
+        that is not a declared symbol). Results name the enclosing symbol."""
+        needle = query.strip().strip("`")
+        if len(needle) < 3:
+            return ""
+        low = needle.lower()
+        t0 = time.time()
+        found = []
+        total = 0
+        for idx in self._select(repo):
+            c = idx.conn()
+            for row in c.execute("SELECT id, path, role FROM files ORDER BY role, size").fetchall():
+                if time.time() - t0 > budget_s:
+                    break
+                try:
+                    text = read_text(idx.abspath(row["path"]))
+                except OSError:
+                    continue
+                if low not in text.lower():
+                    continue
+                per_file = 0
+                for n, line in enumerate(text.split("\n"), 1):
+                    if low in line.lower():
+                        total += 1
+                        per_file += 1
+                        if len(found) < limit * 2 and per_file <= 3:
+                            found.append((idx, row, n, line))
+        if not found:
+            return ""
+        lines = [f'no symbol named "{needle}"; text matches ({total} line{"s" if total != 1 else ""}):']
+        for idx, row, n, line in found[:limit]:
+            owner = self._owner(idx, row["id"], n)
+            lines.append(f"  {self.loc(idx, row['path'], n)}{self._repo_tag(idx)}"
+                         f"{' in ' + owner if owner else ''}: {clip(line.strip(), 110)}")
+        if total > limit:
+            lines.append(f"  … {total - limit} more lines")
+        return "\n".join(lines)
+
+    def _owner(self, idx: Index, fid: int, line: int) -> str:
+        row = idx.conn().execute(
+            "SELECT qname FROM symbols WHERE file_id=? AND line<=? AND end>=? AND kind NOT IN ('prop','member')"
+            " ORDER BY (end-line) LIMIT 1", (fid, line, line)).fetchone()
+        return row["qname"] if row else ""
+
+    # ── show ───────────────────────────────────────────────────────
+    def show(self, target: str, repo: str | None = None, max_lines: int = 80) -> str:
+        target = (target or "").strip().strip("`'\"")
+        if not target:
+            return "show: give a symbol name, or a file path (optionally path:start-end)."
+        max_lines = max(10, min(int(max_lines or 80), 400))
+        note = self._status_note()
+        m = _LOC_RE.match(norm_path(target))
+        if m and (_looks_like_path(m.group("path")) or m.group("a")):
+            files = self._find_files(m.group("path"), repo)
+            if files:
+                idx, row = files[0]
+                self._refresh(idx, [row["path"]])
+                row = idx.file_row(row["path"]) or row
+                if m.group("a"):
+                    a = int(m.group("a"))
+                    b = int(m.group("b") or a + min(max_lines, 40) - 1)
+                    return note + self._show_range(idx, row, a, min(b, a + max_lines - 1))
+                others = [self.loc(i, r["path"]) for i, r in files[1:4]]
+                return note + self._outline(idx, row, others)
+        hit, alts = self._resolve_symbol(target, repo)
+        if not hit:
+            hits = self._search(target, repo=repo, limit=5)
+            if hits:
+                opts = "; ".join(f"{h.qname} {self.loc(h.idx, h.row['path'], h.row['line'])}" for h in hits[:5])
+                return note + f'no symbol named "{target}". closest: {opts}'
+            return note + self._no_match(target, repo)
+        if self._refresh_hit(hit):
+            hit, alts = self._resolve_symbol(target, repo)
+            if not hit:
+                return note + f'"{target}" no longer exists (file changed).'
+        return note + self._show_symbol(hit, alts, max_lines)
+
+    def _refresh_hit(self, hit: Hit) -> bool:
+        try:
+            return bool(hit.idx.refresh_paths([hit.row["path"]]))
+        except Exception:
+            return False
+
+    def _show_range(self, idx: Index, row, a: int, b: int) -> str:
+        src = idx.read_lines(row["path"], a, b)
+        if not src:
+            return f"{self.loc(idx, row['path'])}: no lines {a}-{b} (file has {row['nlines']} lines)."
+        owner = self._owner(idx, row["id"], a)
+        head = f"{self.loc(idx, row['path'], a, a + len(src) - 1)}" + (f" (in {owner})" if owner else "")
+        return head + "\n" + "\n".join(f"{a + i}| {clip_code(l)}" for i, l in enumerate(src))
+
+    def _show_symbol(self, hit: Hit, alts: list, max_lines: int) -> str:
+        idx, r = hit.idx, hit.row
+        n = r["end"] - r["line"] + 1
+        lines = [f"{r['qname']} ({r['kind']}) {self.loc(idx, r['path'], r['line'], r['end'])}{self._repo_tag(idx)}"]
+        if r["doc"]:
+            lines.append(f"// {clip(r['doc'], 140)}")
+        members = []
+        if r["kind"] in ("class", "interface", "enum", "namespace") or (r["kind"] in ("type", "const") and n > max_lines):
+            members = idx.conn().execute(
+                "SELECT name, kind, line, end, sig FROM symbols WHERE file_id=? AND parent=? ORDER BY line",
+                (r["file_id"], r["name"])).fetchall()
+        if n <= max_lines:
+            src = idx.read_lines(r["path"], r["line"], r["end"])
+            lines.extend(f"{r['line'] + i}| {clip_code(l)}" for i, l in enumerate(src))
+        elif members and r["kind"] == "class":
+            head = idx.read_lines(r["path"], r["line"], r["line"] + 2)
+            lines.extend(f"{r['line'] + i}| {clip_code(l)}" for i, l in enumerate(head))
+            lines.append(f"… {n} lines; members:")
+            shown = 0
+            budget = max_lines
+            methods = [m for m in members if m["kind"] == "method"]
+            props = [m for m in members if m["kind"] != "method"]
+            for m in methods[:budget]:
+                lines.append(f"  {m['name']}  {m['line']}-{m['end']}")
+                shown += 1
+            if len(methods) > budget:
+                lines.append(f"  … {len(methods) - budget} more methods")
+            if props:
+                lines.append("  props: " + clip(", ".join(p["name"] for p in props), 300))
+            lines.append(f"→ show {r['name']}.<member> for one member")
+        else:
+            head_n = max_lines - 8
+            src = idx.read_lines(r["path"], r["line"], r["line"] + head_n - 1)
+            lines.extend(f"{r['line'] + i}| {clip_code(l)}" for i, l in enumerate(src))
+            lines.append(f"… {n - head_n} more lines — show {self.path(idx, r['path'])}:{r['line'] + head_n}-{r['end']}")
+        # relations footer
+        if r["nrefs"]:
+            lines.append(f"used by: {r['nrefs']} refs in {r['nfiles']} files → usages {r['qname']}")
+        calls = self._callees(idx, r, limit=10)
+        if calls:
+            lines.append("uses: " + ", ".join(calls))
+        if alts:
+            lines.append("same name elsewhere: " + "; ".join(
+                f"{self.loc(a.idx, a.row['path'], a.row['line'])}" for a in alts[:4]))
+        return "\n".join(lines)
+
+    def _callees(self, idx: Index, r, limit: int = 10, with_loc: bool = True) -> list[str]:
+        rows = self._callee_rows(idx, r["file_id"], r["qname"], r["kind"])
+        out = []
+        for row in rows[:limit]:
+            if with_loc and row["path"] != r["path"]:
+                out.append(f"{row['to_name']} ({self.path(idx, row['path'])}:{row['sline']})")
+            else:
+                out.append(f"{row['to_name']}" + (f" (:{row['sline']})" if with_loc else ""))
+        if len(rows) > limit:
+            out.append(f"+{len(rows) - limit} more")
+        return out
+
+    def _callee_rows(self, idx: Index, fid: int, qname: str, kind: str):
+        like = qname.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + ".%"
+        return idx.conn().execute(
+            "SELECT r.to_name, r.to_file, f.path, s.line AS sline, s.kind AS skind, COUNT(*) AS n, MIN(r.line) AS first"
+            " FROM refs r JOIN symbols s ON s.file_id = r.to_file AND s.qname = r.to_name"
+            " JOIN files f ON f.id = r.to_file"
+            " WHERE r.file_id = ? AND (r.from_name = ? OR r.from_name LIKE ? ESCAPE '\\')"
+            " AND r.kind != 'import' AND NOT (r.to_file = ? AND r.to_name = ?)"
+            " AND s.kind IN ('function','method','class','const','var','enum')"
+            " GROUP BY r.to_file, r.to_name ORDER BY (r.kind IN ('call','new','jsx')) DESC, first LIMIT 40",
+            (fid, qname, like if kind in ("class", "namespace") else "\x00", fid, qname)).fetchall()
+
+    def _outline(self, idx: Index, row, others=()) -> str:
+        c = idx.conn()
+        syms = c.execute("SELECT * FROM symbols WHERE file_id=? ORDER BY line", (row["id"],)).fetchall()
+        lines = [f"{self.loc(idx, row['path'])}{self._repo_tag(idx)} — {row['nlines']} lines, {row['lang']}"]
+        deps = c.execute(
+            "SELECT DISTINCT f.path FROM imports i JOIN files f ON f.id = i.target WHERE i.file_id=? LIMIT 12",
+            (row["id"],)).fetchall()
+        ext = c.execute("SELECT DISTINCT spec FROM imports WHERE file_id=? AND target IS NULL LIMIT 12",
+                        (row["id"],)).fetchall()
+        if deps:
+            lines.append("imports: " + clip(", ".join(self.path(idx, d["path"]) for d in deps), 420))
+        if ext:
+            lines.append("external: " + clip(", ".join(e["spec"] for e in ext), 200))
+        users = c.execute("SELECT COUNT(DISTINCT file_id) FROM imports WHERE target=?", (row["id"],)).fetchone()[0]
+        if users:
+            lines.append(f"imported by {users} file{'s' if users != 1 else ''}")
+        tops = [s for s in syms if not s["parent"]]
+        by_parent = defaultdict(list)
+        for s in syms:
+            if s["parent"]:
+                by_parent[s["parent"]].append(s)
+        budget = 60
+        for s in tops:
+            if budget <= 0:
+                lines.append(f"… {len(tops)} top-level symbols in total")
+                break
+            mark = "" if s["exported"] else " (private)"
+            lines.append(f"{s['line']}-{s['end']}  {s['kind']} {s['name']}{mark}")
+            budget -= 1
+            kids = [k for k in by_parent.get(s["name"], ()) if k["kind"] == "method"]
+            if kids:
+                lines.append("    " + clip(", ".join(f"{k['name']}:{k['line']}" for k in kids), 500))
+                budget -= 1
+        if others:
+            lines.append("other matches: " + ", ".join(others))
+        return "\n".join(lines)
+
+    # ── usages ─────────────────────────────────────────────────────
+    def usages(self, symbol: str, repo: str | None = None, tests: bool = False, limit: int = 12) -> str:
+        symbol = (symbol or "").strip()
+        if not symbol:
+            return "usages: give a symbol name."
+        note = self._status_note()
+        hit, alts = self._resolve_symbol(symbol, repo)
+        if not hit:
+            hits = self._search(symbol, repo=repo, limit=5)
+            if hits:
+                return note + f'no symbol named "{symbol}". closest: ' + ", ".join(h.qname for h in hits[:5])
+            text = self._text_search(symbol, repo, limit=8)
+            return note + (text or self._no_match(symbol, repo))
+        self._refresh_hit(hit)
+        idx, r = hit.idx, hit.row
+        refs = self._collect_refs(idx, r)
+        sites = refs["sites"]
+        via = refs["via"]
+        header = f"usages of {r['qname']} ({r['kind']}) {self.loc(idx, r['path'], r['line'], r['end'])}{self._repo_tag(idx)}"
+        if not sites:
+            lines = [header + " — none found."]
+            if r["kind"] in ("method", "prop", "member"):
+                lines.append("member accesses through instances are matched by name only; none in files that use "
+                             + (r["parent"] or "its parent") + ".")
+            if not r["exported"]:
+                lines.append("(not exported: only used inside its own file, if at all)")
+            if alts:
+                lines.append("same name elsewhere: " + "; ".join(
+                    self.loc(a.idx, a.row["path"], a.row["line"]) for a in alts[:4]))
+            return note + "\n".join(lines)
+        # refresh files we are about to quote so line numbers are current
+        by_file: dict = defaultdict(list)
+        for s in sites:
+            by_file[(id(s["idx"]), s["path"])].append(s)
+        prod = {k: v for k, v in by_file.items() if v[0]["role"] != ROLE_TEST}
+        test = {k: v for k, v in by_file.items() if v[0]["role"] == ROLE_TEST}
+        n_prod = sum(len(v) for v in prod.values())
+        n_test = sum(len(v) for v in test.values())
+        summary = f" — {n_prod} ref{'s' if n_prod != 1 else ''} in {len(prod)} file{'s' if len(prod) != 1 else ''}"
+        if test:
+            summary += f" (+{n_test} in {len(test)} test file{'s' if len(test) != 1 else ''})"
+        lines = [header + summary]
+        if via:
+            lines.append("includes aliases: " + ", ".join(via))
+        show_groups = dict(prod)
+        if tests or not prod:
+            show_groups.update(test)
+        flagged = [s for v in show_groups.values() for s in v if s["flags"]]
+        if flagged:
+            lines.append("must stay in sync (exhaustive patterns):")
+            seen = set()
+            for s in flagged[:10]:
+                key = (id(s["idx"]), s["path"], s["line"])
+                if key in seen:
+                    continue
+                seen.add(key)
+                text = self._line_text(s)
+                lines.append(f"  {self.loc(s['idx'], s['path'], s['line'])}"
+                             f"{' in ' + s['from'] if s['from'] else ''}: {clip(text, 100)}")
+            if len(flagged) > 10:
+                lines.append(f"  … {len(flagged) - 10} more flagged lines")
+        total_sites = sum(len(v) for v in show_groups.values())
+        verbose = total_sites <= 8
+        groups = sorted(show_groups.values(),
+                        key=lambda v: (v[0]["role"], v[0]["idx"] is not idx, -len(v), v[0]["path"]))
+        limit = max(1, min(int(limit or 12), 40))
+        for v in groups[:limit]:
+            first = v[0]
+            p = self.path(first["idx"], first["path"])
+            tag = self._repo_tag(first["idx"]) + (" (test)" if first["role"] == ROLE_TEST else "")
+            if verbose:
+                for s in v:
+                    by = " ~name" if s.get("by_name") else ""
+                    lines.append(f"{p}:{s['line']}{tag} [{s['kind']}{by}]"
+                                 f"{' in ' + s['from'] if s['from'] else ''}: {clip(self._line_text(s), 100)}")
+                continue
+            parts = []
+            per_owner: dict = OrderedDict()
+            for s in v:
+                per_owner.setdefault((s["from"], s["kind"]), []).append(s["line"])
+            for (owner, kind), lns in list(per_owner.items())[:6]:
+                lnstr = ",".join(str(x) for x in lns[:4]) + ("…" if len(lns) > 4 else "")
+                parts.append(f"{lnstr} {kind}" + (f" in {owner}" if owner else ""))
+            more = f" · +{len(per_owner) - 6} more" if len(per_owner) > 6 else ""
+            lines.append(f"{p}{tag} ({len(v)}): " + " · ".join(parts) + more)
+        if len(groups) > limit:
+            rest = groups[limit:]
+            names = ", ".join(self.path(v[0]["idx"], v[0]["path"]) for v in rest[:8])
+            lines.append(f"+{len(rest)} more files: {clip(names, 300)}" + (" …" if len(rest) > 8 else ""))
+        if test and not tests and prod:
+            lines.append(f"tests: {len(test)} files hidden (usages with tests=true)")
+        if refs.get("by_name"):
+            lines.append("~name = matched by member name, not by a resolved import")
+        if alts:
+            lines.append("same name elsewhere: " + "; ".join(
+                self.loc(a.idx, a.row["path"], a.row["line"]) for a in alts[:3]))
+        return note + "\n".join(lines)
+
+    def _line_text(self, site) -> str:
+        if site.get("text"):
+            return site["text"]
+        src = site["idx"].read_lines(site["path"], site["line"], site["line"])
+        return src[0].strip() if src else ""
+
+    def _collect_refs(self, idx: Index, r, follow_alias: bool = True) -> dict:
+        """All known usage sites of a symbol: resolved references in its own
+        repository, short type aliases of it, cross-repository importers, and
+        (for members) by-name matches in files that use the parent."""
+        c = idx.conn()
+        sites = []
+        seen = set()
+
+        def add(i, path, role, line, owner, kind, flags, text="", by_name=False):
+            key = (id(i), path, line, kind)
+            if key in seen:
+                return
+            seen.add(key)
+            sites.append({"idx": i, "path": path, "role": role, "line": line, "from": owner or "",
+                          "kind": kind, "flags": flags, "text": text, "by_name": by_name})
+
+        def rows_for(fid, qname, member=None):
+            sql = ("SELECT r.*, f.path AS path, f.role AS role FROM refs r JOIN files f ON f.id=r.file_id"
+                   " WHERE r.to_file=? AND r.to_name=? AND r.kind != 'import'")
+            args = [fid, qname]
+            if member is not None:
+                sql += " AND r.member=?"
+                args.append(member)
+            return c.execute(sql + " ORDER BY f.role, f.path, r.line LIMIT 5000", args).fetchall()
+
+        fid, qname = r["file_id"], r["qname"]
+        if r["parent"] and r["kind"] in ("member", "prop", "method"):
+            for row in rows_for(fid, r["parent"], member=r["name"]):
+                add(idx, row["path"], row["role"], row["line"], row["from_name"], row["kind"], row["flags"])
+        for row in rows_for(fid, qname):
+            add(idx, row["path"], row["role"], row["line"], row["from_name"], row["kind"], row["flags"])
+        via = []
+        if follow_alias and not r["parent"] and r["kind"] in ("type", "enum", "const", "interface", "class", "var"):
+            pat = re.compile(_ALIAS_TMPL.format(n=re.escape(r["name"])))
+            alias_rows = c.execute(
+                "SELECT DISTINCT s.* FROM refs x JOIN symbols s ON s.file_id = x.file_id AND s.qname = x.from_name"
+                " WHERE x.to_file=? AND x.to_name=? AND s.kind IN ('type','const') AND s.parent=''"
+                " AND (s.end - s.line) <= 2 LIMIT 20", (fid, qname)).fetchall()
+            for a in alias_rows:
+                src = " ".join(l.strip() for l in idx.read_lines(self._file(idx, a["file_id"])["path"], a["line"], a["end"]))
+                if not pat.search(scan_js.strip_code(src)):
+                    continue
+                via.append(a["name"])
+                for row in rows_for(a["file_id"], a["qname"]):
+                    add(idx, row["path"], row["role"], row["line"], row["from_name"], row["kind"], row["flags"])
+        by_name = False
+        if r["parent"] and r["kind"] in ("method", "prop") and len(sites) < 40:
+            for s in self._member_by_name(idx, r):
+                add(idx, s["path"], s["role"], s["line"], s["from"], s["kind"], 0, s["text"], by_name=True)
+                by_name = True
+        if r["exported"] and not r["parent"]:
+            for s in self._cross_repo(idx, r):
+                add(s["idx"], s["path"], s["role"], s["line"], s["from"], s["kind"], s["flags"], s["text"])
+        return {"sites": sites, "via": via, "by_name": by_name}
+
+    def _scan(self, idx: Index, rel: str):
+        """Cached (FileScan, mtime) for on-the-fly occurrence scans."""
+        full = idx.abspath(rel)
+        try:
+            mtime = os.stat(full).st_mtime
+        except OSError:
+            return None
+        key = (idx.db_path, rel)
+        cached = self._occ_cache.get(key)
+        if cached and cached[0] == mtime:
+            self._occ_cache.move_to_end(key)
+            return cached[1]
+        try:
+            text = read_text(full)
+        except OSError:
+            return None
+        lang = lang_of(rel)
+        sc = scan_py.scan(text, lang) if lang == "py" else scan_js.scan(text, lang)
+        self._occ_cache[key] = (mtime, sc, text)
+        while len(self._occ_cache) > 300:
+            self._occ_cache.popitem(last=False)
+        return sc
+
+    def _occurrences(self, idx: Index, rel: str, pattern: re.Pattern):
+        """(line, enclosing symbol, source line) for each code match in a file."""
+        sc = self._scan(idx, rel)
+        if sc is None:
+            return []
+        text = self._occ_cache[(idx.db_path, rel)][2]
+        src_lines = text.split("\n")
+        owners = [(s.line, s.end, f"{s.parent}.{s.name}" if s.parent else s.name)
+                  for s in sc.symbols if s.kind not in ("prop", "member")]
+        out = []
+        for m in pattern.finditer(sc.code):
+            line = sc.line_of(m.start())
+            owner, best = "", 10 ** 9
+            for a, b, q in owners:
+                if a <= line <= b and (b - a) < best:
+                    owner, best = q, b - a
+            out.append((line, owner, src_lines[line - 1].strip() if line <= len(src_lines) else "", m))
+        return out
+
+    def _member_by_name(self, idx: Index, r) -> list:
+        """`.method(` occurrences in files that reference the parent type."""
+        c = idx.conn()
+        files = c.execute(
+            "SELECT DISTINCT f.id, f.path, f.role FROM refs x JOIN files f ON f.id = x.file_id"
+            " WHERE x.to_file=? AND x.to_name=? ORDER BY f.role LIMIT 120", (r["file_id"], r["parent"])).fetchall()
+        own = self._file(idx, r["file_id"])
+        cand = {own["path"]: own["role"]}
+        for f in files:
+            cand[f["path"]] = f["role"]
+        pat = re.compile(r"(?<=[.])\s*" + re.escape(r["name"]) + r"(?![\w$])")
+        out = []
+        for path, role in cand.items():
+            for line, owner, text, m in self._occurrences(idx, path, pat):
+                if path == own["path"] and line == r["line"]:
+                    continue
+                sc = self._occ_cache[(idx.db_path, path)][1]
+                after = sc.code[m.end():m.end() + 3].lstrip()
+                out.append({"path": path, "role": role, "line": line, "from": owner,
+                            "kind": "call" if after.startswith("(") else "ref", "text": text})
+                if len(out) >= 200:
+                    return out
+        return out
+
+    def _cross_repo(self, idx: Index, r) -> list:
+        """Usages in *other* registered repositories that import this symbol
+        through one of this repository's package names."""
+        if len(self.indexes) < 2:
+            return []
+        pkgs = [p["name"] for p in idx.conn().execute("SELECT name FROM packages").fetchall() if p["name"]]
+        if not pkgs:
+            return []
+        out = []
+        name = r["name"]
+        for other in self.indexes:
+            if other is idx:
+                continue
+            oc = other.conn()
+            for pkg in pkgs:
+                rows = oc.execute(
+                    "SELECT i.file_id, i.names, f.path, f.role FROM imports i JOIN files f ON f.id = i.file_id"
+                    " WHERE i.target IS NULL AND (i.spec = ? OR i.spec LIKE ?)", (pkg, pkg + "/%")).fetchall()
+                for row in rows:
+                    locals_ = [loc for imp, loc in json.loads(row["names"]) if imp == name]
+                    ns = [loc for imp, loc in json.loads(row["names"]) if imp == "*"]
+                    pats = [re.escape(l) for l in locals_] + [re.escape(n) + r"\s*\.\s*" + re.escape(name) for n in ns]
+                    if not pats:
+                        continue
+                    pat = re.compile(r"(?<![\w$.])(?:" + "|".join(pats) + r")(?![\w$])")
+                    for line, owner, text, m in self._occurrences(other, row["path"], pat):
+                        sc = self._occ_cache[(other.db_path, row["path"])][1]
+                        ls = sc.line_starts[line - 1]
+                        before = sc.code[ls:m.start()]
+                        after = sc.code[m.end():m.end() + 80].split("\n")[0]
+                        if re.match(r"\s*(import|export)\b", sc.code[ls:ls + 200].split("\n")[0]):
+                            continue
+                        from .index import _EXHAUSTIVE_BEFORE, _classify
+                        kind = _classify(before, after, sc.lang, "")
+                        flags = 1 if _EXHAUSTIVE_BEFORE.search(before) else 0
+                        out.append({"idx": other, "path": row["path"], "role": row["role"], "line": line,
+                                    "from": owner, "kind": kind, "flags": flags, "text": text})
+        return out
+
+    # ── map ────────────────────────────────────────────────────────
+    def map(self, path: str = "", repo: str | None = None) -> str:
+        note = self._status_note()
+        path = norm_path((path or "").strip().strip("`'\"")).rstrip("/")
+        if path in (".", "/"):
+            path = ""
+        if not path:
+            parts = [self._map_repo(idx) for idx in self._select(repo)]
+            return note + "\n\n".join(parts)
+        for idx in self._select(repo):
+            rel = path
+            if rel.lower().startswith(idx.root.lower() + "/"):
+                rel = rel[len(idx.root) + 1:]
+            row = idx.file_row(rel)
+            if row:
+                self._refresh(idx, [rel])
+                return note + self._outline(idx, idx.file_row(rel) or row)
+            n = idx.conn().execute("SELECT COUNT(*) FROM files WHERE path LIKE ?", (rel + "/%",)).fetchone()[0]
+            if n:
+                return note + self._map_dir(idx, rel)
+        files = self._find_files(path, repo)
+        if files:
+            idx, row = files[0]
+            return note + self._outline(idx, row, [self.loc(i, r["path"]) for i, r in files[1:4]])
+        # directory name fragment
+        for idx in self._select(repo):
+            row = idx.conn().execute(
+                "SELECT path FROM files WHERE path LIKE ? ORDER BY length(path) LIMIT 1", (f"%{path}/%",)).fetchone()
+            if row:
+                p = row["path"]
+                return note + self._map_dir(idx, p[: p.find(path) + len(path)])
+        return note + f'map: no file or directory matching "{path}".'
+
+    def _map_repo(self, idx: Index) -> str:
+        c = idx.conn()
+        nfiles = c.execute("SELECT COUNT(*) FROM files").fetchone()[0]
+        nsyms = c.execute("SELECT COUNT(*) FROM symbols").fetchone()[0]
+        langs = c.execute("SELECT lang, COUNT(*) n FROM files GROUP BY lang ORDER BY n DESC").fetchall()
+        lines = [f"repo {idx.name} — {self.path(idx, '') or '.'} · {nfiles} files"
+                 f" ({', '.join(f'{l[0]} {l[1]}' for l in langs[:5])}) · {nsyms} symbols"]
+        summary = c.execute("SELECT text FROM notes WHERE key='' AND kind='summary' LIMIT 1").fetchone()
+        if summary:
+            lines.append(summary["text"])
+        pkgs = c.execute("SELECT name, dir FROM packages WHERE name != '' ORDER BY length(dir), name LIMIT 40").fetchall()
+        pkgs = [p for p in pkgs if c.execute("SELECT 1 FROM files WHERE path LIKE ? LIMIT 1",
+                                             ((p["dir"] + "/%") if p["dir"] else "%",)).fetchone()]
+        if len(pkgs) > 1:
+            lines.append("packages: " + clip(", ".join(f"{p['name']} ({p['dir'] or '.'})" for p in pkgs[:14]), 520)
+                         + (f" +{len(pkgs) - 14} more" if len(pkgs) > 14 else ""))
+        lines.append("layout:")
+        lines.extend(self._dir_lines(idx, "", depth_budget=14))
+        hubs = c.execute(
+            "SELECT s.qname, s.kind, s.nfiles, s.line, f.path FROM symbols s JOIN files f ON f.id=s.file_id"
+            " WHERE f.role=0 AND s.parent='' AND s.nfiles > 1 ORDER BY s.nfiles DESC LIMIT 10").fetchall()
+        if hubs:
+            lines.append("most used: " + " · ".join(
+                f"{h['qname']} ({h['nfiles']} files, {self.path(idx, h['path'])}:{h['line']})" for h in hubs))
+        entries = c.execute(
+            "SELECT f.path, COUNT(*) n FROM files f LEFT JOIN imports i ON i.target = f.id"
+            " WHERE f.role=0 AND (f.path LIKE '%main.%' OR f.path LIKE '%index.%' OR f.path LIKE '%app.%'"
+            " OR f.path LIKE '%cli.%' OR f.path LIKE '%__main__.py' OR f.path LIKE '%server.%')"
+            " GROUP BY f.id ORDER BY length(f.path) LIMIT 6").fetchall()
+        if entries:
+            lines.append("likely entry points: " + ", ".join(self.path(idx, e["path"]) for e in entries))
+        lines.append("→ map <dir> for a folder, show <file> for an outline, find <words> to search")
+        return "\n".join(lines)
+
+    def _dir_lines(self, idx: Index, base: str, depth_budget: int = 14) -> list[str]:
+        c = idx.conn()
+        like = (base + "/%") if base else "%"
+        rows = c.execute("SELECT path, role, nlines FROM files WHERE path LIKE ?", (like,)).fetchall()
+        dirs: dict = defaultdict(lambda: [0, 0, 0])
+        files_here = []
+        plen = len(base) + 1 if base else 0
+        for r in rows:
+            rest = r["path"][plen:]
+            if "/" in rest:
+                d = dirs[rest.split("/", 1)[0]]
+                d[0] += 1
+                d[1] += r["nlines"] or 0
+                d[2] += 1 if r["role"] == ROLE_TEST else 0
+            else:
+                files_here.append(r)
+        out = []
+        ordered = sorted(dirs.items(), key=lambda kv: -kv[1][0])
+        for name, (n, nl, nt) in ordered[:depth_budget]:
+            full = f"{base}/{name}" if base else name
+            summary = c.execute("SELECT text FROM notes WHERE key=? AND kind='summary' LIMIT 1", (full,)).fetchone()
+            if summary:
+                desc = summary["text"]
+            else:
+                tops = c.execute(
+                    "SELECT s.name FROM symbols s JOIN files f ON f.id=s.file_id WHERE f.path LIKE ? AND s.parent=''"
+                    " AND s.exported=1 AND f.role=0 ORDER BY s.nfiles DESC LIMIT 5", (full + "/%",)).fetchall()
+                desc = ", ".join(t["name"] for t in tops)
+            tag = " (tests)" if nt and nt >= n * 0.7 else ""
+            out.append(f"  {full}/ — {n} files{tag}" + (f": {clip(desc, 110)}" if desc else ""))
+        if len(ordered) > depth_budget:
+            out.append(f"  … {len(ordered) - depth_budget} more directories")
+        if files_here:
+            names = ", ".join(f["path"][plen:] for f in sorted(files_here, key=lambda f: f["path"])[:12])
+            out.append(f"  files: {names}" + (f" +{len(files_here) - 12} more" if len(files_here) > 12 else ""))
+        return out
+
+    def _map_dir(self, idx: Index, base: str) -> str:
+        c = idx.conn()
+        n = c.execute("SELECT COUNT(*) FROM files WHERE path LIKE ?", (base + "/%",)).fetchone()[0]
+        lines = [f"{self.path(idx, base)}/ — {n} files{self._repo_tag(idx)}"]
+        summary = c.execute("SELECT text FROM notes WHERE key=? AND kind='summary' LIMIT 1", (base,)).fetchone()
+        if summary:
+            lines.append(summary["text"])
+        sub = self._dir_lines(idx, base, depth_budget=12)
+        dir_lines = [l for l in sub if not l.startswith("  files:")]
+        lines.extend(dir_lines)
+        files = c.execute("SELECT * FROM files WHERE path LIKE ? AND path NOT LIKE ? ORDER BY role, path LIMIT 40",
+                          (base + "/%", base + "/%/%")).fetchall()
+        for f in files[:30]:
+            tops = self._top_symbols(idx, f["id"], 6)
+            lines.append(f"  {f['path'][len(base) + 1:]} ({f['nlines']}): {clip(', '.join(tops), 100)}")
+        if len(files) > 30:
+            lines.append(f"  … more files")
+        return "\n".join(lines)
+
+    # ── trace ──────────────────────────────────────────────────────
+    def trace(self, source: str, target: str = "", repo: str | None = None, depth: int = 2) -> str:
+        source = (source or "").strip()
+        if not source:
+            return "trace: give a symbol (and optionally a second symbol to connect to)."
+        note = self._status_note()
+        hit, _ = self._resolve_symbol(source, repo)
+        if not hit:
+            return note + f'trace: no symbol named "{source}".'
+        if target:
+            dst, _ = self._resolve_symbol(target, repo)
+            if not dst:
+                return note + f'trace: no symbol named "{target}".'
+            return note + self._trace_path(hit, dst)
+        idx, r = hit.idx, hit.row
+        depth = max(1, min(int(depth or 2), 3))
+        lines = [f"{r['qname']} ({r['kind']}) {self.loc(idx, r['path'], r['line'], r['end'])} uses:"]
+        seen = {(r["file_id"], r["qname"])}
+        budget = [40]
+
+        def walk(fid, qname, kind, level):
+            rows = self._callee_rows(idx, fid, qname, kind)
+            for row in rows:
+                if budget[0] <= 0:
+                    return
+                key = (row["to_file"], row["to_name"])
+                again = key in seen
+                seen.add(key)
+                lines.append(f"{'  ' * level}{row['to_name']} ({row['skind']}) {self.path(idx, row['path'])}:{row['sline']}"
+                             + (" ↑" if again else ""))
+                budget[0] -= 1
+                if not again and level < depth and row["skind"] in ("function", "method"):
+                    walk(row["to_file"], row["to_name"], row["skind"], level + 1)
+
+        walk(r["file_id"], r["qname"], r["kind"], 1)
+        if len(lines) == 1:
+            lines.append("  (nothing resolved — it may only use local variables or external packages)")
+        if budget[0] <= 0:
+            lines.append("  … truncated")
+        return note + "\n".join(lines)
+
+    def _trace_path(self, src: Hit, dst: Hit) -> str:
+        if src.idx is not dst.idx:
+            return "trace: the two symbols live in different repositories; use usages on the shared symbol instead."
+        idx = src.idx
+        c = idx.conn()
+        start = (src.row["file_id"], src.row["qname"])
+        goal = (dst.row["file_id"], dst.row["qname"])
+
+        def neighbours(node, forward=True):
+            fid, q = node
+            if forward:
+                rows = c.execute(
+                    "SELECT DISTINCT to_file, to_name, MIN(line) AS line FROM refs WHERE file_id=? AND"
+                    " (from_name=? OR from_name LIKE ?) AND kind != 'import' AND to_name != '' GROUP BY to_file, to_name",
+                    (fid, q, q + ".%")).fetchall()
+                return [((r["to_file"], r["to_name"]), (fid, r["line"])) for r in rows]
+            rows = c.execute(
+                "SELECT DISTINCT file_id, from_name, MIN(line) AS line FROM refs WHERE to_file=? AND to_name=?"
+                " AND kind != 'import' AND from_name != '' GROUP BY file_id, from_name", (fid, q)).fetchall()
+            return [((r["file_id"], r["from_name"].split(".")[0] if False else r["from_name"]), (r["file_id"], r["line"]))
+                    for r in rows]
+
+        def bfs(a, b, forward):
+            prev = {a: None}
+            frontier = [a]
+            for _ in range(7):
+                nxt = []
+                for node in frontier:
+                    for nb, site in neighbours(node, forward):
+                        if nb in prev:
+                            continue
+                        prev[nb] = (node, site)
+                        if nb == b:
+                            chain = [(nb, None)]
+                            cur = nb
+                            while prev[cur] is not None:
+                                p, s = prev[cur]
+                                chain.append((p, s))
+                                cur = p
+                            return list(reversed(chain))
+                        nxt.append(nb)
+                        if len(prev) > 6000:
+                            return None
+                frontier = nxt
+                if not frontier:
+                    break
+            return None
+
+        chain = bfs(start, goal, True)
+        direction = "uses"
+        if not chain:
+            chain = bfs(goal, start, True)
+            direction = "is used by"
+        if not chain:
+            return (f"trace: no path between {src.qname} and {dst.qname} within 7 hops "
+                    f"(dynamic dispatch and callbacks are not followed).")
+        names = []
+        lines = [f"{src.qname} {direction} {dst.qname} — {len(chain) - 1} hop{'s' if len(chain) != 2 else ''}:"]
+        for (fid, q), site in chain:
+            f = self._file(idx, fid)
+            sym = c.execute("SELECT line, end FROM symbols WHERE file_id=? AND qname=?", (fid, q)).fetchone()
+            loc = self.loc(idx, f["path"], sym["line"], sym["end"]) if sym else self.path(idx, f["path"])
+            call = ""
+            if site:
+                sf = self._file(idx, site[0])
+                call = f"  → next at {self.path(idx, sf['path'])}:{site[1]}"
+            lines.append(f"  {q or '(module)'} {loc}{call}")
+            names.append(q)
+        return "\n".join(lines)
+
+
+def _looks_like_path(q: str) -> bool:
+    q = q.strip()
+    if " " in q:
+        return False
+    return "/" in q or "\\" in q or bool(re.search(r"\.(tsx?|jsx?|mjs|cjs|py|json|md|ya?ml)$", q, re.I))
+
+
+def clip_code(line: str, width: int = 160) -> str:
+    line = line.rstrip().replace("\t", "  ")
+    return line if len(line) <= width else line[: width - 1] + "…"

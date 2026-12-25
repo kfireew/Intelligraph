@@ -1,0 +1,930 @@
+"""The per-repository index: files, symbols, imports and resolved references.
+
+Built by the stdlib-only scanners; other graph layers (code-review-graph,
+graphify) are merged in by `layers.py`. Everything is stored repo-relative in
+one SQLite file, so an index is valid wherever the repository is checked out.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import threading
+import time
+from bisect import bisect_right
+
+from . import scan_js, scan_py
+from .textutil import norm_path, terms_of
+
+SCHEMA_VERSION = "6"
+
+LANG_BY_EXT = dict(scan_js.LANG_BY_EXT)
+LANG_BY_EXT.update({".py": "py", ".pyi": "py"})
+JS_EXTS = (".ts", ".tsx", ".d.ts", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
+
+SKIP_DIRS = frozenset("""
+node_modules .git .hg .svn dist build out target coverage .next .nuxt .nx .turbo .cache
+.venv venv env __pycache__ .mypy_cache .pytest_cache .tox .idea .vscode .gradle bower_components
+.code-review-graph graphify-out .intelligraph storybook-static .angular .output tmp
+""".split())
+MAX_FILE_BYTES = 1_500_000
+
+_TEST_RE = re.compile(
+    r"(^|/)(tests?|__tests__|__mocks__|spec|specs|e2e|cypress|playwright|fixtures|testing|test-utils|testutils)(/|$)"
+    r"|\.(test|spec|e2e|stories|story|cy)\.[a-z]+$|(^|/)(test_[^/]*|[^/]*_test|conftest)\.py$",
+    re.I,
+)
+_SIDE_RE = re.compile(
+    r"(^|/)(examples?|samples?|demos?|docs?|website|scripts?|tools|benchmarks?|bench|vendor|third_party|generated|__generated__|migrations)(/|$)"
+    r"|\.(gen|generated|pb|min)\.[a-z]+$|\.d\.ts$|(^|/)[^/]*\.config\.[a-z]+$",
+    re.I,
+)
+
+ROLE_SOURCE, ROLE_TEST, ROLE_SIDE = 0, 1, 2
+
+_EXHAUSTIVE_BEFORE = re.compile(
+    r"(?:Record<\s*|\bin\s+(?:keyof\s+)?(?:typeof\s+)?|Object\.(?:keys|values|entries)\(\s*"
+    r"|\bcase\s+|\bkeyof\s+(?:typeof\s+)?|\bsatisfies\s+|Exclude<\s*|Extract<\s*|\bswitch\s*\([^)]*)$"
+)
+_TYPE_BEFORE = re.compile(r"(?::|\||&|\bas|\bis|\bkeyof|\btypeof|\bsatisfies|\bextends|<|,|=>|\bof)\s*$")
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS files(
+  id INTEGER PRIMARY KEY, path TEXT UNIQUE, lang TEXT, mtime REAL, size INTEGER,
+  nlines INTEGER, role INTEGER, pkg TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS symbols(
+  id INTEGER PRIMARY KEY, file_id INTEGER, name TEXT, lname TEXT, qname TEXT, kind TEXT,
+  line INTEGER, end INTEGER, parent TEXT, sig TEXT, doc TEXT, exported INTEGER,
+  layer TEXT DEFAULT 'scan', nrefs INTEGER DEFAULT 0, nfiles INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS symbols_lname ON symbols(lname);
+CREATE INDEX IF NOT EXISTS symbols_file ON symbols(file_id);
+CREATE TABLE IF NOT EXISTS exports(file_id INTEGER, name TEXT, local TEXT);
+CREATE INDEX IF NOT EXISTS exports_file ON exports(file_id);
+CREATE TABLE IF NOT EXISTS imports(
+  file_id INTEGER, line INTEGER, spec TEXT, target INTEGER, names TEXT,
+  reexport INTEGER, star INTEGER);
+CREATE INDEX IF NOT EXISTS imports_file ON imports(file_id);
+CREATE INDEX IF NOT EXISTS imports_target ON imports(target);
+CREATE INDEX IF NOT EXISTS imports_spec ON imports(spec);
+CREATE TABLE IF NOT EXISTS refs(
+  file_id INTEGER, line INTEGER, from_name TEXT, to_file INTEGER, to_name TEXT,
+  member TEXT DEFAULT '', kind TEXT, flags INTEGER DEFAULT 0, layer TEXT DEFAULT 'scan');
+CREATE INDEX IF NOT EXISTS refs_to ON refs(to_file, to_name);
+CREATE INDEX IF NOT EXISTS refs_from ON refs(file_id, from_name);
+CREATE TABLE IF NOT EXISTS terms(term TEXT, sym_id INTEGER, w INTEGER);
+CREATE INDEX IF NOT EXISTS terms_term ON terms(term);
+CREATE TABLE IF NOT EXISTS fterms(term TEXT, file_id INTEGER);
+CREATE INDEX IF NOT EXISTS fterms_term ON fterms(term);
+CREATE TABLE IF NOT EXISTS packages(name TEXT, dir TEXT, entry TEXT);
+CREATE TABLE IF NOT EXISTS aliases(pattern TEXT, target TEXT, base TEXT);
+CREATE TABLE IF NOT EXISTS notes(key TEXT, kind TEXT, text TEXT, layer TEXT);
+CREATE INDEX IF NOT EXISTS notes_key ON notes(key);
+"""
+
+
+def file_role(path: str) -> int:
+    if _TEST_RE.search(path):
+        return ROLE_TEST
+    if _SIDE_RE.search(path):
+        return ROLE_SIDE
+    return ROLE_SOURCE
+
+
+def lang_of(path: str) -> str:
+    low = path.lower()
+    if low.endswith(".d.ts"):
+        return "ts"
+    return LANG_BY_EXT.get(os.path.splitext(low)[1], "")
+
+
+def read_text(path: str) -> str:
+    with open(path, "rb") as f:
+        data = f.read()
+    if data.startswith(b"\xef\xbb\xbf"):
+        data = data[3:]
+    return data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def list_source_files(root: str) -> list[str]:
+    """Repo-relative paths of indexable files. Uses git when available so the
+    repository's own ignore rules apply; falls back to a filtered walk."""
+    paths: list[str] = []
+    try:
+        if os.path.isdir(os.path.join(root, ".git")) or os.path.isfile(os.path.join(root, ".git")):
+            res = subprocess.run(
+                ["git", "-c", "core.quotepath=off", "ls-files", "-co", "--exclude-standard"],
+                cwd=root, capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
+            if res.returncode == 0:
+                paths = [p for p in res.stdout.decode("utf-8", "replace").split("\n") if p]
+    except Exception:
+        paths = []
+    if paths:
+        out = []
+        for p in paths:
+            parts = p.split("/")
+            if any(part in SKIP_DIRS for part in parts[:-1]):
+                continue
+            if lang_of(p):
+                out.append(p)
+        return out
+    out = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
+        rel_dir = norm_path(os.path.relpath(dirpath, root))
+        for fn in filenames:
+            if lang_of(fn):
+                out.append(fn if rel_dir == "." else f"{rel_dir}/{fn}")
+    return out
+
+
+def _load_jsonc(path: str):
+    try:
+        text = read_text(path)
+    except OSError:
+        return None
+    try:
+        return json.loads(text)
+    except ValueError:
+        pass
+    # strip comments and trailing commas (tsconfig style)
+    stripped = scan_js.strip_code(text)
+    # strip_code blanks strings too; rebuild by masking comments only
+    out = []
+    for a, b in zip(text, stripped):
+        out.append(a if (b != " " or a == " ") else a)
+    # simpler and robust: remove comments with a tolerant regex outside strings
+    text2 = re.sub(r'("(?:\\.|[^"\\])*")|//[^\n]*|/\*.*?\*/', lambda m: m.group(1) or "", text, flags=re.S)
+    text2 = re.sub(r",(\s*[}\]])", r"\1", text2)
+    try:
+        return json.loads(text2)
+    except ValueError:
+        return None
+
+
+class Index:
+    """One repository's index. Thread-safe for one writer plus readers."""
+
+    def __init__(self, root: str, db_path: str, name: str = ""):
+        self.root = norm_path(os.path.abspath(root))
+        self.db_path = db_path
+        self.name = name or os.path.basename(self.root.rstrip("/")) or "repo"
+        self._local = threading.local()
+        self._write_lock = threading.RLock()
+        self.build_state = {"phase": "idle", "done": 0, "total": 0, "error": ""}
+        os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
+        conn = self.conn()
+        with self._write_lock:
+            cur = conn.execute("SELECT name FROM sqlite_master WHERE name='meta'").fetchone()
+            version = None
+            if cur:
+                row = conn.execute("SELECT value FROM meta WHERE key='schema'").fetchone()
+                version = row[0] if row else None
+            if version != SCHEMA_VERSION:
+                self._reset(conn)
+
+    # ── connections ────────────────────────────────────────────────
+    def conn(self) -> sqlite3.Connection:
+        c = getattr(self._local, "conn", None)
+        if c is None:
+            c = sqlite3.connect(self.db_path, timeout=30)
+            c.row_factory = sqlite3.Row
+            try:
+                c.execute("PRAGMA journal_mode=WAL")
+                c.execute("PRAGMA synchronous=NORMAL")
+            except sqlite3.DatabaseError:
+                pass
+            self._local.conn = c
+        return c
+
+    def close(self):
+        c = getattr(self._local, "conn", None)
+        if c is not None:
+            c.close()
+            self._local.conn = None
+
+    def _reset(self, conn):
+        for (name,) in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
+            conn.execute(f"DROP TABLE IF EXISTS {name}")
+        conn.executescript(_SCHEMA)
+        conn.execute("INSERT OR REPLACE INTO meta VALUES('schema', ?)", (SCHEMA_VERSION,))
+        conn.commit()
+
+    def meta(self, key: str, default: str = "") -> str:
+        row = self.conn().execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+        return row[0] if row else default
+
+    def set_meta(self, key: str, value: str):
+        self.conn().execute("INSERT OR REPLACE INTO meta VALUES(?, ?)", (key, value))
+
+    def is_built(self) -> bool:
+        return bool(self.meta("built_at"))
+
+    def abspath(self, rel: str) -> str:
+        return f"{self.root}/{rel}"
+
+    # ── build ──────────────────────────────────────────────────────
+    def build(self, full: bool = False) -> dict:
+        """Scan new/changed files, resolve imports, extract references."""
+        t0 = time.time()
+        with self._write_lock:
+            conn = self.conn()
+            if full:
+                self._reset(conn)
+            st = self.build_state
+            st.update(phase="listing", done=0, total=0, error="")
+            paths = list_source_files(self.root)
+            known = {r["path"]: (r["id"], r["mtime"], r["size"])
+                     for r in conn.execute("SELECT id, path, mtime, size FROM files")}
+            present = set(paths)
+            removed = [p for p in known if p not in present]
+            for p in removed:
+                self._drop_file(conn, known[p][0])
+            changed: list[tuple] = []
+            for p in paths:
+                try:
+                    s = os.stat(self.abspath(p))
+                except OSError:
+                    continue
+                if s.st_size > MAX_FILE_BYTES:
+                    continue
+                k = known.get(p)
+                if k and abs(k[1] - s.st_mtime) < 1e-6 and k[2] == s.st_size:
+                    continue
+                changed.append((p, s.st_mtime, s.st_size))
+            st.update(phase="scanning", total=len(changed))
+            scans: dict[int, object] = {}
+            for i, (p, mtime, size) in enumerate(changed):
+                fid = self._scan_file(conn, p, mtime, size, scans)
+                st["done"] = i + 1
+                if fid is None:
+                    continue
+            config_changed = self._load_config(conn)
+            st.update(phase="resolving")
+            if changed or removed or config_changed:
+                self._resolve_imports(conn, None if (config_changed or full) else list(scans))
+                st.update(phase="references", done=0, total=len(scans))
+                targets = scans
+                if config_changed and not full:
+                    # resolution rules changed: every file's references may differ
+                    targets = {}
+                    for r in conn.execute("SELECT id, path FROM files").fetchall():
+                        sc = scans.get(r["id"]) or self._rescan_code(r["path"])
+                        if sc is not None:
+                            targets[r["id"]] = sc
+                    st["total"] = len(targets)
+                resolver = _ExportResolver(conn)
+                for i, (fid, sc) in enumerate(targets.items()):
+                    self._extract_refs(conn, fid, sc, resolver)
+                    st["done"] = i + 1
+                st.update(phase="ranking")
+                self._recount(conn)
+            self.set_meta("built_at", str(time.time()))
+            self.set_meta("root", self.root)
+            conn.commit()
+            st.update(phase="idle")
+        nfiles = self.conn().execute("SELECT COUNT(*) FROM files").fetchone()[0]
+        nsyms = self.conn().execute("SELECT COUNT(*) FROM symbols").fetchone()[0]
+        nrefs = self.conn().execute("SELECT COUNT(*) FROM refs").fetchone()[0]
+        return {"files": nfiles, "symbols": nsyms, "refs": nrefs, "scanned": len(changed),
+                "removed": len(removed), "seconds": round(time.time() - t0, 2)}
+
+    def refresh_paths(self, rels: list[str]) -> int:
+        """Re-scan specific files if they changed on disk (cheap, used per query
+        so line numbers stay correct after the agent edits a file)."""
+        if not rels:
+            return 0
+        conn = self.conn()
+        stale = []
+        for rel in set(rels):
+            row = conn.execute("SELECT id, mtime, size FROM files WHERE path=?", (rel,)).fetchone()
+            try:
+                s = os.stat(self.abspath(rel))
+            except OSError:
+                if row:
+                    stale.append((rel, None, None))
+                continue
+            if row and abs(row["mtime"] - s.st_mtime) < 1e-6 and row["size"] == s.st_size:
+                continue
+            if s.st_size <= MAX_FILE_BYTES and lang_of(rel):
+                stale.append((rel, s.st_mtime, s.st_size))
+        if not stale:
+            return 0
+        if not self._write_lock.acquire(timeout=2):
+            return 0
+        try:
+            scans: dict[int, object] = {}
+            for rel, mtime, size in stale:
+                if mtime is None:
+                    row = conn.execute("SELECT id FROM files WHERE path=?", (rel,)).fetchone()
+                    if row:
+                        self._drop_file(conn, row["id"])
+                    continue
+                self._scan_file(conn, rel, mtime, size, scans)
+            if scans:
+                self._resolve_imports(conn, list(scans))
+                resolver = _ExportResolver(conn)
+                for fid, sc in scans.items():
+                    self._extract_refs(conn, fid, sc, resolver)
+            conn.commit()
+        finally:
+            self._write_lock.release()
+        return len(stale)
+
+    def _drop_file(self, conn, fid: int):
+        conn.execute("DELETE FROM terms WHERE sym_id IN (SELECT id FROM symbols WHERE file_id=?)", (fid,))
+        for table in ("symbols", "exports", "imports", "refs", "fterms"):
+            conn.execute(f"DELETE FROM {table} WHERE file_id=?", (fid,))
+        conn.execute("DELETE FROM files WHERE id=?", (fid,))
+
+    def _rescan_code(self, rel: str):
+        try:
+            text = read_text(self.abspath(rel))
+        except OSError:
+            return None
+        lang = lang_of(rel)
+        return scan_py.scan(text, lang) if lang == "py" else scan_js.scan(text, lang)
+
+    def _scan_file(self, conn, rel: str, mtime: float, size: int, scans: dict):
+        lang = lang_of(rel)
+        try:
+            text = read_text(self.abspath(rel))
+        except OSError:
+            return None
+        if "\x00" in text[:2000]:
+            return None
+        if lang != "py" and size > 20000 and text.count("\n") < size / 2000:
+            return None     # minified bundle
+        try:
+            sc = scan_py.scan(text, lang) if lang == "py" else scan_js.scan(text, lang)
+        except RecursionError:
+            return None
+        row = conn.execute("SELECT id FROM files WHERE path=?", (rel,)).fetchone()
+        if row:
+            fid = row["id"]
+            conn.execute("DELETE FROM terms WHERE sym_id IN (SELECT id FROM symbols WHERE file_id=?)", (fid,))
+            for table in ("symbols", "exports", "imports", "refs", "fterms"):
+                conn.execute(f"DELETE FROM {table} WHERE file_id=? {'AND layer=?' if table == 'refs' else ''}",
+                             (fid, "scan") if table == "refs" else (fid,))
+            conn.execute("UPDATE files SET lang=?, mtime=?, size=?, nlines=?, role=? WHERE id=?",
+                         (lang, mtime, size, sc.nlines, file_role(rel), fid))
+        else:
+            cur = conn.execute("INSERT INTO files(path, lang, mtime, size, nlines, role) VALUES(?,?,?,?,?,?)",
+                               (rel, lang, mtime, size, sc.nlines, file_role(rel)))
+            fid = cur.lastrowid
+        path_terms = set(terms_of(os.path.splitext(rel)[0]))
+        conn.executemany("INSERT INTO fterms VALUES(?, ?)", [(t, fid) for t in path_terms])
+        term_rows = []
+        for s in sc.symbols:
+            qname = f"{s.parent}.{s.name}" if s.parent else s.name
+            cur = conn.execute(
+                "INSERT INTO symbols(file_id, name, lname, qname, kind, line, end, parent, sig, doc, exported)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (fid, s.name, s.name.lower(), qname, s.kind, s.line, s.end, s.parent, s.sig, s.doc,
+                 int(s.exported)))
+            sid = cur.lastrowid
+            seen = {}
+            for t in terms_of(s.name):
+                seen[t] = 3
+            if s.parent:
+                for t in terms_of(s.parent):
+                    seen.setdefault(t, 1)
+            for t in terms_of(s.doc):
+                seen.setdefault(t, 1)
+            for t in path_terms:
+                seen.setdefault(t, 1)
+            term_rows.extend((t, sid, w) for t, w in seen.items())
+        conn.executemany("INSERT INTO terms VALUES(?,?,?)", term_rows)
+        conn.executemany("INSERT INTO exports VALUES(?,?,?)",
+                         [(fid, k, v) for k, v in sc.exports.items()])
+        imp_rows = []
+        for im in sc.imports:
+            names = [list(x) for x in im.names]
+            if im.default:
+                names.append(["default", im.default])
+            if im.ns and im.ns != im.default:
+                names.append(["*", im.ns])
+            elif im.ns and lang == "py":
+                names.append(["*", im.ns])
+            imp_rows.append((fid, im.line, im.spec, None, json.dumps(names), int(im.reexport), int(im.star)))
+        conn.executemany("INSERT INTO imports VALUES(?,?,?,?,?,?,?)", imp_rows)
+        scans[fid] = sc
+        return fid
+
+    # ── configuration: path aliases and workspace packages ─────────
+    def _load_config(self, conn) -> bool:
+        aliases, packages = [], []
+        try:
+            res = subprocess.run(
+                ["git", "-c", "core.quotepath=off", "ls-files", "-co", "--exclude-standard",
+                 "--", "*package.json", "*tsconfig*.json", "*jsconfig.json"],
+                cwd=self.root, capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+            cfgs = [p for p in res.stdout.decode("utf-8", "replace").split("\n") if p] if res.returncode == 0 else []
+        except Exception:
+            cfgs = []
+        if not cfgs:
+            for dirpath, dirnames, filenames in os.walk(self.root):
+                dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
+                rel_dir = norm_path(os.path.relpath(dirpath, self.root))
+                depth = 0 if rel_dir == "." else rel_dir.count("/") + 1
+                if depth > 5:
+                    dirnames[:] = []
+                for fn in filenames:
+                    if fn == "package.json" or fn == "jsconfig.json" or (fn.startswith("tsconfig") and fn.endswith(".json")):
+                        cfgs.append(fn if rel_dir == "." else f"{rel_dir}/{fn}")
+        for rel in cfgs:
+            parts = rel.split("/")
+            if any(p in SKIP_DIRS for p in parts[:-1]):
+                continue
+            data = _load_jsonc(self.abspath(rel))
+            if not isinstance(data, dict):
+                continue
+            cfg_dir = "/".join(parts[:-1])
+            if parts[-1] == "package.json":
+                name = data.get("name")
+                if isinstance(name, str) and name:
+                    packages.append((name, cfg_dir, self._package_entry(data)))
+                continue
+            co = data.get("compilerOptions")
+            if not isinstance(co, dict):
+                continue
+            base = co.get("baseUrl")
+            base_dir = norm_path(os.path.normpath(os.path.join(cfg_dir, base))) if isinstance(base, str) else cfg_dir
+            if base_dir in (".", ""):
+                base_dir = ""
+            if isinstance(base, str):
+                aliases.append(("", "", base_dir))       # baseUrl-relative imports
+            paths = co.get("paths")
+            if isinstance(paths, dict):
+                for pattern, targets in paths.items():
+                    if isinstance(targets, list):
+                        for t in targets:
+                            if isinstance(t, str):
+                                aliases.append((pattern, t, base_dir))
+        aliases = sorted(set(aliases))
+        packages = sorted(set(packages))
+        fingerprint = json.dumps([aliases, packages])
+        if fingerprint == self.meta("config_fingerprint"):
+            return False
+        conn.execute("DELETE FROM aliases")
+        conn.execute("DELETE FROM packages")
+        conn.executemany("INSERT INTO aliases VALUES(?,?,?)", aliases)
+        conn.executemany("INSERT INTO packages VALUES(?,?,?)", packages)
+        self.set_meta("config_fingerprint", fingerprint)
+        # tag files with their owning package (longest directory prefix)
+        pk = sorted(((d, n) for n, d, _ in packages), key=lambda x: -len(x[0]))
+        for r in conn.execute("SELECT id, path FROM files").fetchall():
+            owner = ""
+            for d, n in pk:
+                if not d or r["path"].startswith(d + "/"):
+                    owner = n
+                    break
+            conn.execute("UPDATE files SET pkg=? WHERE id=?", (owner, r["id"]))
+        return True
+
+    @staticmethod
+    def _package_entry(data: dict) -> str:
+        cands = []
+        exp = data.get("exports")
+        if isinstance(exp, str):
+            cands.append(exp)
+        elif isinstance(exp, dict):
+            dot = exp.get(".", exp)
+            stack = [dot]
+            while stack:
+                v = stack.pop(0)
+                if isinstance(v, str):
+                    cands.append(v)
+                elif isinstance(v, dict):
+                    for key in ("source", "development", "types", "import", "default", "require"):
+                        if key in v:
+                            stack.append(v[key])
+                    stack.extend(x for k, x in v.items() if k not in
+                                 ("source", "development", "types", "import", "default", "require")
+                                 and isinstance(x, (str, dict)) and not k.startswith("./"))
+        for key in ("source", "module", "main", "types", "typings"):
+            v = data.get(key)
+            if isinstance(v, str):
+                cands.append(v)
+        return json.dumps([c.lstrip("./") for c in cands][:8])
+
+    # ── import resolution ──────────────────────────────────────────
+    def _resolve_imports(self, conn, file_ids):
+        files = {r["path"]: r["id"] for r in conn.execute("SELECT id, path FROM files")}
+        resolver = SpecResolver(conn, files)
+        if file_ids is None:
+            rows = conn.execute(
+                "SELECT i.rowid AS rid, i.spec, f.path, f.lang FROM imports i JOIN files f ON f.id=i.file_id").fetchall()
+        else:
+            rows = []
+            for chunk in _chunks(list(file_ids), 500):
+                q = ",".join("?" * len(chunk))
+                rows.extend(conn.execute(
+                    f"SELECT i.rowid AS rid, i.spec, f.path, f.lang FROM imports i JOIN files f ON f.id=i.file_id"
+                    f" WHERE i.file_id IN ({q})", chunk).fetchall())
+        updates = []
+        for r in rows:
+            target = resolver.resolve(r["path"], r["spec"], r["lang"])
+            updates.append((target, r["rid"]))
+        conn.executemany("UPDATE imports SET target=? WHERE rowid=?", updates)
+
+    # ── reference extraction ───────────────────────────────────────
+    def _extract_refs(self, conn, fid: int, sc, resolver: "_ExportResolver"):
+        conn.execute("DELETE FROM refs WHERE file_id=? AND layer='scan'", (fid,))
+        lang = sc.lang
+        is_py = lang == "py"
+        scope: dict[str, tuple] = {}      # local name -> (file_id, qname)
+        ns_scope: dict[str, int] = {}     # namespace local -> file id
+        import_lines: dict[int, None] = {}
+        for r in conn.execute("SELECT line, target, names, reexport FROM imports WHERE file_id=?", (fid,)).fetchall():
+            import_lines[r["line"]] = None
+            target = r["target"]
+            if target is None or r["reexport"]:
+                continue
+            for imported, local in json.loads(r["names"]):
+                if imported == "*":
+                    ns_scope[local] = target
+                    continue
+                hit = resolver.resolve(target, imported)
+                if hit:
+                    if hit[1] == "*":
+                        ns_scope[local] = hit[0]
+                    else:
+                        scope[local] = hit
+                elif is_py:
+                    sub = resolver.py_submodule(target, imported)
+                    if sub:
+                        ns_scope[local] = sub
+                    else:
+                        scope[local] = (target, "")
+                else:
+                    scope[local] = (target, "")
+        # same-file declarations
+        own = [s for s in sc.symbols]
+        top_names = {}
+        for s in own:
+            if not s.parent:
+                top_names.setdefault(s.name, s)
+                scope.setdefault(s.name, (fid, s.name))
+        # which symbol owns each line (innermost wins)
+        owner = [""] * (sc.nlines + 2)
+        for s in sorted(own, key=lambda s: -(s.end - s.line)):
+            q = f"{s.parent}.{s.name}" if s.parent else s.name
+            if s.kind in ("prop", "member"):
+                continue
+            for ln in range(s.line, min(s.end, sc.nlines) + 1):
+                owner[ln] = q
+        decl_lines = {(s.line, s.name) for s in own}
+        members_by_parent: dict[str, set] = {}
+        for s in own:
+            if s.parent:
+                members_by_parent.setdefault(s.parent, set()).add(s.name)
+
+        code = sc.code
+        code_lines = None
+        rows = []
+        names = [n for n in list(scope) + list(ns_scope) if n and n != "default"]
+        if names:
+            pat = re.compile(r"(?<![\w$])(?:" + "|".join(re.escape(n) for n in sorted(set(names), key=len, reverse=True))
+                             + r")(?![\w$])")
+            line_starts = sc.line_starts
+            code_lines = code.split("\n")
+            for m in pat.finditer(code):
+                start = m.start()
+                if start and code[start - 1] == ".":
+                    if is_py or not (start >= 3 and code[start - 3:start] == "..."):
+                        continue
+                name = m.group(0)
+                line = bisect_right(line_starts, start)
+                if (line, name) in decl_lines and name in top_names and top_names[name].line == line:
+                    continue
+                col = start - line_starts[line - 1]
+                text = code_lines[line - 1]
+                before = text[:col]
+                after = text[col + len(name):]
+                member = ""
+                if name in ns_scope:
+                    mm = re.match(r"\s*\.\s*([A-Za-z_$][\w$]*)", after)
+                    if not mm:
+                        if line in import_lines:
+                            continue
+                        rows.append((fid, line, owner[line], ns_scope[name], "", "", "ref", 0))
+                        continue
+                    hit = resolver.resolve(ns_scope[name], mm.group(1))
+                    if not hit or hit[1] == "*":
+                        rows.append((fid, line, owner[line], ns_scope[name], "", mm.group(1), "member", 0))
+                        continue
+                    to_file, to_name = hit
+                    after = after[mm.end():]
+                else:
+                    to_file, to_name = scope[name]
+                    mm = re.match(r"\s*\??\.\s*([A-Za-z_$][\w$]*)", after)
+                    if mm:
+                        member = mm.group(1)
+                if line in import_lines:
+                    kind = "import"
+                else:
+                    kind = _classify(before, after, lang, member)
+                flags = 1 if (kind != "import" and _EXHAUSTIVE_BEFORE.search(before)) else 0
+                rows.append((fid, line, owner[line], to_file, to_name, member, kind, flags))
+        # this.x / self.x inside classes
+        if members_by_parent:
+            self_pat = re.compile(r"\b(?:self|cls)\.([A-Za-z_]\w*)" if is_py else r"\bthis\.([A-Za-z_$#][\w$]*)")
+            line_starts = sc.line_starts
+            class_ranges = [(s.line, s.end, s.name) for s in own if s.kind == "class"]
+            for m in self_pat.finditer(code):
+                line = bisect_right(line_starts, m.start())
+                cls = ""
+                for a, b, n in class_ranges:
+                    if a <= line <= b:
+                        cls = n
+                if not cls:
+                    continue
+                mname = m.group(1).lstrip("#")
+                if mname not in members_by_parent.get(cls, ()):
+                    continue
+                q = f"{cls}.{mname}"
+                if owner[line] == q and (line, mname) in decl_lines:
+                    continue
+                after = code[m.end():m.end() + 2].lstrip()
+                rows.append((fid, line, owner[line], fid, q, "", "call" if after.startswith("(") else "ref", 0))
+        if rows:
+            conn.executemany(
+                "INSERT INTO refs(file_id, line, from_name, to_file, to_name, member, kind, flags)"
+                " VALUES(?,?,?,?,?,?,?,?)", rows)
+
+    def _recount(self, conn):
+        conn.execute("UPDATE symbols SET nrefs=0, nfiles=0")
+        conn.execute(
+            "UPDATE symbols SET nrefs = c.n, nfiles = c.nf FROM ("
+            " SELECT to_file, to_name, COUNT(*) AS n, COUNT(DISTINCT file_id) AS nf FROM refs"
+            " WHERE kind != 'import' GROUP BY to_file, to_name) AS c"
+            " WHERE symbols.file_id = c.to_file AND symbols.qname = c.to_name")
+
+    # ── read helpers used by the query layer ───────────────────────
+    def file_row(self, rel: str):
+        return self.conn().execute("SELECT * FROM files WHERE path=?", (rel,)).fetchone()
+
+    def read_lines(self, rel: str, start: int, end: int) -> list[str]:
+        """Source lines [start, end] (1-based, inclusive) straight from disk."""
+        try:
+            text = read_text(self.abspath(rel))
+        except OSError:
+            return []
+        lines = text.split("\n")
+        return lines[max(0, start - 1):end]
+
+
+def _chunks(seq, n):
+    for i in range(0, len(seq), n):
+        yield seq[i:i + n]
+
+
+def _classify(before: str, after: str, lang: str, member: str) -> str:
+    b = before.rstrip()
+    a = after.lstrip()
+    if b.endswith("new"):
+        return "new"
+    if b.endswith(("extends", "implements")) or (lang == "py" and re.search(r"class\s+\w+\([^)]*$", b)):
+        return "extends"
+    if b.endswith("<") or b.endswith("</"):
+        if lang in ("tsx", "jsx") and (b.endswith("</") or not re.search(r"[\w$>\])]\s*<$", b)):
+            return "jsx"
+        return "type"
+    if a.startswith("(") or re.match(r"<[^<>()]*>\s*\(", a):
+        return "call"
+    if member:
+        return "member"
+    if lang != "py" and _TYPE_BEFORE.search(b) and not b.endswith(("=>",)):
+        if b.endswith((",", "<")) and not re.search(r"<[^>]*$", b):
+            return "ref"
+        return "type"
+    return "ref"
+
+
+class SpecResolver:
+    """Maps an import specifier to a file id of this repository (or None)."""
+
+    def __init__(self, conn, files: dict):
+        self.files = files
+        self.lower = {p.lower(): i for p, i in files.items()}
+        self.aliases = []
+        self.base_dirs = []
+        for r in conn.execute("SELECT pattern, target, base FROM aliases").fetchall():
+            if not r["pattern"]:
+                self.base_dirs.append(r["base"])
+                continue
+            pat, tgt = r["pattern"], r["target"]
+            star = pat.find("*")
+            prefix = pat if star < 0 else pat[:star]
+            suffix = "" if star < 0 else pat[star + 1:]
+            self.aliases.append((prefix, suffix, star >= 0, tgt, r["base"]))
+        self.aliases.sort(key=lambda a: -len(a[0]))
+        self.packages = []
+        for r in conn.execute("SELECT name, dir, entry FROM packages").fetchall():
+            self.packages.append((r["name"], r["dir"], json.loads(r["entry"] or "[]")))
+        self.packages.sort(key=lambda p: -len(p[0]))
+        self.py_suffix: dict[str, list] = {}
+        for p, i in files.items():
+            if p.endswith((".py", ".pyi")):
+                mod = p.rsplit(".", 1)[0]
+                if mod.endswith("/__init__"):
+                    mod = mod[: -len("/__init__")]
+                parts = mod.split("/")
+                for k in range(len(parts)):
+                    self.py_suffix.setdefault(".".join(parts[k:]), []).append((p, i))
+        self._cache: dict = {}
+
+    def _try(self, base: str):
+        base = norm_path(os.path.normpath(base)) if base else base
+        if base.startswith("../") or base == "..":
+            return None
+        files = self.files
+        hit = files.get(base)
+        if hit is not None:
+            return hit
+        stem = base
+        for ext in (".js", ".jsx", ".mjs", ".cjs"):
+            if base.endswith(ext):
+                stem = base[: -len(ext)]
+                break
+        for ext in JS_EXTS:
+            hit = files.get(stem + ext)
+            if hit is not None:
+                return hit
+        for ext in JS_EXTS:
+            hit = files.get(f"{base}/index{ext}")
+            if hit is not None:
+                return hit
+        return None
+
+    def resolve(self, from_path: str, spec: str, lang: str):
+        if lang == "py":
+            return self._resolve_py(from_path, spec)
+        from_dir = from_path.rsplit("/", 1)[0] if "/" in from_path else ""
+        if spec.startswith("."):
+            return self._try(os.path.join(from_dir, spec) if from_dir else spec)
+        key = spec
+        if key in self._cache:
+            return self._cache[key]
+        hit = None
+        for prefix, suffix, has_star, target, base in self.aliases:
+            if has_star:
+                if spec.startswith(prefix) and spec.endswith(suffix) and len(spec) >= len(prefix) + len(suffix):
+                    mid = spec[len(prefix): len(spec) - len(suffix) if suffix else None]
+                    hit = self._try(os.path.join(base, target.replace("*", mid)))
+            elif spec == prefix:
+                hit = self._try(os.path.join(base, target))
+            if hit is not None:
+                break
+        if hit is None:
+            for name, pdir, entries in self.packages:
+                if spec == name:
+                    for e in entries:
+                        hit = self._try(os.path.join(pdir, e))
+                        if hit is None and (e.startswith("dist/") or e.startswith("lib/") or e.startswith("build/")):
+                            sub = e.split("/", 1)[1]
+                            sub = re.sub(r"\.(d\.ts|[cm]?js)$", "", sub)
+                            hit = self._try(os.path.join(pdir, "src", sub))
+                        if hit is not None:
+                            break
+                    if hit is None:
+                        for cand in ("src/index", "index", "src/main", "lib/index", "src/public-api"):
+                            hit = self._try(os.path.join(pdir, cand))
+                            if hit is not None:
+                                break
+                    break
+                if spec.startswith(name + "/"):
+                    sub = spec[len(name) + 1:]
+                    hit = self._try(os.path.join(pdir, sub)) or self._try(os.path.join(pdir, "src", sub))
+                    break
+        if hit is None:
+            for base in self.base_dirs:
+                hit = self._try(os.path.join(base, spec) if base else spec)
+                if hit is not None:
+                    break
+        self._cache[key] = hit
+        return hit
+
+    def _resolve_py(self, from_path: str, spec: str):
+        if spec.startswith("."):
+            dots = len(spec) - len(spec.lstrip("."))
+            rest = spec[dots:]
+            parts = from_path.split("/")[:-1]
+            if dots > 1:
+                parts = parts[: len(parts) - (dots - 1)] if dots - 1 <= len(parts) else []
+            base = "/".join(parts + (rest.split(".") if rest else []))
+            for cand in (f"{base}.py", f"{base}/__init__.py", f"{base}.pyi"):
+                hit = self.files.get(cand)
+                if hit is not None:
+                    return hit
+            return None
+        cands = self.py_suffix.get(spec)
+        if not cands:
+            return None
+        if len(cands) == 1:
+            return cands[0][1]
+        # several modules share this dotted suffix: prefer the closest one
+        best, best_score = None, -1
+        fparts = from_path.split("/")
+        for p, i in cands:
+            score = 0
+            for a, b in zip(p.split("/"), fparts):
+                if a != b:
+                    break
+                score += 1
+            exact = p.rsplit(".", 1)[0].replace("/__init__", "").replace("/", ".") == spec
+            score = score * 2 + (1 if exact else 0)
+            if score > best_score:
+                best, best_score = i, score
+        return best
+
+
+class _ExportResolver:
+    """Follows export tables and re-export chains: (file, exported name) ->
+    (file, qualified name of the declaration)."""
+
+    def __init__(self, conn):
+        self.conn = conn
+        self._exports: dict[int, dict] = {}
+        self._reexports: dict[int, list] = {}
+        self._imports: dict[int, dict] = {}
+        self._syms: dict[int, set] = {}
+        self._cache: dict = {}
+        self._paths: dict = {}
+        self._by_path: dict | None = None
+
+    def _load(self, fid: int):
+        if fid in self._exports:
+            return
+        c = self.conn
+        self._exports[fid] = {r["name"]: r["local"] for r in
+                              c.execute("SELECT name, local FROM exports WHERE file_id=?", (fid,))}
+        re_list, imp_map = [], {}
+        for r in c.execute("SELECT target, names, reexport, star FROM imports WHERE file_id=? AND target IS NOT NULL",
+                           (fid,)):
+            names = json.loads(r["names"])
+            if r["reexport"]:
+                re_list.append((r["target"], names, bool(r["star"])))
+            else:
+                for imported, local in names:
+                    imp_map[local] = (r["target"], imported)
+        self._reexports[fid] = re_list
+        self._imports[fid] = imp_map
+        self._syms[fid] = {r["qname"] for r in
+                           c.execute("SELECT qname FROM symbols WHERE file_id=? AND parent=''", (fid,))}
+
+    def resolve(self, fid: int, name: str, _depth: int = 0):
+        key = (fid, name)
+        if key in self._cache:
+            return self._cache[key]
+        if _depth > 8:
+            return None
+        self._cache[key] = None      # cycle guard
+        self._load(fid)
+        result = None
+        local = self._exports[fid].get(name)
+        if local is not None:
+            if local in self._syms[fid]:
+                result = (fid, local)
+            elif local in self._imports[fid]:
+                tgt, imported = self._imports[fid][local]
+                result = (tgt, "*") if imported == "*" else self.resolve(tgt, imported, _depth + 1)
+        if result is None and name in self._syms[fid] and name != "default":
+            result = (fid, name)       # python modules, CommonJS, loose exports
+        if result is None:
+            for tgt, names, star in self._reexports[fid]:
+                for imported, exported in names:
+                    if exported == name:
+                        result = (tgt, "*") if imported == "*" else self.resolve(tgt, imported, _depth + 1)
+                        break
+                if result:
+                    break
+        if result is None:
+            # python: `from .x import name` re-exported implicitly by a package __init__
+            imp = self._imports[fid].get(name)
+            if imp and imp[1] != "*":
+                result = self.resolve(imp[0], imp[1], _depth + 1)
+        if result is None:
+            for tgt, names, star in self._reexports[fid]:
+                if star:
+                    result = self.resolve(tgt, name, _depth + 1)
+                    if result:
+                        break
+        self._cache[key] = result
+        return result
+
+    def py_submodule(self, pkg_fid: int, name: str):
+        """`from pkg import mod` where mod is a module file next to pkg/__init__.py."""
+        if self._by_path is None:
+            self._by_path = {r["path"]: r["id"] for r in self.conn.execute("SELECT id, path FROM files")}
+            self._paths = {i: p for p, i in self._by_path.items()}
+        p = self._paths.get(pkg_fid, "")
+        if not p.endswith("__init__.py"):
+            return None
+        base = p[: -len("__init__.py")]
+        return self._by_path.get(f"{base}{name}.py") or self._by_path.get(f"{base}{name}/__init__.py")
