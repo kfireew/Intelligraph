@@ -369,7 +369,7 @@ def test_model_client_speaks_the_openai_chat_protocol(http_server):
 
 def test_answer_plans_once_for_vague_questions_and_checks_citations(two_repo_engine, http_server):
     _Model.requests_seen = []
-    _Model.replies = ["ShapeKind\narea", "ShapeKind is an enum (src/imaginary.ts:3)."]
+    _Model.replies = ["KIND: explain\nNAMES: ShapeKind\nSEARCH: area", "ShapeKind is an enum (src/imaginary.ts:3)."]
     llm = chat.LLM(http_server(_Model), "m")
     res = chat.answer(two_repo_engine, "how are the drawable figure categories modelled?", llm)
     assert res["planned_terms"] == ["ShapeKind", "area"]
@@ -377,7 +377,7 @@ def test_answer_plans_once_for_vague_questions_and_checks_citations(two_repo_eng
     assert "not verified against the index: src/imaginary.ts" in res["answer"]
     assert len(_Model.requests_seen) == 2
     system = _Model.requests_seen[1][2]["messages"][0]["content"]
-    assert est_tokens(system) < 250, "the standing prompt stays small"
+    assert est_tokens(system) < 330, "the standing prompt stays small"
 
 
 def test_answer_makes_a_single_call_when_the_subject_is_clear(two_repo_engine, http_server):
