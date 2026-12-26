@@ -1,107 +1,105 @@
-# Kfirs-Intelligraph — Codebase Graph Q&A Chat
+# The pod
 
-A pod that serves a web UI where users upload knowledge graphs of their codebase and chat with them. Everything runs in the browser — no server-side graph storage.
+A Flask application with a React UI for teams. It clones repositories, builds their graphs and their
+intelligraph index, and serves:
 
-## Architecture
+- a **chat** about each project, answered by your model from a small evidence pack;
+- generated **documentation**;
+- the **download** of the local tools (`intelligraph.zip`) and, per project, a **snapshot** that
+  `intelligraph sync` pulls so a developer's agent can search a repository they have not cloned.
 
-```
-User's machine                    Pod (thin server)
-┌──────────────────────┐         ┌─────────────────────────┐
-│ graph-builder.exe    │         │ /auth/login (OIDC)      │
-│  → graph.json + .db  │         │ /auth/callback          │
-│                      │         │ /auth/me /auth/logout   │
-│ Browser (IndexedDB)  │         │                         │
-│  graph.json + sql.js │         │ /llm/relay (proxy)      │
-│  Intent detection    │──LLM───►│ /mcp/message (optional) │
-│  Client-side queries │         │                         │
-│  Chat UI             │         │ /download/mcp-server    │
-└──────────────────────┘         │ /download/graph-builder │
-                                 └─────────────────────────┘
-```
+The pod never needs a GPU and loads no model itself; it talks to an OpenAI-compatible endpoint you configure.
 
-**Key: graphs never leave the user's browser** (unless they explicitly enable online MCP).
+## What happens to a project
 
-## Quick Start
+1. `POST /projects/clone` — the repository is cloned (GitHub, Bitbucket Data Center with a bearer token, or any git URL).
+2. The build queue runs graphify and code-review-graph on it, when they are installed.
+3. An intelligraph **snapshot index** is built: symbols, resolved imports, references, and the compressed source
+   text. The graphs from step 2 are merged into it as extra layers.
+4. The checkout is deleted. From here on chat, documentation and sync are answered from the snapshot index in
+   `<artifacts>/<project id>/intelligraph.db`.
 
-```bash
-docker build -t graphify-qa .
-docker run -p 5050:5050 graphify-qa
-# Open http://localhost:5050
-```
+A pull (`POST /projects/<id>/pull`) repeats 1–4.
 
-With OIDC:
-```bash
-docker run -p 5050:5050 \
-  -e OIDC_ISSUER=https://sso.internal \
-  -e OIDC_CLIENT_ID=graphify-qa \
-  -e OIDC_CLIENT_SECRET=secret \
-  graphify-qa
-```
+A project follows one branch: the one given when cloning (`"branch"`, optional) or the repository's default.
+The branch and commit the graphs and index were built from are stored with the project and returned by
+`/projects`. `POST /projects/<id>/pull` with no body takes the latest commit of that branch;
+`{"branch": "name"}` switches to another one. `GET /projects/<id>/branches` lists the remote branches and says
+whether the project's branch has commits that were not pulled yet (`update_available`).
 
-## User Workflow
+Project ids are unique across users and are never reused, also after a restart.
 
-1. Download `graph-builder.exe` from the "How to Generate" tab
-2. Run `graph-builder.exe C:\your-project` (creates graph.json + graph.db)
-3. Upload both files in the "Upload Graph" tab (stays in browser IndexedDB)
-4. Chat in the "Chat" tab — ask architecture, callers, impact, tests
-5. Optionally configure LLM in "LLM Settings" for natural-language answers
-
-## GUI Tabs
-
-| Tab | Purpose |
-|-----|---------|
-| **Chat** | Query your codebase. Ask anything. |
-| **Upload Graph** | Drag-and-drop graph.json + graph.db. Stored in IndexedDB. |
-| **LLM Settings** | Configure your LLM endpoint/token. Stored in localStorage. |
-| **How to Generate** | Download graph-builder.exe, MCP server, instructions. |
-
-## MCP Server for Claude Code
-
-### Option A: Download standalone script
-
-From the "How to Generate" tab, download `mcp_server_standalone.py`. Run locally:
+## Run it
 
 ```bash
-python mcp_server_standalone.py --crg-db .code-review-graph/graph.db --graphify graphify-out/graph.json
+pip install -r requirements.txt
+npm ci && npm run build                 # builds the UI into dist/
+cd backend
+INTELLIGRAPH_REQUIRE_SSO=false \
+INTELLIGRAPH_LLM_URL=https://your-llm-host/v1/chat/completions \
+INTELLIGRAPH_LLM_MODEL=your-model \
+python app.py --port 5050
 ```
 
-Claude Code `.mcp.json`:
-```json
-{
-  "mcpServers": {
-    "graphify-qa": {
-      "command": "python",
-      "args": ["mcp_server_standalone.py", "--crg-db", ".code-review-graph/graph.db", "--graphify", "graphify-out/graph.json"],
-      "cwd": "/path/to/your/project"
-    }
-  }
-}
-```
-
-### Option B: Online MCP (upload to pod)
-
-Upload your graph files in the "How to Generate" tab → pod serves `/mcp/message`.
-
-## Building graph-builder.exe (dev only)
+Docker (two stages, so the application image can be rebuilt offline):
 
 ```bash
-pip install pyinstaller graphifyy code-review-graph
-pyinstaller graph_builder.spec
-# Output: dist/graph-builder.exe
-# Copy to downloads/ folder in the pod
+docker build -f Dockerfile.base -t intelligraph-optimised:latest .    # Python packages, git, node
+npm ci && npm run build
+docker build -t intelligraph:latest .                                 # copies backend/, intelligraph/, dist/
+docker run -p 5050:5050 -v intelligraph-data:/app/backend/data \
+  -e SECRET_KEY=<at least 32 characters> \
+  -e INTELLIGRAPH_LLM_URL=https://your-llm-host/v1/chat/completions \
+  -e INTELLIGRAPH_LLM_MODEL=your-model \
+  intelligraph:latest
 ```
 
-## Files
+`build-base.ps1` and `build-app-context.ps1` package the two stages as tar files for a network without
+internet access. `deploy/openshift.yaml` is an example manifest.
 
-| File | Purpose |
-|------|---------|
-| `app.py` | Thin Flask server (OIDC + LLM relay + MCP + downloads) |
-| `mcp_server.py` | MCP Blueprint for online mode |
-| `mcp_server_standalone.py` | Downloadable standalone MCP server |
-| `graph_builder.py` | PyInstaller wrapper for building graphs |
-| `graph_builder.spec` | PyInstaller build spec |
-| `Dockerfile` | Container image |
-| `templates/index.html` | Full client-side app |
-| `wheels/` | Offline pip packages (Flask + requests only) |
+## Configuration
 
-~1200 lines total. No database required at runtime.
+| Variable | Default | Meaning |
+|---|---|---|
+| `INTELLIGRAPH_LLM_URL` | – | chat completions URL used when a request does not bring its own; also the UI's default |
+| `INTELLIGRAPH_LLM_MODEL` | – | default model name |
+| `INTELLIGRAPH_LLM_TOKEN` | – | bearer token for that endpoint |
+| `INTELLIGRAPH_LLM_EXTRA_BODY` | – | JSON merged into every model request, e.g. `{"chat_template_kwargs": {"enable_thinking": false}}` |
+| `INTELLIGRAPH_LLM_TIMEOUT` | `120` | seconds |
+| `LLM_ALLOWED_HOSTS` | host of `INTELLIGRAPH_LLM_URL` | comma-separated hosts the pod may send prompts to. Requests naming any other host are refused. |
+| `INTELLIGRAPH_NETWORK_MODE` | `closed` | `closed`: TLS verification off by default for internal CAs. `open`: verification on. |
+| `LLM_SSL_VERIFY`, `INTELLIGRAPH_GIT_SSL_VERIFY` | by network mode | override TLS verification per direction |
+| `INTELLIGRAPH_REQUIRE_SSO` | `true` | require an OIDC login for anything that changes state |
+| `SSO_ISSUER`, `SSO_CLIENT_ID` | – | OIDC provider (PKCE, no client secret needed) |
+| `SECRET_KEY` | – | session signing key; required (32+ characters) when SSO is on |
+| `INTELLIGRAPH_SITE_URL` | – | external URL of the pod, shown in setup commands |
+| `INTELLIGRAPH_ARTIFACTS_DIR`, `INTELLIGRAPH_DB`, `INTELLIGRAPH_REPO_DIR` | under `backend/data/` | where indexes, the project database and temporary checkouts live. Put `backend/data` on a volume. |
+| `INTELLIGRAPH_BUILD_WORKERS` | `2` | projects built in parallel |
+
+## API
+
+All project routes need the session cookie, or the project's access token in an `X-MCP-Token` header
+(generate one in the UI's Guide panel or with `POST /projects/<id>/mcp-token`).
+
+| Route | |
+|---|---|
+| `POST /api/v1/projects/<id>/completions` | `{"prompt", "conversation_history"?, "llm_url"?, "llm_token"?, "model"?, "max_tokens"?, "resolution_pct"?, "context_tokens"?}` → NDJSON stream: progress events, then one `answer` event with `answer`, `intent`, `sources`, `path_warnings`, `context_stats` |
+| `POST /api/v1/projects/<id>/evidence` | `{"prompt"}` → the evidence pack the model would be sent, without calling a model |
+| `GET /api/v1/projects/<id>/docs` | the generated documentation as `{"files": {"README.md": "...", "modules/...": "..."}, "report": {...}}` |
+| `POST /api/v1/projects/<id>/docs` | `{}` rebuilds the pages from the index. `{"write": true, "llm_url"?, "llm_token"?, "model", "context_tokens"?, "force"?}` lets the model write the descriptions of modules whose code changed → NDJSON stream: `progress` events (`done`, `total`, `label`), then `done` with `files` and `report` |
+| `GET /projects/<id>/branches` | `{"branches", "heads", "default", "current", "current_commit", "update_available", "branch_deleted"}` |
+| `GET /projects/<id>/sync` | zip with the snapshot index (and the raw graphs), for `intelligraph sync` |
+| `GET /download/intelligraph` | the local tools as a zip |
+| `GET /status`, `GET /diagnostics` | health, installed tools, configuration summary |
+
+`context_tokens` is the model's context window (default: `INTELLIGRAPH_CONTEXT`, 8192); evidence, history and
+the answer limit are sized so the request fits in it. `resolution_pct` scales the evidence budget within that:
+100 is about 30% of the window (at most 2,200 tokens), 50 and 200 are the UI's "Lean" and "Wide" settings. `path_warnings` lists file paths in the answer that were not in the evidence.
+
+## Tests
+
+```bash
+python -m pytest tests                 # from backend/: HTTP routes, auth, clone handling
+python -m pytest ../tests/test_pod.py  # chat, evidence, docs and sync against the index
+python ../test_sso_closed.py --url http://localhost:5050    # connectivity check against a running pod
+```

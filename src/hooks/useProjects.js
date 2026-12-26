@@ -1,5 +1,4 @@
 import { useState, useCallback, useRef, useEffect } from "react";
-import { saveToIDB } from "../utils/idb";
 import { projectsService } from "../services/projectsService";
 
 export function useProjects() {
@@ -77,9 +76,9 @@ export function useProjects() {
     setActivePid(pid);
   }, []);
 
-  const cloneProject = useCallback(async ({ gitUrl, name, accessToken, useLinkedCredentials, authProvider }) => {
+  const cloneProject = useCallback(async (options) => {
     try {
-      const p = await projectsService.clone({ gitUrl, name, accessToken, useLinkedCredentials, authProvider });
+      const p = await projectsService.clone(options);
       setActivePid(p.id);
       await fetchProjects();
       // Always start polling — clone may return "ready" but build might still be finishing

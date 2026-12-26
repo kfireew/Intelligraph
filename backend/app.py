@@ -15,6 +15,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 from datetime import datetime, timezone
@@ -38,7 +39,9 @@ if NETWORK_MODE == "open":
     _DEFAULT_GIT_SSL_VERIFY = "true"
 else:
     _DEFAULT_SSL_VERIFY = "false"
-    _DEFAULT_ALLOWED_HOSTS = "models.ai-services.idf.cts"
+    # No host is baked in: closed deployments allow the host of
+    # INTELLIGRAPH_LLM_URL, or whatever LLM_ALLOWED_HOSTS lists.
+    _DEFAULT_ALLOWED_HOSTS = (urlparse(os.environ.get("INTELLIGRAPH_LLM_URL", "")).hostname or "")
     _DEFAULT_GIT_SSL_VERIFY = "false"
 
 # ── SSL: closed-network internal CAs ────────────────────────────
@@ -518,11 +521,29 @@ def _projects():
     return _PROJECTS.setdefault(_user_key(), {})
 
 
+_PID_LOCK = threading.Lock()
+
+
 def _next_pid():
-    uk = _user_key()
-    pid = _NEXT_PID.get(uk, 1)
-    _NEXT_PID[uk] = pid + 1
-    return pid
+    """A project id that no user has used before.
+
+    Artifacts, shares, chats and tokens are keyed by the id alone, so ids are unique across users
+    and survive a restart: the highest id in memory, in the database and on disk is never reused.
+    (Counting from 1 per user made the first clone after a restart overwrite project 1.)"""
+    with _PID_LOCK:
+        highest = max([_NEXT_PID.get("*", 1) - 1] + [pid for ps in _PROJECTS.values() for pid in ps
+                                                     if isinstance(pid, int)])
+        try:
+            row = _db_conn().execute("SELECT MAX(id) FROM projects").fetchone()
+            highest = max(highest, int(row[0] or 0))
+        except Exception as e:
+            app.logger.warning("could not read the highest project id: %s", e)
+        try:
+            highest = max([highest] + [int(d) for d in os.listdir(ARTIFACTS_DIR) if d.isdigit()])
+        except OSError:
+            pass
+        _NEXT_PID["*"] = highest + 2
+        return highest + 1
 
 
 def fetch_sso_config():
@@ -552,7 +573,7 @@ def _validate_mcp_token(path):
     """Check if the request carries a valid MCP token in the X-MCP-Token header.
 
     MCP tokens are per-project, stored in the mcp_tokens table.
-    Only allows access to /graph/ endpoints (read-only retrieval).
+    Accepted on /api/ endpoints and the snapshot download.
     Returns the project_id if valid, None otherwise.
 
     Retries with a fresh DB connection if the cached connection is stale
@@ -595,12 +616,6 @@ def _sso_guard():
     for prefix in _SSO_OPEN_PREFIXES:
         if path.startswith(prefix.replace("<int:pid>", "").replace("<pid>", "")):
             return None
-    # /graph/ endpoints: allow with valid MCP token (X-MCP-Token header)
-    if path.startswith("/graph/"):
-        pid = _validate_mcp_token(path)
-        if pid is not None:
-            return None  # valid MCP token — allow
-        # No valid MCP token — fall through to SSO check
     # /api/ endpoints: allow with valid MCP token (X-MCP-Token header)
     if path.startswith("/api/"):
         pid = _validate_mcp_token(path)
@@ -797,163 +812,67 @@ def llm_models():
 
 # ── Intent classification REMOVED - client-side only via intentDetector.js ──
 
-FILE_PATH_PATTERN = re.compile(
-    r"(?<![\w/.-])(?:[A-Za-z0-9_@.-]+/)*[A-Za-z0-9_@.-]+"
-    r"\.(?:py|js|jsx|ts|tsx|json|md|yml|yaml|toml|txt|html|css|scss|java|go|"
-    r"rs|cpp|c|h|hpp|cs|rb|php|sh|sql)(?::\d+)?(?![\w/-])"
-)
-
-
-def _verify_paths(project_id, llm_output, uk=None, proj=None):
-    """Extract file paths from LLM output and verify against project graph data."""
-    mentioned = set(FILE_PATH_PATTERN.findall(llm_output or ""))
-    if not mentioned:
-        return []
-    if proj is None:
-        if uk is None:
-            uk = _user_key()
-        proj = _PROJECTS.get(uk, {}).get(project_id, {})
-    gf = proj.get("graphify_data") or {}
-    valid = set()
-    for n in gf.get("nodes", []):
-        sf = n.get("source_file") or n.get("file_path") or ""
-        if sf:
-            valid.add(sf)
-            valid.add(sf.split("/")[-1])
-            valid.add(sf.split("\\")[-1])
-    warnings = []
-    for p in mentioned:
-        if p not in valid and not any(p.endswith(v) or v.endswith(p) for v in valid if v):
-            warnings.append(p)
-    return warnings
-
-
 # ── Downloads ────────────────────────────────────────────────────
 
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+_QUICKSTART = """Intelligraph - local code index and MCP server
+==============================================
+
+Needs Python 3.10+ and nothing else.
+
+1. Unzip this archive somewhere permanent, e.g. ~/tools/intelligraph
+2. In the repository you work on, run:
+       python /path/to/intelligraph/run.py init
+   It prints the MCP server entry to paste into opencode.json
+   (or .mcp.json for Claude Code) and writes .intelligraph.json.
+3. Optional - connect more repositories: list them under "repos" in
+   .intelligraph.json, or download one this pod has built with:
+       python /path/to/intelligraph/run.py sync --pod <pod url> --project <id> --token <mcp token>
+
+The agent then has five tools: find, show, usages, map, trace.
+From a terminal the same tools are commands: run.py find <name>, run.py usages <name>, ...
+"""
+
+
+def _package_zip():
+    import io, zipfile
+    buf = io.BytesIO()
+    pkg = os.path.join(_REPO_ROOT, "intelligraph")
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name in sorted(os.listdir(pkg)):
+            if name.endswith(".py"):
+                zf.write(os.path.join(pkg, name), f"intelligraph/intelligraph/{name}")
+        zf.write(os.path.join(_REPO_ROOT, "run.py"), "intelligraph/run.py")
+        zf.writestr("intelligraph/README.txt", _QUICKSTART)
+        agents = os.path.join(_REPO_ROOT, "AGENTS.md")
+        if os.path.isfile(agents):
+            zf.write(agents, "intelligraph/AGENTS.md")
+    buf.seek(0)
+    return buf
+
+
+@app.route("/download/intelligraph")
+@app.route("/download/intelligraph-mcp")
 @app.route("/download/mcp-server")
-def download_mcp():
-    """Download the standalone MCP server script."""
-    mcp_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                            "mcp_server_standalone.py")
-    return send_file(mcp_path, as_attachment=True,
-                     download_name="mcp_server_standalone.py",
-                     mimetype="text/x-python")
+def download_intelligraph():
+    """The local tool (CLI + MCP server) as a zip: pure Python, no dependencies."""
+    return send_file(_package_zip(), as_attachment=True, download_name="intelligraph.zip",
+                     mimetype="application/zip")
 
 
 @app.route("/download/agent")
 def download_agent():
-    """Download the MCP agent guide (markdown)."""
-    agent_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent.md")
-    return send_file(agent_path, as_attachment=True,
-                     download_name="intelligraph-agent.md",
-                     mimetype="text/markdown")
-
-
-@app.route("/download/enforce-plugin")
-def download_enforce_plugin():
-    """Download the opencode enforcement plugin (JS)."""
-    plugin_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "intelligraph-enforce.js")
-    return send_file(plugin_path, as_attachment=True,
-                     download_name="intelligraph-enforce.js",
-                     mimetype="application/javascript")
-
-
-@app.route("/download/enforce-plugin-plan")
-def download_enforce_plugin_plan():
-    """Download the plan-gate enforcement plugin variant (JS)."""
-    plugin_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "intelligraph-enforce-plan.js")
-    return send_file(plugin_path, as_attachment=True,
-                     download_name="intelligraph-enforce-plan.js",
-                     mimetype="application/javascript")
-
-
-@app.route("/download/claude-hooks")
-def download_claude_hooks():
-    """Download the Claude Code PreToolUse hooks config (JSON)."""
-    hooks_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "claude-hooks.json")
-    return send_file(hooks_path, as_attachment=True,
-                     download_name="settings.json",
-                     mimetype="application/json")
-
-
-@app.route("/download/test-mcp")
-def download_test_mcp():
-    """Download the MCP connectivity test script."""
-    test_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_mcp_conn.py")
-    return send_file(test_path, as_attachment=True,
-                     download_name="test_mcp_conn.py",
-                     mimetype="text/x-python")
-
-
-@app.route("/download/graph-builder")
-def download_graph_builder():
-    """Download the graph builder EXE if built, otherwise the Python script."""
-    exe = os.path.join(DOWNLOADS, "graph-builder.exe")
-    if os.path.exists(exe):
-        return send_file(exe, as_attachment=True,
-                         download_name="graph-builder.exe")
-    # Fallback: send the Python script
-    py = os.path.join(os.path.dirname(os.path.abspath(__file__)), "graph_builder.py")
-    return send_file(py, as_attachment=True,
-                     download_name="graph_builder.py",
-                     mimetype="text/x-python")
-
-
-@app.route("/download/intelligraph-mcp")
-def download_intelligraph_mcp():
-    """Download the local MCP server as a zip with all dependencies.
-
-    Contains: intelligraph_mcp.py, crg_intelligence.py, semantic_planner.py,
-    models/all-MiniLM-L6-v2/ (embedding model for semantic search).
-    Extract to ~/.intelligraph/ and run.
-    """
-    import io, zipfile
-    backend_dir = os.path.dirname(os.path.abspath(__file__))
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        # MCP server script
-        zf.write(os.path.join(backend_dir, "intelligraph_mcp.py"), "intelligraph_mcp.py")
-        # CRG intelligence provider (same code as pod)
-        zf.write(os.path.join(backend_dir, "crg_intelligence.py"), "crg_intelligence.py")
-        # Semantic planner (encoder loader, uses bundled model)
-        zf.write(os.path.join(backend_dir, "semantic_planner.py"), "semantic_planner.py")
-        # Bundled MiniLM model (87MB, for semantic search)
-        model_dir = os.path.join(backend_dir, "models", "all-MiniLM-L6-v2")
-        if os.path.isdir(model_dir):
-            for root, dirs, files in os.walk(model_dir):
-                for f in files:
-                    full = os.path.join(root, f)
-                    arc = os.path.relpath(full, backend_dir)
-                    zf.write(full, arc)
-    buf.seek(0)
-    return send_file(buf, as_attachment=True,
-                     download_name="intelligraph_mcp.zip",
-                     mimetype="application/zip")
-
-
-@app.route("/download/setup-ps1")
-def download_setup_ps1():
-    """Download the PowerShell setup script."""
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "intelligraph-setup.ps1")
-    return send_file(path, as_attachment=True,
-                     download_name="intelligraph-setup.ps1",
-                     mimetype="text/plain")
-
-
-@app.route("/download/scout-agent")
-def download_scout_agent():
-    """Download the intelligraph-scout subagent markdown."""
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "intelligraph-scout.md")
-    return send_file(path, as_attachment=True,
-                     download_name="intelligraph-scout.md",
-                     mimetype="text/markdown")
+    """The short agent note (AGENTS.md) that tells a coding agent about the tools."""
+    return send_file(os.path.join(_REPO_ROOT, "AGENTS.md"), as_attachment=True,
+                     download_name="AGENTS.md", mimetype="text/markdown")
 
 
 @app.route("/projects/<int:pid>/sync")
 def project_sync(pid):
     """Download graph.db + graph.json + metadata as a zip for local MCP sync.
 
-    Auth handled by _sso_guard (same as /graph/ endpoints):
+    Auth handled by _sso_guard:
     - SSO off: no auth needed
     - SSO on: MCP token via X-MCP-Token header
     """
@@ -963,16 +882,24 @@ def project_sync(pid):
 
     crg_path = proj.get("crg_db_path")
     gf_path = proj.get("graphify_path")
+    import ig_bridge
+    ig_path = ig_bridge.resolve_index_path(pid, proj, ARTIFACTS_DIR)
+    has_crg = bool(crg_path and os.path.isfile(crg_path))
+    has_index = os.path.isfile(ig_path)
 
-    if not crg_path or not os.path.isfile(crg_path):
-        return jsonify({"error": "graph.db not available"}), 404
+    if not has_crg and not has_index:
+        return jsonify({"error": "nothing to sync yet - the project has not finished building"}), 404
 
     # Build zip in memory
     import io
     import zipfile
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.write(crg_path, "graph.db")
+        if has_index:
+            with tempfile.TemporaryDirectory() as tmp:
+                zf.write(ig_bridge.consistent_copy(ig_path, os.path.join(tmp, "intelligraph.db")), "intelligraph.db")
+        if has_crg:
+            zf.write(crg_path, "graph.db")
         if gf_path and os.path.isfile(gf_path):
             zf.write(gf_path, "graph.json")
         meta = {
@@ -995,7 +922,7 @@ def project_sync(pid):
     buf.seek(0)
 
     _vmsg("SYNC pid=%d - sending zip (graph.db=%s, graph.json=%s)", pid,
-          os.path.getsize(crg_path) if os.path.isfile(crg_path) else 0,
+          os.path.getsize(crg_path) if has_crg else 0,
           os.path.getsize(gf_path) if gf_path and os.path.isfile(gf_path) else 0)
     return send_file(buf, as_attachment=True,
                      download_name=f"intelligraph-sync-{pid}.zip",
@@ -1050,13 +977,9 @@ def _name_from_url(url):
 
 @app.route("/projects", methods=["GET"])
 def list_projects():
-    return jsonify([{"id": pid, "name": p.get("name"), "status": p.get("status"),
-                    "nodes": p.get("nodes", 0), "edges": p.get("edges", 0),
-                    "has_graphify": bool(p.get("graphify_data")),
-                    "has_crg": bool(p.get("crg_db_path") and os.path.exists(p.get("crg_db_path", ""))),
-                    "git_url": p.get("git_url", ""),
-                    "original_repo_dir": p.get("original_repo_dir", "")}
-                   for pid, p in _projects().items()])
+    return jsonify([{**_project_summary(pid, p), "git_url": p.get("git_url", ""),
+                     "original_repo_dir": p.get("original_repo_dir", "")}
+                    for pid, p in _projects().items()])
 
 
 # ── Git helpers ────────────────────────────────────────────────────
@@ -1076,6 +999,49 @@ def _git_auth_args(access_token=None):
 def _git_env():
     """Minimal git env - no token in here, just suppress interactive prompts."""
     return {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+
+
+_BRANCH_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._/\-]{0,199}$")
+
+
+def _valid_branch(name):
+    """A branch name that is safe to hand to git as an argument (it can never be read as an option)."""
+    return bool(name) and bool(_BRANCH_RE.match(name)) and ".." not in name and not name.endswith(("/", ".lock"))
+
+
+def _record_revision(proj, repo_dir, keep_branch=False):
+    """Remember which branch and commit the project's graphs and index are built from.
+
+    keep_branch: the caller already set proj["branch"] (after a fetch + reset the local HEAD
+    still carries the name of the branch that was cloned first, so it cannot be trusted)."""
+    try:
+        import ig_bridge                    # puts the repository root on sys.path
+        head = ig_bridge.git_head(repo_dir)
+        if not head:
+            return
+        if head.get("branch") and not (keep_branch and proj.get("branch")):
+            proj["branch"] = head["branch"]
+        proj["commit"] = head.get("commit", "")
+        r = subprocess.run(["git", "log", "-1", "--format=%cI%x09%s"], capture_output=True, text=True,
+                           timeout=10, cwd=repo_dir, env=_git_env())
+        if r.returncode == 0 and "\t" in r.stdout:
+            date, subject = r.stdout.strip().split("\t", 1)
+            proj["commit_date"], proj["commit_subject"] = date, subject[:200]
+        proj["built_at"] = datetime.now(timezone.utc).isoformat()
+    except Exception as e:
+        app.logger.warning("could not record revision: %s", e)
+
+
+def _project_summary(pid, p):
+    """What the UI needs to list a project."""
+    return {"id": pid, "name": p.get("name"), "status": p.get("status"),
+            "nodes": p.get("nodes", 0), "edges": p.get("edges", 0),
+            "has_graphify": bool(p.get("graphify_data")),
+            "has_crg": bool(p.get("crg_db_path") and os.path.exists(p.get("crg_db_path", ""))),
+            "workspace_type": p.get("workspace_type", "standard"),
+            "branch": p.get("branch", ""), "commit": p.get("commit", ""),
+            "commit_date": p.get("commit_date", ""), "commit_subject": p.get("commit_subject", ""),
+            "built_at": p.get("built_at", "")}
 
 
 def redact_secret(text, token=None):
@@ -1118,6 +1084,9 @@ def clone_project():
         if access_token is not None:
             access_token = access_token.strip() or None
         name = data.get("name") or _name_from_url(git_url)
+        clone_branch = (data.get("branch") or "").strip()
+        if clone_branch and not _valid_branch(clone_branch):
+            return jsonify({"error": "invalid_branch", "message": "That is not a valid branch name."}), 400
         pid = _next_pid()
         proj = {"name": name, "git_url": git_url, "status": "cloning", "nodes": 0, "edges": 0}
 
@@ -1208,8 +1177,9 @@ def clone_project():
             # ── Clone ──
             _vmsg("CLONE GIT pid=%d - git clone --depth 1 %s", pid, git_url)
             proj["status"] = "building"
-            r = subprocess.run(["git"] + git_auth + ["clone", "--depth", "1", clone_url, repo_dir],
-                             capture_output=True, text=True, timeout=120, env=git_env)
+            r = subprocess.run(["git"] + git_auth + ["clone", "--depth", "1"]
+                               + (["--branch", clone_branch] if clone_branch else []) + [clone_url, repo_dir],
+                               capture_output=True, text=True, timeout=120, env=git_env)
             if r.returncode != 0:
                 _vmsg("CLONE GIT FAIL pid=%d - rc=%d stderr=%s", pid, r.returncode, (r.stderr or "")[:200])
                 _projects().pop(pid, None)
@@ -1237,6 +1207,7 @@ def clone_project():
             def _build_job(pid=pid, proj=proj, repo_dir=repo_dir, uk=uk):
                 try:
                     _vmsg("BUILD START pid=%d - graphify + CRG", pid)
+                    _record_revision(proj, repo_dir)
                     _build_graphs(pid, proj, repo_dir, user_key=uk)
                     proj["status"] = "ready"
                     _save_project(pid, proj, uk=uk)
@@ -1256,29 +1227,11 @@ def clone_project():
                 _vmsg("BUILD QUEUED pid=%d - enqueued to build_queue", pid)
 
             # Return immediately - frontend polls /status until ready
-            return jsonify({
-                "id": pid,
-                "name": proj.get("name"),
-                "status": proj.get("status"),
-                "nodes": proj.get("nodes", 0),
-                "edges": proj.get("edges", 0),
-                "has_graphify": bool(proj.get("graphify_data")),
-                "has_crg": bool(proj.get("crg_db_path") and os.path.exists(proj.get("crg_db_path", ""))),
-                "workspace_type": proj.get("workspace_type", "standard"),
-            })
+            return jsonify(_project_summary(pid, proj))
 
         _projects()[pid] = proj
         # Return lightweight response - graph data is fetched separately via /graph-data
-        return jsonify({
-            "id": pid,
-            "name": proj.get("name"),
-            "status": proj.get("status"),
-            "nodes": proj.get("nodes", 0),
-            "edges": proj.get("edges", 0),
-            "has_graphify": bool(proj.get("graphify_data")),
-            "has_crg": bool(proj.get("crg_db_path") and os.path.exists(proj.get("crg_db_path", ""))),
-            "workspace_type": proj.get("workspace_type", "standard"),
-        })
+        return jsonify(_project_summary(pid, proj))
 
     except Exception as e:
         import traceback
@@ -1905,6 +1858,14 @@ def _relocate_artifacts(pid, proj, repo_dir):
         _vmsg("RELOCATE SKIP pid=%d - repo_dir missing or not a dir", pid)
         return
 
+    try:
+        import ig_bridge
+        ig_stats = ig_bridge.build_project_index(pid, proj, repo_dir, ARTIFACTS_DIR)
+        _vmsg("INDEX pid=%d - %s", pid, ig_stats)
+    except Exception as e:
+        app.logger.exception("intelligraph index build failed for project %s", pid)
+        _vmsg("INDEX FAILED pid=%d - %s", pid, e)
+
     _vmsg("RELOCATE START pid=%d - moving artifacts to %s", pid, ARTIFACTS_DIR)
     artifacts_proj_dir = os.path.join(ARTIFACTS_DIR, str(pid))
     os.makedirs(artifacts_proj_dir, exist_ok=True)
@@ -1963,7 +1924,10 @@ def pull_project(pid):
             return jsonify({"error": "not a cloned project (no git_url)"}), 400
 
         data = request.get_json(silent=True) or {}
-        target_branch = data.get("branch", "").strip()
+        # no branch given means "the latest of the branch this project is on", not the remote's default
+        target_branch = (data.get("branch") or "").strip() or (proj.get("branch") or "")
+        if target_branch and not _valid_branch(target_branch):
+            return jsonify({"error": "invalid_branch", "message": "That is not a valid branch name."}), 400
 
         _vmsg("PULL START pid=%d name=%s url=%s branch=%s", pid, proj.get("name"), git_url, target_branch or "(default)")
         proj["status"] = "pulling"
@@ -2026,7 +1990,8 @@ def pull_project(pid):
                 if any(p in err_lower for p in ("401", "403", "authentication", "access denied", "could not read", "authorization")):
                     return jsonify({"error": "token_expired_or_invalid", "message": "Your Bitbucket access token has expired or is invalid. Please update it."}), 401
                 return jsonify({"error": "pull_failed", "message": redact_secret(r.stderr[:500], access_token)}), 500
-            reset_ref = f"origin/{target_branch}" if target_branch else "origin/HEAD"
+            # a shallow single-branch clone has no origin/<other-branch>; what was just fetched is FETCH_HEAD
+            reset_ref = "FETCH_HEAD" if target_branch else "origin/HEAD"
             r = subprocess.run(["git", "reset", "--hard", reset_ref],
                              capture_output=True, text=True, timeout=60, env=git_env, cwd=repo_dir)
             if r.returncode != 0 and not target_branch:
@@ -2049,22 +2014,14 @@ def pull_project(pid):
         # Rebuild graphs (shared logic)
         _vmsg("PULL BUILD pid=%d - rebuilding graphs", pid)
         uk = _user_key()
+        _record_revision(proj, repo_dir, keep_branch=bool(target_branch))
         _build_graphs(pid, proj, repo_dir, user_key=uk)
 
         proj["status"] = "ready"
         _save_project(pid, proj)
         _projects()[pid] = proj
 
-        return jsonify({
-            "id": pid,
-            "name": proj.get("name"),
-            "status": proj.get("status"),
-            "nodes": proj.get("nodes", 0),
-            "edges": proj.get("edges", 0),
-            "has_graphify": bool(proj.get("graphify_data")),
-            "has_crg": bool(proj.get("crg_db_path") and os.path.exists(proj.get("crg_db_path", ""))),
-            "workspace_type": proj.get("workspace_type", "standard"),
-        })
+        return jsonify(_project_summary(pid, proj))
     except Exception as e:
         import traceback
         app.logger.warning("Pull error [%s]: %s\n%s", _user_key(), str(e)[:500], traceback.format_exc())
@@ -2100,18 +2057,33 @@ def project_branches(pid):
                 clone_url = f"https://x-token-auth:{access_token}@{host}/{path}"
             except (ValueError, IndexError):
                 pass
-        r = subprocess.run(["git"] + git_auth + ["ls-remote", "--heads", clone_url],
+        r = subprocess.run(["git"] + git_auth + ["ls-remote", "--symref", clone_url, "HEAD", "refs/heads/*"],
                          capture_output=True, text=True, timeout=30, env=_git_env())
         if r.returncode != 0:
             err_lower = (r.stderr or "").lower()
             if any(p in err_lower for p in ("401", "403", "authentication", "access denied", "could not read", "authorization")):
                 return jsonify({"error": "token_expired_or_invalid", "message": "Your Bitbucket access token has expired or is invalid."}), 401
             return jsonify({"error": "branch_list_failed", "message": redact_secret((r.stderr or "")[:500], access_token)}), 500
-        branches = []
+        heads, default = {}, ""
         for line in r.stdout.strip().split("\n"):
-            if "\trefs/heads/" in line:
-                branches.append(line.split("\trefs/heads/")[1])
-        return jsonify({"branches": sorted(branches), "current": proj.get("branch", "")})
+            if line.startswith("ref: refs/heads/") and line.endswith("\tHEAD"):
+                default = line[len("ref: refs/heads/"):].split("\t")[0]
+            elif "\trefs/heads/" in line:
+                sha, ref = line.split("\t", 1)
+                heads[ref[len("refs/heads/"):]] = sha
+        # a project cloned before branches were recorded sits on the default branch
+        current = proj.get("branch") or default
+        commit = proj.get("commit", "")
+        remote_sha = heads.get(current, "")
+        return jsonify({
+            "branches": sorted(heads), "heads": heads, "default": default,
+            "current": current, "current_commit": commit,
+            "commit_date": proj.get("commit_date", ""), "commit_subject": proj.get("commit_subject", ""),
+            "built_at": proj.get("built_at", ""),
+            # the remote branch has moved since this project was built
+            "update_available": bool(commit and remote_sha and remote_sha != commit),
+            "branch_deleted": bool(current and heads and current not in heads),
+        })
     except subprocess.TimeoutExpired:
         return jsonify({"error": "branch_list_timeout", "message": "Timed out listing branches."}), 504
     except Exception as e:
@@ -2122,11 +2094,7 @@ def get_project(pid):
     proj = _projects().get(pid) or _get_shared_project(pid)
     if not proj:
         return jsonify({"error": "project not found"}), 404
-    return jsonify({"id": pid, "name": proj.get("name"), "status": proj.get("status"),
-                    "nodes": proj.get("nodes", 0), "edges": proj.get("edges", 0),
-                    "has_graphify": bool(proj.get("graphify_data")),
-                    "has_crg": bool(proj.get("crg_db_path") and os.path.exists(proj.get("crg_db_path", ""))),
-                    "workspace_type": proj.get("workspace_type", "standard")})
+    return jsonify(_project_summary(pid, proj))
 
 
 @app.route("/projects/<int:pid>", methods=["PATCH"])
@@ -2280,7 +2248,7 @@ def create_mcp_token(pid):
     """Generate an MCP API token for a project. Requires SSO auth.
 
     The token is stored in the mcp_tokens table and allows the MCP
-    server to access /graph/ endpoints without a session cookie.
+    client to call /api/ endpoints and download the snapshot without a session cookie.
     Scoped per-project, revocable.
 
     On each generate, any previous token for this project (across ALL
@@ -2767,706 +2735,6 @@ body {
 
 
 
-def _get_graphify_path(proj):
-    """Return filesystem path to a project's graph.json, writing in-memory
-    data to a temp file for upload-based projects."""
-    # Relocated artifact (post-build cleanup)
-    gf_path = proj.get("graphify_path")
-    if gf_path and os.path.exists(gf_path):
-        return gf_path
-    # Original repo_dir location (if repo not yet deleted)
-    repo_dir = proj.get("repo_dir")
-    if repo_dir:
-        gf = os.path.join(repo_dir, "graphify-out", "graph.json")
-        if os.path.exists(gf):
-            return gf
-    # Upload-based: write cached graphify_data to temp file
-    gf_data = proj.get("graphify_data")
-    if gf_data:
-        tmp = f"{TEMP_DIR}/intelligraph-gf-{_user_key()}-{proj.get('id', 'unknown')}.json"
-        with open(tmp, "w") as f:
-            json.dump(gf_data, f)
-        return tmp
-    return None
-
-
-@app.route("/graph/retrieve-context", methods=["POST"])
-def graph_retrieve_context():
-    """Backend-owned retrieval endpoint (Nx-aware).
-    
-    Frontend sends only { prompt, project_id }.
-    Backend performs intent detection, file selection, context assembly.
-    """
-    data = request.get_json(force=True) or {}
-    prompt = (data.get("prompt") or "").strip()
-    project_id = data.get("project_id")
-    if not prompt:
-        return jsonify({"context": "", "files": [], "strategy": "no_prompt", "plan": {}}), 200
-
-    proj = (_projects().get(project_id) or _get_shared_project(project_id)) if project_id else None
-    if not proj:
-        _vmsg("RETRIEVE SKIP pid=%s - project not found", project_id)
-        return jsonify({"context": "", "files": [], "strategy": "no_project", "plan": {}}), 200
-
-    # Ensure id + user_key are set so downstream modules (retriever sparse fetch) can load tokens
-    proj["id"] = project_id
-    proj["_user_key"] = _user_key()
-
-    _vmsg("RETRIEVE START pid=%s prompt=%s", project_id, prompt[:100])
-    from retrieval import retrieve_context
-    # Optional tuning overrides (used by tune.py sweep)
-    overrides = {}
-    for k in ("file_count", "crg_ratio", "depth"):
-        v = request.args.get(k) or data.get(k)
-        if v is not None:
-            try:
-                overrides[k] = int(v) if k != "crg_ratio" else float(v)
-            except (ValueError, TypeError):
-                pass
-    # Resolution % — scales the context budget (merger DEFAULT_TOKEN_BUDGET).
-    # 100 = full budget (12000 chars), 25 = quarter (3000 chars). Floor at 2000.
-    rpct = data.get("resolution_pct")
-    if rpct is not None:
-        try:
-            overrides["resolution_pct"] = max(1, min(100, int(rpct)))
-        except (ValueError, TypeError):
-            pass
-    try:
-        result = retrieve_context(proj, prompt, overrides=overrides if overrides else None)
-        _vmsg("RETRIEVE DONE pid=%s strategy=%s files=%d context_len=%d",
-               project_id, result.get("strategy", "?"),
-               len(result.get("files", [])),
-               len(result.get("context", "")))
-    except Exception as e:
-        _vmsg("RETRIEVE ERROR pid=%s - %s", project_id, str(e)[:300])
-        app.logger.warning("retrieve_context failed: %s", e, exc_info=True)
-        result = {"context": "", "files": [], "strategy": "retrieval_error", "plan": {},
-                  "matched_nodes": [], "context_stats": {"error": str(e)[:200]}}
-    return jsonify(result)
-
-
-@app.route("/graph/crg", methods=["POST"])
-def graph_crg():
-    """Direct CRG intelligence endpoint for MCP server and external tools.
-
-    Body: { project_id, mode, query, embedding_weight, max_hops, max_nodes, max_tokens, snippet_chars }
-    mode: "search" | "semantic" | "hybrid" | "architecture" | "impact" | "flows" | "traverse" | "snippets" | "rationale"
-    query: symbol name or search text
-
-    Returns structured CRG data (symbols, communities, blast-radius, flows, subgraphs, snippets, rationale).
-    """
-    data = request.get_json(force=True) or {}
-    project_id = data.get("project_id")
-    mode = data.get("mode", "search")
-    query = (data.get("query") or "").strip()
-    near = (data.get("near") or "").strip()
-
-    if not project_id:
-        return jsonify({"error": "project_id required"}), 400
-
-    proj = (_projects().get(project_id) or _get_shared_project(project_id)) if project_id else None
-    if not proj:
-        return jsonify({"error": "project not found"}), 404
-    proj["id"] = project_id
-
-    try:
-        from crg_intelligence import get_providers
-        providers = get_providers(proj)
-        if not providers:
-            return jsonify({"error": "CRG not available for this project", "results": []}), 200
-
-        provider = providers[0]
-        if mode == "search":
-            results = provider.search(query, max_results=20, near=near)
-        elif mode == "semantic":
-            results = provider.semantic_search(query, max_results=20)
-        elif mode == "hybrid":
-            ew = float(data.get("embedding_weight", 0.4))
-            results = provider.hybrid_search(query, max_results=20, embedding_weight=ew, near=near)
-            # NOTE: DB snippet enrichment removed — MCP is a navigator, not a
-            # content provider. Results now carry line_start/line_end so the
-            # MCP server can tell the agent WHERE to read (file:start-end).
-            # The agent uses its built-in Read tool with offset/limit.
-        elif mode == "architecture":
-            results = provider.architecture()
-        elif mode == "impact":
-            results = provider.impact(query)
-        elif mode == "flows":
-            results = provider.flows(query)
-        elif mode == "traverse":
-            max_hops = int(data.get("max_hops", 2))
-            max_nodes = int(data.get("max_nodes", 30))
-            max_tokens = int(data.get("max_tokens", 400))
-            results = provider.traverse(query, max_hops=max_hops, max_nodes=max_nodes, max_tokens=max_tokens)
-        elif mode == "snippets":
-            names = data.get("node_names", [query] if query else [])
-            max_chars = int(data.get("snippet_chars", 500))
-            results = provider.get_snippets(names, max_chars=max_chars)
-        elif mode == "rationale":
-            results = provider.get_rationale(query)
-        else:
-            return jsonify({"error": f"unknown mode: {mode}"}), 400
-
-        _vmsg("CRG ENDPOINT: pid=%s mode=%s query=%s -> %d results", project_id, mode, query[:50], len(results) if isinstance(results, list) else len(results.keys()))
-        return jsonify({"mode": mode, "query": query, "results": results})
-    except Exception as e:
-        _vmsg("CRG ENDPOINT ERROR: %s", str(e)[:300])
-        app.logger.warning("graph_crg failed: %s", e, exc_info=True)
-        return jsonify({"error": str(e)[:200]}), 500
-
-
-# ── Graph traversal endpoints (lightweight, always-fresh) ───────────
-
-_JUNK_PATH_PATTERNS = [
-    "/build/", "/bundle/", "/devtools/", "/dist/", "/out/",
-    ".min.js", ".chunk.js", ".bundle.js", ".pack.js",
-    "/generated/", "/codegen/", "/__generated__/",
-    ".ngfactory.ts", "redux-dev-tools", "build-resources",
-]
-
-
-def _is_junk_path(fp):
-    if not fp:
-        return True
-    lower = fp.lower() if isinstance(fp, str) else ""
-    return any(p in lower for p in _JUNK_PATH_PATTERNS)
-
-
-@app.route("/graph/node", methods=["GET"])
-def graph_node():
-    """Get node details + neighbors from graph.json + CRG metadata.
-
-    Query params: project_id, name, depth (1-3, default 1),
-                  include_rationale (default true), include_snippets (default false)
-    """
-    project_id = request.args.get("project_id", type=int)
-    name = request.args.get("name", "").strip()
-    depth = min(3, max(1, request.args.get("depth", 1, type=int)))
-    include_rationale = request.args.get("include_rationale", "true").lower() != "false"
-    include_snippets = request.args.get("include_snippets", "false").lower() == "true"
-    if not project_id or not name:
-        return jsonify({"error": "project_id and name required"}), 400
-
-    proj = _projects().get(project_id) or _get_shared_project(project_id)
-    if not proj:
-        return jsonify({"error": "project not found"}), 404
-
-    gf = proj.get("graphify_data")
-    if not gf:
-        return jsonify({"error": "no graph data"}), 200
-
-    nodes = gf.get("nodes", [])
-    links = gf.get("links", [])
-    name_lower = name.lower()
-
-    # Find node: exact match first, then substring
-    matched = None
-    for n in nodes:
-        for key in (n.get("id"), n.get("label"), n.get("qualified_name")):
-            if key and key.lower() == name_lower:
-                matched = n
-                break
-        if matched:
-            break
-    if not matched:
-        for n in nodes:
-            for key in (n.get("id"), n.get("label"), n.get("qualified_name")):
-                if key and name_lower in key.lower():
-                    matched = n
-                    break
-            if matched:
-                break
-
-    if not matched:
-        return jsonify({"node": None, "neighbors": []}), 200
-
-    node_id = matched.get("id") or matched.get("label")
-    node_label = matched.get("label") or node_id
-    source_file = matched.get("source_file") or ""
-
-    # CRG enrichment (signature, is_test, line_start, line_end)
-    crg_meta = {}
-    crg_path = proj.get("crg_db_path")
-    if crg_path and os.path.exists(crg_path):
-        try:
-            import sqlite3 as _sqlite3
-            conn = _sqlite3.connect(f"file:{crg_path}?mode=ro", uri=True)
-            conn.row_factory = _sqlite3.Row
-            rows = conn.execute(
-                "SELECT name, kind, signature, is_test, community_id, "
-                "line_start, line_end FROM nodes WHERE name = ? OR qualified_name = ? LIMIT 5",
-                (node_label, node_label)
-            ).fetchall()
-            if rows:
-                r = rows[0]
-                crg_meta = {
-                    "kind": r["kind"], "signature": r["signature"] or "",
-                    "is_test": bool(r["is_test"]), "community_id": r["community_id"],
-                    "line_start": r["line_start"] or 0,
-                    "line_end": r["line_end"] or 0,
-                }
-            conn.close()
-        except Exception:
-            pass
-
-    # Build 1-hop neighbors from links
-    neighbors = []
-    for l in links:
-        src = l.get("source") or l.get("from")
-        tgt = l.get("target") or l.get("to")
-        edge_type = l.get("type") or l.get("kind") or "link"
-        confidence = l.get("confidence", "")
-        if src == node_id or src == node_label:
-            # Outgoing edge — this node calls/uses/imports the target
-            tgt_node = None
-            for n in nodes:
-                if (n.get("id") or n.get("label")) == tgt:
-                    tgt_node = n
-                    break
-            tgt_file = (tgt_node or {}).get("source_file", "")
-            if not _is_junk_path(tgt_file):
-                neighbors.append({
-                    "name": tgt, "edge": edge_type, "direction": "outgoing",
-                    "confidence": confidence, "file": tgt_file,
-                })
-        elif tgt == node_id or tgt == node_label:
-            # Incoming edge — something calls/uses/imports this node
-            src_node = None
-            for n in nodes:
-                if (n.get("id") or n.get("label")) == src:
-                    src_node = n
-                    break
-            src_file = (src_node or {}).get("source_file", "")
-            if not _is_junk_path(src_file):
-                neighbors.append({
-                    "name": src, "edge": edge_type, "direction": "incoming",
-                    "confidence": confidence, "file": src_file,
-                })
-
-    # Degree = total neighbors
-    degree = len(neighbors)
-
-    # Batch CRG line range lookup for all neighbors — gives the MCP server
-    # file:start-end ranges so the agent can Read with offset/limit instead
-    # of reading whole files.
-    if crg_path and os.path.exists(crg_path) and neighbors:
-        try:
-            import sqlite3 as _sqlite3
-            _nconn = _sqlite3.connect(f"file:{crg_path}?mode=ro", uri=True)
-            _nconn.row_factory = _sqlite3.Row
-            neighbor_names = [n["name"] for n in neighbors if n.get("name")]
-            if neighbor_names:
-                placeholders = ",".join("?" * len(neighbor_names))
-                _nrows = _nconn.execute(
-                    f"SELECT name, line_start, line_end FROM nodes "
-                    f"WHERE name IN ({placeholders})",
-                    neighbor_names
-                ).fetchall()
-                _line_map = {r["name"]: (r["line_start"] or 0, r["line_end"] or 0) for r in _nrows}
-                for n in neighbors:
-                    ls_le = _line_map.get(n["name"])
-                    if ls_le:
-                        n["line_start"] = ls_le[0]
-                        n["line_end"] = ls_le[1]
-            _nconn.close()
-        except Exception:
-            pass
-
-    # Community from graphify
-    community = matched.get("community") or matched.get("community_id")
-
-    result = {
-        "node": {
-            "name": node_label,
-            "id": node_id,
-            "file": source_file,
-            "kind": crg_meta.get("kind") or matched.get("file_type") or "unknown",
-            "community": community,
-            "degree": degree,
-            "signature": crg_meta.get("signature", ""),
-            "is_test": crg_meta.get("is_test", False),
-            "line_start": crg_meta.get("line_start", 0),
-            "line_end": crg_meta.get("line_end", 0),
-        },
-        "neighbors": neighbors[:30],
-    }
-
-    # Multi-hop: when depth > 1, also get CRG-based subgraph
-    if depth > 1 and crg_path and os.path.exists(crg_path):
-        try:
-            from crg_intelligence import get_providers
-            proj["id"] = project_id
-            providers = get_providers(proj)
-            if providers:
-                provider = providers[0]
-                subgraph = provider.traverse(node_label, max_hops=depth, max_nodes=30, max_tokens=400)
-                result["subgraph"] = subgraph
-        except Exception:
-            pass
-
-    # Rationale notes (from graphify rationale_for edges)
-    if include_rationale:
-        try:
-            rationale_nodes = {n.get("id") or n.get("label"): n for n in nodes if n.get("file_type") == "rationale"}
-            if rationale_nodes:
-                rationale = []
-                for l in links:
-                    src = l.get("source") or l.get("from")
-                    tgt = l.get("target") or l.get("to")
-                    rel = l.get("type") or l.get("kind") or ""
-                    rn = None
-                    if src == node_id and rel == "rationale_for" and tgt in rationale_nodes:
-                        rn = rationale_nodes[tgt]
-                    elif tgt == node_id and rel == "rationale_for" and src in rationale_nodes:
-                        rn = rationale_nodes[src]
-                    if rn:
-                        text = rn.get("label") or rn.get("id") or ""
-                        if text:
-                            rationale.append({
-                                "text": text[:500],
-                                "confidence": l.get("confidence", ""),
-                                "source_file": rn.get("source_file", ""),
-                            })
-                if rationale:
-                    result["rationale"] = rationale
-        except Exception:
-            pass
-
-    # Source code snippets (from CRG node_snippets table)
-    # Get snippets for ALL subgraph nodes (up to 15), not just target + top 5
-    if include_snippets and crg_path and os.path.exists(crg_path):
-        try:
-            from crg_intelligence import get_providers
-            proj["id"] = project_id
-            providers = get_providers(proj)
-            if providers:
-                provider = providers[0]
-                # Collect all node names from subgraph + neighbors + target
-                snippet_names = [node_label]
-                if result.get("subgraph"):
-                    for sn in result["subgraph"].get("nodes", []):
-                        if sn.get("name") and sn["name"] not in snippet_names:
-                            snippet_names.append(sn["name"])
-                for n in neighbors:
-                    if n.get("name") and n["name"] not in snippet_names:
-                        snippet_names.append(n["name"])
-                snippets = provider.get_snippets(snippet_names[:15], max_chars=500)
-                if snippets:
-                    result["snippets"] = snippets
-        except Exception:
-            pass
-
-    # Build reading plan: group subgraph + neighbors by file, list symbols to look for
-    # This tells the LLM WHAT to read (which files, which symbols) instead of
-    # reading 15 files blindly with local_files.
-    try:
-        file_symbols = {}
-        # Add target
-        if source_file:
-            file_symbols.setdefault(source_file, {"symbols": set(), "edges": set()})
-            file_symbols[source_file]["symbols"].add(node_label)
-        # Add subgraph nodes
-        if result.get("subgraph"):
-            for sn in result["subgraph"].get("nodes", []):
-                fp = sn.get("file", "")
-                nm = sn.get("name", "")
-                if fp and nm:
-                    if not _is_junk_path(fp) and not _is_test_path(fp):
-                        file_symbols.setdefault(fp, {"symbols": set(), "edges": set()})
-                        file_symbols[fp]["symbols"].add(nm)
-        # Add neighbors
-        for n in neighbors:
-            fp = n.get("file", "")
-            nm = n.get("name", "")
-            if fp and nm:
-                if not _is_junk_path(fp) and not _is_test_path(fp):
-                    file_symbols.setdefault(fp, {"symbols": set(), "edges": set()})
-                    file_symbols[fp]["symbols"].add(nm)
-        # Convert to list
-        reading_plan = []
-        for fp, info in sorted(file_symbols.items(), key=lambda x: -len(x[1]["symbols"])):
-            reading_plan.append({
-                "file": fp,
-                "symbols": sorted(info["symbols"])[:8],
-            })
-        if reading_plan:
-            result["reading_plan"] = reading_plan
-    except Exception:
-        pass
-
-    return jsonify(result)
-
-
-@app.route("/graph/path", methods=["GET"])
-def graph_path():
-    """Shortest path between two nodes via BFS on graph.json links."""
-    project_id = request.args.get("project_id", type=int)
-    src_name = request.args.get("from", "").strip()
-    dst_name = request.args.get("to", "").strip()
-    if not project_id or not src_name or not dst_name:
-        return jsonify({"error": "project_id, from, and to required"}), 400
-
-    proj = _projects().get(project_id) or _get_shared_project(project_id)
-    if not proj:
-        return jsonify({"error": "project not found"}), 404
-
-    gf = proj.get("graphify_data")
-    if not gf:
-        return jsonify({"error": "no graph data"}), 200
-
-    nodes = gf.get("nodes", [])
-    links = gf.get("links", [])
-
-    # Build adjacency list
-    adj = {}
-    node_lookup = {}
-    for n in nodes:
-        nid = n.get("id") or n.get("label")
-        if nid:
-            adj.setdefault(nid, [])
-            node_lookup[nid] = n
-            node_lookup[nid.lower()] = n
-
-    for l in links:
-        src = l.get("source") or l.get("from")
-        tgt = l.get("target") or l.get("to")
-        if src and tgt:
-            adj.setdefault(src, []).append((tgt, l))
-            adj.setdefault(tgt, []).append((src, l))
-
-    # Resolve source and target (exact, then substring)
-    src_id = None
-    dst_id = None
-    src_lower = src_name.lower()
-    dst_lower = dst_name.lower()
-    for nid in node_lookup:
-        if nid.lower() == src_lower:
-            src_id = [k for k in node_lookup if k.lower() == src_lower][0]
-            break
-    if not src_id:
-        for nid, n in node_lookup.items():
-            label = (n.get("label") or "").lower()
-            if src_lower in label or src_lower in nid.lower():
-                src_id = nid
-                break
-    for nid in node_lookup:
-        if nid.lower() == dst_lower:
-            dst_id = [k for k in node_lookup if k.lower() == dst_lower][0]
-            break
-    if not dst_id:
-        for nid, n in node_lookup.items():
-            label = (n.get("label") or "").lower()
-            if dst_lower in label or dst_lower in nid.lower():
-                dst_id = nid
-                break
-
-    if not src_id or not dst_id:
-        return jsonify({"path": [], "hops": 0, "error": "node not found"}), 200
-
-    # BFS
-    from collections import deque
-    visited = {src_id}
-    queue = deque([(src_id, [(src_id, None)])])
-    while queue:
-        current, path = queue.popleft()
-        if current == dst_id:
-            result_path = []
-            for nid, edge_link in path:
-                n = node_lookup.get(nid, {})
-                fp = n.get("source_file", "")
-                entry = {"name": n.get("label") or nid, "file": fp}
-                if edge_link:
-                    entry["edge"] = edge_link.get("type") or edge_link.get("kind") or "link"
-                result_path.append(entry)
-            return jsonify({"path": result_path, "hops": len(result_path) - 1})
-        for neighbor, edge_link in adj.get(current, []):
-            if neighbor not in visited:
-                visited.add(neighbor)
-                queue.append((neighbor, path + [(neighbor, edge_link)]))
-
-    return jsonify({"path": [], "hops": 0, "error": "no path found"}), 200
-
-
-@app.route("/graph/communities", methods=["GET"])
-def graph_communities():
-    """List communities from graph.json with key nodes."""
-    project_id = request.args.get("project_id", type=int)
-    if not project_id:
-        return jsonify({"error": "project_id required"}), 400
-
-    proj = _projects().get(project_id) or _get_shared_project(project_id)
-    if not proj:
-        return jsonify({"error": "project not found"}), 404
-
-    gf = proj.get("graphify_data")
-    if not gf:
-        return jsonify([]), 200
-
-    nodes = gf.get("nodes", [])
-    links = gf.get("links", [])
-
-    # Group nodes by community
-    communities = {}
-    for n in nodes:
-        cid = n.get("community") or n.get("community_id")
-        if cid is None:
-            continue
-        communities.setdefault(cid, []).append(n)
-
-    # Build degree scores
-    degree = {}
-    for l in links:
-        for key in (l.get("source"), l.get("target"), l.get("from"), l.get("to")):
-            if key:
-                degree[key] = degree.get(key, 0) + 1
-
-    result = []
-    for cid, cnodes in sorted(communities.items(), key=lambda x: -len(x[1])):
-        # Key nodes = top 3 by degree
-        key_nodes = sorted(cnodes, key=lambda n: -degree.get(n.get("id") or n.get("label"), 0))[:3]
-        key_nodes_list = [
-            {"name": n.get("label") or n.get("id"), "file": n.get("source_file", ""),
-             "degree": degree.get(n.get("id") or n.get("label"), 0)}
-            for n in key_nodes if not _is_junk_path(n.get("source_file", ""))
-        ]
-        # Dominant language
-        langs = {}
-        for n in cnodes:
-            ft = n.get("file_type") or ""
-            if ft:
-                langs[ft] = langs.get(ft, 0) + 1
-        dominant = max(langs, key=langs.get) if langs else "unknown"
-
-        result.append({
-            "id": cid,
-            "name": f"Community {cid}",
-            "size": len(cnodes),
-            "key_nodes": key_nodes_list,
-            "dominant_language": dominant,
-        })
-
-    return jsonify(result[:20])
-
-
-def _build_system_prompt(intent: str) -> str:
-    """Build LLM system prompt tailored to the question intent.
-
-    The intent is detected by planner.detect_intent() and flows through
-    retrieval_strategy. Different question types need different answer
-    structures — an architecture question shouldn't dump code, and an
-    implementation question shouldn't skip it.
-    """
-    base = (
-        "You are an expert software architect helping a developer understand a codebase.\n"
-        "Do not invent files, functions, imports, or APIs.\n"
-        "Answer based on what you have -- do not declare context insufficient.\n\n"
-    )
-
-    if intent == "architecture":
-        return base + (
-            "Answer in this structure:\n"
-            "## Summary\n"
-            "2-3 sentences on what the project is and its overall shape.\n\n"
-            "## Architecture\n"
-            "The major layers/components and how they connect. Include:\n"
-            "- Layers: what are the major subsystems and what is each responsible for\n"
-            "- Hubs: high-degree nodes that everything touches (name them)\n"
-            "- Communities: tightly-coupled groups of symbols that work together\n"
-            "- Dependencies: how the layers depend on each other\n"
-            "Use the community data and neighbor data from the context. "
-            "Describe structure, not implementation.\n\n"
-            "## Key Files\n"
-            "One file per major component, with its role (hub / connector / leaf) "
-            "and what it does in 1-2 sentences.\n\n"
-            "## References\n"
-            "- `path/to/file.py` -- what it does\n\n"
-            "Avoid code snippets unless absolutely necessary to illustrate a "
-            "structural point. Architecture is higher-level than implementation. "
-            "If you find yourself wanting to show code, describe what the code "
-            "does in prose instead.\n"
-            "Do not give one-line answers. Be thorough on the structure.\n"
-        )
-
-    if intent == "impact":
-        return base + (
-            "Answer in this structure:\n"
-            "## Summary\n"
-            "2-3 sentences on what would be affected by changing the target.\n\n"
-            "## Affected Files\n"
-            "List the affected files with their depth (direct = depth 1, indirect "
-            "= depth 2+) and risk level (high / medium / low based on the score). "
-            "Group by depth. Explain WHY each file is affected (caller? callee? "
-            "importer?).\n\n"
-            "## Recommendations\n"
-            "What to check, what tests to run, what to be careful about.\n\n"
-            "## References\n"
-            "- `path/to/file.py` -- why it's affected\n\n"
-            "Avoid code snippets unless absolutely necessary. Focus on the "
-            "blast radius: which files, why, and how deep.\n"
-        )
-
-    if intent == "coverage":
-        return base + (
-            "Answer in this structure:\n"
-            "## Summary\n"
-            "2-3 sentences on what was found.\n\n"
-            "## Files Found\n"
-            "List every relevant file with a one-line description of what it does "
-            "and why it matches the query. Group by category if useful (e.g. "
-            "tests / implementation / config).\n\n"
-            "## References\n"
-            "- `path/to/file.py` -- what it does\n\n"
-            "Avoid code snippets. This is a find-all question — the user wants "
-            "the complete list of relevant files, not implementations.\n"
-        )
-
-    if intent == "nx_architecture":
-        return base + (
-            "Answer in this structure:\n"
-            "## Summary\n"
-            "2-3 sentences on the workspace shape.\n\n"
-            "## Workspace Structure\n"
-            "The projects, their dependencies, and how they're organized. "
-            "Include: project names, what each does, dependency graph between "
-            "them, and which are affected by changes.\n\n"
-            "## References\n"
-            "- `path/to/project.json` -- what it does\n\n"
-            "Avoid code snippets. Describe the workspace structure.\n"
-        )
-
-    if intent == "how_works":
-        return base + (
-            "Answer in this structure:\n"
-            "## Summary\n"
-            "2-3 sentences answering the question directly.\n\n"
-            "## Explanation\n"
-            "Detailed walk-through of the logic. Why, not just what. Trace the "
-            "flow step by step, naming the functions/files involved.\n\n"
-            "## Code\n"
-            "Include a focused code snippet showing the flow — not a full dump. "
-            "Trim to the relevant lines only.\n\n"
-            "## References\n"
-            "- `path/to/file.py` -- what it does\n\n"
-            "Do not give one-line answers. Be thorough.\n"
-        )
-
-    # what_is and default — balanced prompt
-    return base + (
-        "Answer in this structure:\n"
-        "## Summary\n"
-        "2-3 sentences answering the question directly.\n\n"
-        "## Explanation\n"
-        "Detailed walk-through of the logic. Why, not just what.\n\n"
-        "## Code\n"
-        "Include code snippets when the question is about implementation. "
-        "For coverage, find-all, or architecture questions, list the relevant "
-        "files and explain what they do -- code is not always needed.\n\n"
-        "## References\n"
-        "- `path/to/file.py` -- what it does\n\n"
-        "Do not give one-line answers. Be thorough.\n"
-    )
-
-
 @app.route("/api/v1/projects/<int:pid>/completions", methods=["POST"])
 def project_completions(pid):
     """Stateless completion endpoint for n8n/external automation + web chat.
@@ -3479,15 +2747,15 @@ def project_completions(pid):
         {
             "prompt": "Show me code",
             "conversation_history": [     # optional, last N messages for follow-up context
-                {"role": "user", "content": "How to add entities to map"},
-                {"role": "assistant", "content": "To add entities, modify..."}
+                {"role": "user", "content": "How does login work"},
+                {"role": "assistant", "content": "Login is handled by..."}
             ],
             "include_context": true,       # default true; retrieve project context
             "llm_url": "...",              # optional, falls back to INTELLIGRAPH_LLM_URL env
             "llm_token": "...",            # optional, falls back to INTELLIGRAPH_LLM_TOKEN env
             "model": "Qwen/Qwen3.6-27B-FP8",   # optional, falls back to INTELLIGRAPH_LLM_MODEL env
-            "max_tokens": 4096,            # optional, default 4096
-            "resolution_pct": 100          # optional, 1-100, scales context budget
+            "max_tokens": 2048,            # optional, default 2048
+            "resolution_pct": 100          # optional, 1-200, scales the evidence budget (100 = ~2,200 tokens)
         }
 
     Response:
@@ -3521,11 +2789,10 @@ def project_completions(pid):
     # The generator runs after the request context is torn down, so we can't call
     # _user_key(), _get_auto_tuned_weight(), or _db_conn() inside it.
     uk = _user_key()
-    auto_weight = _get_auto_tuned_weight(pid, 0.4)
     conn = _db_conn()
 
     return Response(
-        _stream_completions(pid, proj, data, prompt, uk=uk, auto_weight=auto_weight, conn=conn),
+        _stream_completions(pid, proj, data, prompt, uk=uk, conn=conn),
         mimetype="application/x-ndjson",
         headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"},
     )
@@ -3534,10 +2801,14 @@ def project_completions(pid):
 def _stream_completions(pid, proj, data, prompt, uk="", auto_weight=0.4, conn=None):
     """Generator that yields NDJSON progress events + final answer.
 
-    Each yield is a JSON object on its own line:
-      {"type":"progress","step":"search","message":"Searching code graph..."}
+      {"type":"progress","step":"search","message":"Searching the code index..."}
       {"type":"answer","answer":"...","intent":"...",...}
       {"type":"error","step":"...","error":"..."}
+
+    Context comes from the project's intelligraph index as a small evidence
+    pack (see intelligraph/chat.py): the question's subject is located first,
+    and only that code is sent, with a prompt that asks for a short, cited
+    answer. `resolution_pct` scales the evidence budget (100 = 2,200 tokens).
     """
     def yield_progress(step, message):
         return json.dumps({"type": "progress", "step": step, "message": message}) + "\n"
@@ -3547,416 +2818,92 @@ def _stream_completions(pid, proj, data, prompt, uk="", auto_weight=0.4, conn=No
         payload.update(extra)
         return json.dumps(payload) + "\n"
 
-    conversation_history = data.get("conversation_history") or []
-    retrieval_query = prompt
+    import ig_bridge
+    from intelligraph import chat as ig_chat
 
+    conversation_history = data.get("conversation_history") or []
     include_context = data.get("include_context")
     if include_context is None:
         include_context = True
-    retrieved = ""
-    retrieved_files = []
-    context_stats = {}
-    matched_nodes = []
-    retrieval_strategy = "planner"
 
-    # LLM provider
     llm_url = (data.get("llm_url") or os.environ.get("INTELLIGRAPH_LLM_URL") or "").strip().rstrip("/")
     llm_token = data.get("llm_token") or os.environ.get("INTELLIGRAPH_LLM_TOKEN") or ""
     model = data.get("model") or os.environ.get("INTELLIGRAPH_LLM_MODEL") or "Qwen/Qwen3.6-27B-FP8"
-    max_tokens = int(data.get("max_tokens") or 4096)
+    # the model's context window: evidence, history and the answer limit are all sized from it
+    try:
+        context = max(2048, min(int(data.get("context_tokens") or ig_chat.context_tokens()), 1_000_000))
+    except (TypeError, ValueError):
+        context = ig_chat.context_tokens()
+    try:
+        max_tokens = max(64, min(int(data.get("max_tokens") or 2048), 8192))
+    except (TypeError, ValueError):
+        max_tokens = 2048
 
     if not llm_url:
         yield yield_error("init", "llm_url required")
         return
-
     host = urlparse(llm_url).hostname
     if host not in ALLOWED_LLM_HOSTS:
         yield yield_error("init", "LLM provider not allowed")
         return
-
-    # ── Lightweight intent routing ──
-    if include_context and proj.get("graphify_data"):
-        try:
-            yield yield_progress("intent", "Analyzing your question...")
-            from planner import detect_intent
-            intent_info = detect_intent(prompt)
-            intent = intent_info.get("intent", "what_is")
-            target = intent_info.get("target", prompt[:80])
-            retrieval_strategy = intent
-
-            if intent in ("what_is", "coverage") and target:
-                embedding_weight = float(data.get("embedding_weight", auto_weight))
-                snippet_chars = int(data.get("snippet_chars", 800))
-                traversal_depth = int(data.get("traversal_depth", 1))
-
-                yield yield_progress("search", "Searching code graph...")
-                gf = proj["graphify_data"]
-                nodes = gf.get("nodes", [])
-                links = gf.get("links", [])
-                target_lower = target.lower().strip()
-
-                matched_node = None
-                for n in nodes:
-                    for key in (n.get("id"), n.get("label"), n.get("qualified_name")):
-                        if key and key.lower() == target_lower:
-                            matched_node = n
-                            break
-                    if matched_node:
-                        break
-                if not matched_node:
-                    for n in nodes:
-                        label = (n.get("label") or "").lower()
-                        if target_lower in label:
-                            matched_node = n
-                            break
-
-                if not matched_node and proj.get("crg_db_path"):
-                    try:
-                        from crg_intelligence import get_providers
-                        proj["id"] = pid
-                        providers = get_providers(proj)
-                        if providers:
-                            provider = providers[0]
-                            sem_results = provider.hybrid_search(target, max_results=5, embedding_weight=embedding_weight)
-                            for sr in sem_results:
-                                sem_name = sr.get("name", "")
-                                if sem_name:
-                                    for n in nodes:
-                                        for key in (n.get("id"), n.get("label"), n.get("qualified_name")):
-                                            if key and key.lower() == sem_name.lower():
-                                                matched_node = n
-                                                break
-                                        if matched_node:
-                                            break
-                                if matched_node:
-                                    break
-
-                            # CRG direct fallback: hybrid_search found results
-                            # in CRG but they're not in graphify (post-processed
-                            # nodes: type aliases, const objects, etc.). Build
-                            # context directly from CRG instead of falling to
-                            # the heavy pipeline.
-                            if not matched_node and sem_results:
-                                crg_best = sem_results[0]
-                                crg_name = crg_best.get("name", target)
-                                crg_file = crg_best.get("file_path", "")
-                                crg_kind = crg_best.get("kind", "Symbol")
-
-                                neighbors_raw = []
-                                try:
-                                    fc = provider.fast_connections(crg_name)
-                                    for e in fc.get("edges", []):
-                                        if e.get("target") == crg_name:
-                                            neighbors_raw.append(
-                                                f"  <- {e.get('source','?')} ({e.get('type','link')}) -- {e.get('source_file','')}")
-                                        elif e.get("source") == crg_name:
-                                            neighbors_raw.append(
-                                                f"  -> {e.get('target','?')} ({e.get('type','link')}) -- {e.get('target_file','')}")
-                                except Exception:
-                                    pass
-
-                                snippet_count = 0
-                                context_parts = [
-                                    f"Symbol: {crg_name}",
-                                    f"Kind: {crg_kind}",
-                                    f"File: {crg_file}",
-                                    f"Connections ({len(neighbors_raw)}):",
-                                    "\n".join(neighbors_raw[:20]),
-                                ]
-                                if snippet_chars > 0:
-                                    try:
-                                        snip_names = [crg_name] + [
-                                            n.split("(")[0].strip().replace("-> ", "").replace("<- ", "")
-                                            for n in neighbors_raw[:3]
-                                        ]
-                                        snippets = provider.get_snippets(snip_names, max_chars=snippet_chars // 3)
-                                        if snippets:
-                                            snip_lines = ["Source:"]
-                                            chars_used = 0
-                                            for sn, sd in snippets.items():
-                                                s = sd.get("snippet", "")
-                                                if s and chars_used + len(s) < snippet_chars:
-                                                    snip_lines.append(f"  {sn} ({sd.get('file_path','')}:{sd.get('line_start',0)}):")
-                                                    snip_lines.append(f"    {s[:snippet_chars // 3]}")
-                                                    chars_used += len(s)
-                                                    snippet_count += 1
-                                            if snippet_count > 0:
-                                                context_parts.append("\n".join(snip_lines))
-                                    except Exception:
-                                        pass
-
-                                retrieved_files = [crg_file] if crg_file else []
-                                retrieved = "\n".join(context_parts)
-                                context_stats = {
-                                    "mode": "lightweight+crg", "intent": intent,
-                                    "neighbors": len(neighbors_raw),
-                                    "snippets": snippet_count,
-                                    "rationale": 0,
-                                }
-                                matched_nodes = [{"id": crg_name, "label": crg_name}]
-
-                            # nm_index fallback: external package symbols (.d.ts)
-                            if not matched_node:
-                                nm_path = proj.get("nm_index_path")
-                                if nm_path and os.path.isfile(nm_path):
-                                    try:
-                                        import sqlite3 as _nmc
-                                        _nm_conn = _nmc.connect(f"file:{nm_path}?mode=ro", uri=True)
-                                        _nm_conn.row_factory = _nmc.Row
-                                        _nm_rows = _nm_conn.execute(
-                                            "SELECT name, kind, file_path, line_start, line_end, signature "
-                                            "FROM nm_symbols WHERE LOWER(name) = ? LIMIT 3",
-                                            (target_lower,)
-                                        ).fetchall()
-                                        if _nm_rows:
-                                            _r = _nm_rows[0]
-                                            _nm_name = _r["name"]
-                                            _nm_file = _r["file_path"]
-                                            _nm_kind = _r["kind"] or "External"
-                                            context_parts = [
-                                                f"Symbol: {_nm_name}",
-                                                f"Kind: {_nm_kind} (external package)",
-                                                f"File: {_nm_file}",
-                                                f"Signature: {_r['signature'] or 'N/A'}",
-                                            ]
-                                            retrieved_files = [_nm_file]
-                                            retrieved = "\n".join(context_parts)
-                                            context_stats = {
-                                                "mode": "lightweight+nm", "intent": intent,
-                                                "neighbors": 0, "snippets": 0, "rationale": 0,
-                                            }
-                                            matched_nodes = [{"id": _nm_name, "label": _nm_name}]
-                                        _nm_conn.close()
-                                    except Exception:
-                                        pass
-                    except Exception:
-                        pass
-
-                if matched_node:
-                    node_id = matched_node.get("id") or matched_node.get("label")
-                    neighbors_list = []
-                    for l in links:
-                        src = l.get("source") or l.get("from")
-                        tgt = l.get("target") or l.get("to")
-                        edge_type = l.get("type") or l.get("kind") or "link"
-                        conf = l.get("confidence", "")
-                        if src == node_id:
-                            tgt_node = next((n for n in nodes if (n.get("id") or n.get("label")) == tgt), {})
-                            fp = tgt_node.get("source_file", "")
-                            if not _is_junk_path(fp):
-                                neighbors_list.append(f"  -> {tgt} ({edge_type}) -- {fp}")
-                        elif tgt == node_id:
-                            src_node = next((n for n in nodes if (n.get("id") or n.get("label")) == src), {})
-                            fp = src_node.get("source_file", "")
-                            if not _is_junk_path(fp):
-                                neighbors_list.append(f"  <- {src} ({edge_type}) -- {fp}")
-
-                    retrieved_files = list(set(
-                        n.get("source_file", "") for n in nodes
-                        if (n.get("id") or n.get("label")) == node_id or
-                           any((n.get("id") or n.get("label")) == l.get("target", l.get("to")) and (l.get("source", l.get("from")) == node_id) for l in links)
-                    ))
-                    retrieved_files = [f for f in retrieved_files if f and not _is_junk_path(f)]
-
-                    comm_name = f"Community {matched_node.get('community', '?')}"
-                    crg_db = proj.get("crg_db_path")
-                    if crg_db and os.path.exists(crg_db) and matched_node.get("community") is not None:
-                        try:
-                            import sqlite3 as _sqlite3
-                            _conn = _sqlite3.connect(f"file:{crg_db}?mode=ro", uri=True)
-                            _conn.row_factory = _sqlite3.Row
-                            _row = _conn.execute("SELECT name FROM communities WHERE id = ?", (matched_node["community"],)).fetchone()
-                            if _row and _row["name"]:
-                                comm_name = _row["name"]
-                            _conn.close()
-                        except Exception:
-                            pass
-
-                    context_parts = [
-                        f"Symbol: {matched_node.get('label', node_id)}",
-                        f"File: {matched_node.get('source_file', 'unknown')}",
-                        f"Community: {comm_name}",
-                        f"Connections ({len(neighbors_list)}):",
-                        "\n".join(neighbors_list[:20]),
-                    ]
-
-                    snippet_count = 0
-                    if snippet_chars > 0 and crg_db and os.path.exists(crg_db):
-                        try:
-                            from crg_intelligence import get_providers
-                            providers = get_providers(proj)
-                            if providers:
-                                provider = providers[0]
-                                snippet_names = [matched_node.get("label", node_id)] + [n.split("(")[0].strip().replace("-> ", "").replace("<- ", "") for n in neighbors_list[:3]]
-                                snippets = provider.get_snippets(snippet_names, max_chars=snippet_chars // 3)
-                                if snippets:
-                                    snippet_lines = ["Source:"]
-                                    chars_used = 0
-                                    for sname, sdata in snippets.items():
-                                        snip = sdata.get("snippet", "")
-                                        if snip and chars_used + len(snip) < snippet_chars:
-                                            snippet_lines.append(f"  {sname} ({sdata.get('file_path', '')}:{sdata.get('line_start', 0)}):")
-                                            snippet_lines.append(f"    {snip[:snippet_chars // 3]}")
-                                            chars_used += len(snip)
-                                            snippet_count += 1
-                                    if snippet_count > 0:
-                                        context_parts.append("\n".join(snippet_lines))
-                        except Exception:
-                            pass
-
-                    rationale_count = 0
-                    try:
-                        rationale_nodes = {n.get("id") or n.get("label"): n for n in nodes if n.get("file_type") == "rationale"}
-                        if rationale_nodes:
-                            notes = []
-                            for l in links:
-                                src = l.get("source") or l.get("from")
-                                tgt = l.get("target") or l.get("to")
-                                rel = l.get("type") or l.get("kind") or ""
-                                rn = None
-                                if src == node_id and rel == "rationale_for" and tgt in rationale_nodes:
-                                    rn = rationale_nodes[tgt]
-                                elif tgt == node_id and rel == "rationale_for" and src in rationale_nodes:
-                                    rn = rationale_nodes[src]
-                                if rn:
-                                    text = rn.get("label") or rn.get("id") or ""
-                                    if text and len(notes) < 5:
-                                        notes.append(f"  {text[:200]}")
-                                        rationale_count += 1
-                            if notes:
-                                context_parts.append("Notes:")
-                                context_parts.extend(notes)
-                    except Exception:
-                        pass
-
-                    retrieved = "\n".join(context_parts)
-                    context_stats = {
-                        "mode": "lightweight", "intent": intent,
-                        "neighbors": len(neighbors_list),
-                        "snippets": snippet_count,
-                        "rationale": rationale_count,
-                    }
-                    matched_nodes = [{"id": node_id, "label": matched_node.get("label", node_id)}]
-                elif not retrieved:
-                    retrieval_strategy = "planner"
-                    raise RuntimeError("node not found, falling back to heavy pipeline")
-
-            if retrieval_strategy in ("what_is", "coverage") and retrieved:
-                pass
-            else:
-                raise RuntimeError("use heavy pipeline")
-
-        except RuntimeError:
-            pass
-        except Exception as e:
-            print(f"[stream] Lightweight intent routing failed: {e}", file=sys.stderr)
-
-    # Heavy pipeline
-    if include_context and proj.get("graphify_data") and not retrieved:
-        try:
-            yield yield_progress("planning", "Planning retrieval strategy...")
-            from retrieval import retrieve_context
-            overrides = {}
-            budget_chars = data.get("budget_chars")
-            if budget_chars is not None:
-                try:
-                    overrides["budget_chars"] = max(3000, min(48000, int(budget_chars)))
-                except (ValueError, TypeError):
-                    pass
-            chunk_caps = data.get("chunk_caps")
-            if chunk_caps and isinstance(chunk_caps, dict):
-                overrides["chunk_caps"] = chunk_caps
-
-            yield yield_progress("retrieval", "Retrieving code context...")
-            result = retrieve_context(proj, retrieval_query, overrides=overrides if overrides else None)
-            retrieved = result.get("context", "")
-            retrieved_files = result.get("files", [])
-            retrieval_strategy = result.get("strategy", "planner")
-            context_stats = result.get("context_stats", {})
-            matched_nodes = result.get("matched_nodes", [])
-        except Exception as e:
-            print(f"[stream] Completions context retrieval failed: {e}", file=sys.stderr)
-
-    # ── Build LLM messages ──
-    system_msg = _build_system_prompt(retrieval_strategy)
-    messages = [{"role": "system", "content": system_msg}]
-
-    if retrieved:
-        messages.append({"role": "user", "content": f"Project context:\n{retrieved}"})
-
-    history = conversation_history[-4:] if conversation_history else []
-    for m in history:
-        role = m.get("role", "user")
-        content = (m.get("content") or "")[:2000]
-        if content:
-            messages.append({"role": role, "content": content})
-
-    messages.append({"role": "user", "content": prompt})
-
-    payload = {
-        "model": model,
-        "messages": messages,
-        "max_tokens": max_tokens,
-        "temperature": 0.2,
-    }
-
-    headers = {"Content-Type": "application/json"}
-    if llm_token:
-        headers["Authorization"] = f"Bearer {llm_token}"
-    if host == "openrouter.ai":
-        headers["HTTP-Referer"] = "https://localhost"
-        headers["X-Title"] = "Intelligraph"
-
+    extra_headers = {"HTTP-Referer": "https://localhost", "X-Title": "Intelligraph"} if host == "openrouter.ai" else {}
+    llm = ig_chat.LLM(llm_url, model, key=llm_token, timeout=int(os.environ.get("INTELLIGRAPH_LLM_TIMEOUT", "120")),
+                      verify_tls=LLM_SSL_VERIFY, headers=extra_headers)
     trace_id = f"req_{uuid.uuid4().hex[:12]}"
 
-    yield yield_progress("llm", "Generating answer...")
-
-    try:
-        resp = requests.post(llm_url, json=payload, headers=headers,
-                             timeout=int(os.environ.get("INTELLIGRAPH_LLM_TIMEOUT", "120")),
-                             verify=LLM_SSL_VERIFY)
-        resp.encoding = "utf-8"
-        if resp.status_code != 200:
-            yield yield_error("llm", f"LLM returned {resp.status_code}",
-                              intent=retrieval_strategy, context_used=bool(retrieved),
-                              context_preview=retrieved[:500] if retrieved else "",
-                              context_stats=context_stats, files=retrieved_files[:10], trace_id=trace_id,
-                              detail=resp.text[:1000])
-            return
-        body = resp.json()
-        choices = body.get("choices", [])
-        if not choices:
-            yield yield_error("llm", "empty LLM response",
-                              intent=retrieval_strategy, context_used=bool(retrieved),
-                              context_preview=retrieved[:500] if retrieved else "",
-                              context_stats=context_stats, trace_id=trace_id)
-            return
-        answer = choices[0].get("message", {}).get("content", "")
-        if not answer.strip():
-            answer = "(No response content. Try rephrasing your question.)"
-        path_warnings = _verify_paths(pid, answer, uk=uk, proj=proj) or []
-
-        context_tokens = len(retrieved) // 4 if retrieved else 0
-        full_corpus_tokens = (proj.get("nodes", 0) * 200) // 4
-        reduction_factor = round(full_corpus_tokens / context_tokens, 1) if context_tokens > 0 else 0
-        context_savings = {
-            "context_tokens": context_tokens,
-            "full_corpus_tokens": full_corpus_tokens,
-            "reduction_factor": reduction_factor,
-            "baseline": "full_corpus",
-        }
-
+    evidence = None
+    context_stats = {}
+    retrieval_strategy = "none"
+    eng = None
+    if include_context:
+        yield yield_progress("search", "Searching the code index...")
         try:
-            log_id = secrets.token_hex(12)
+            pct = max(1, min(int(data.get("resolution_pct") or 100), 200))
+            budget = max(300, min(int(ig_chat.evidence_budget(context) * pct / 100), 4400))
+            eng = ig_bridge.engine_for(pid, proj, ARTIFACTS_DIR)
+            if eng is None:
+                context_stats = {"mode": "none", "reason": "project has no index yet - pull or rebuild it"}
+            else:
+                evidence, planned = ig_chat.gather(eng, prompt, llm, conversation_history,
+                                                   budget_tokens=budget, context=context)
+                retrieval_strategy = evidence.intent
+                context_stats = {"mode": "evidence", "intent": evidence.intent, "tokens": evidence.tokens,
+                                 "focus": evidence.focus[:6], "confident": evidence.confident,
+                                 "context_window": context}
+                if planned:
+                    context_stats["planned_terms"] = planned
+        except Exception as e:
+            app.logger.exception("evidence build failed for project %s", pid)
+            context_stats = {"mode": "error", "error": str(e)[:200]}
+
+    if evidence is None:
+        evidence = ig_chat.Evidence("(no code index is available for this project)", 0, "none", confident=False)
+
+    def describe(ev):
+        return (ev.text if ev.tokens else "", sorted({x.split(":")[0] for x in ev.sources})[:40],
+                [{"id": f, "label": f} for f in ev.focus[:8]])
+
+    retrieved, retrieved_files, matched_nodes = describe(evidence)
+    err_ctx = dict(intent=retrieval_strategy, context_used=bool(retrieved), context_stats=context_stats,
+                   files=retrieved_files[:10], trace_id=trace_id)
+    try:
+        yield yield_progress("llm", "Generating answer...")
+        res = ig_chat.respond(eng, prompt, evidence, llm, conversation_history, max_tokens=max_tokens,
+                              context=context)
+        evidence = res["evidence"]
+        retrieved, retrieved_files, matched_nodes = describe(evidence)
+        context_stats["tokens"] = evidence.tokens
+        if res["notes"]:
+            context_stats["notes"] = res["notes"]
+        answer = res["answer"]
+        path_warnings = res["unverified_paths"] if retrieved else []
+
+        context_tokens = evidence.tokens
+        try:
             conn.execute(
-                "INSERT INTO query_logs(id, project_id, user_key, prompt, intent, strategy, context_tokens, answer_tokens, retrieval_mode, trace_id, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (log_id, pid, uk, prompt[:500], retrieval_strategy, context_stats.get("mode", "heavy"),
-                 context_tokens, len(answer) // 4, "lightweight" if context_stats.get("mode") == "lightweight" else "heavy",
-                 trace_id, datetime.now(timezone.utc).isoformat())
-            )
-            conn.execute(
-                "INSERT OR REPLACE INTO query_log_params(trace_id, embedding_weight, budget_chars, snippet_chars, intent, created_at) VALUES(?, ?, ?, ?, ?, ?)",
-                (trace_id, float(data.get("embedding_weight", 0.4)), int(data.get("budget_chars", 12000)), int(data.get("snippet_chars", 800)), retrieval_strategy, datetime.now(timezone.utc).isoformat())
+                "INSERT INTO query_logs(id, project_id, user_key, prompt, intent, strategy, context_tokens, answer_tokens, retrieval_mode, trace_id, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (secrets.token_hex(12), pid, uk, prompt[:500], retrieval_strategy, "evidence",
+                 context_tokens, len(answer) // 4, "evidence", trace_id, datetime.now(timezone.utc).isoformat())
             )
             conn.commit()
         except Exception:
@@ -3975,25 +2922,108 @@ def _stream_completions(pid, proj, data, prompt, uk="", auto_weight=0.4, conn=No
             "model": model,
             "trace_id": trace_id,
             "context_used": bool(retrieved),
-            "context_stats": context_stats if retrieved else {},
-            "context_savings": context_savings,
+            "context_stats": context_stats,
+            "context_savings": {"context_tokens": context_tokens},
             "path_warnings": path_warnings,
-            "usage": body.get("usage", {}),
+            "usage": res["usage"],
         }) + "\n"
 
-    except requests.exceptions.Timeout:
-        yield yield_error("llm", "LLM request timed out",
-                          intent=retrieval_strategy, context_used=bool(retrieved),
-                          context_preview=retrieved[:500] if retrieved else "",
-                          context_stats=context_stats, files=retrieved_files[:10], trace_id=trace_id)
+    except ig_chat.LLMError as e:
+        yield yield_error("llm", str(e), detail=e.detail, context_preview=retrieved[:500], **err_ctx)
     except Exception as e:
-        yield yield_error("llm", str(e),
-                          intent=retrieval_strategy, context_used=bool(retrieved),
-                          context_preview=retrieved[:500] if retrieved else "",
-                          context_stats=context_stats, files=retrieved_files[:10], trace_id=trace_id)
+        yield yield_error("llm", str(e), context_preview=retrieved[:500], **err_ctx)
 
 
-# ── Conversation persistence (SQLite-backed) ────────────────────
+@app.route("/api/v1/projects/<int:pid>/evidence", methods=["POST"])
+def project_evidence(pid):
+    """The evidence pack a question would be answered from - no model call.
+    Useful for checking retrieval, and for callers that bring their own model."""
+    data = request.get_json(force=True) or {}
+    prompt = (data.get("prompt") or "").strip()
+    if not prompt:
+        return jsonify({"error": "prompt required"}), 400
+    proj = _projects().get(pid)
+    if not proj:
+        return jsonify({"error": "project not found"}), 404
+    import ig_bridge
+    ev = ig_bridge.evidence_for(pid, proj, ARTIFACTS_DIR, prompt, data.get("conversation_history") or [],
+                                int(data.get("budget_tokens") or 2200))
+    if ev is None:
+        return jsonify({"error": "project has no index yet - pull or rebuild it"}), 409
+    return jsonify({"evidence": ev.text, "tokens": ev.tokens, "intent": ev.intent, "focus": ev.focus,
+                    "sources": ev.sources, "confident": ev.confident})
+
+
+@app.route("/api/v1/projects/<int:pid>/docs", methods=["GET", "POST"])
+def project_docs(pid):
+    """Documentation for the project, generated from its index.
+
+    GET, or POST {}: returns {"files": {"README.md": "...", "modules/<name>.md": "..."}, "report": {...}}.
+    Descriptions a model wrote earlier are reused; nothing is sent to a model.
+
+    POST {"write": true, "llm_url", "llm_token", "model", "context_tokens", "force"}: the model writes
+    the descriptions of modules whose code changed since they were last written. The reply is a stream
+    of NDJSON lines: {"type":"progress","done":3,"total":12,"label":"src/cart"} ... and finally
+    {"type":"done","files":{...},"report":{...}} or {"type":"error","error":"..."}.
+    """
+    proj = _projects().get(pid)
+    if not proj:
+        return jsonify({"error": "project not found"}), 404
+    import ig_bridge
+    data = (request.get_json(silent=True) or {}) if request.method == "POST" else {}
+    if not data.get("write"):
+        files = ig_bridge.write_docs(pid, proj, ARTIFACTS_DIR)
+        if not files:
+            return jsonify({"error": "project has no index yet - pull or rebuild it"}), 409
+        return jsonify({"files": files, "count": len(files), "report": files.report})
+
+    from intelligraph import chat as ig_chat
+    llm_url = (data.get("llm_url") or os.environ.get("INTELLIGRAPH_LLM_URL") or "").strip().rstrip("/")
+    model = data.get("model") or os.environ.get("INTELLIGRAPH_LLM_MODEL") or ""
+    if not llm_url or not model:
+        return jsonify({"error": "choose a model in Settings first (llm_url and model are required)"}), 400
+    if urlparse(llm_url).hostname not in ALLOWED_LLM_HOSTS:
+        return jsonify({"error": "LLM provider not allowed"}), 403
+    if ig_bridge.engine_for(pid, proj, ARTIFACTS_DIR) is None:
+        return jsonify({"error": "project has no index yet - pull or rebuild it"}), 409
+    llm = ig_chat.LLM(llm_url, model, key=data.get("llm_token") or os.environ.get("INTELLIGRAPH_LLM_TOKEN") or "",
+                      timeout=int(os.environ.get("INTELLIGRAPH_LLM_TIMEOUT", "120")), verify_tls=LLM_SSL_VERIFY)
+    try:
+        ctx = max(2048, min(int(data.get("context_tokens") or ig_chat.context_tokens()), 1_000_000))
+    except (TypeError, ValueError):
+        ctx = ig_chat.context_tokens()
+    force = bool(data.get("force"))
+
+    def stream():
+        import queue
+        import threading
+        q: queue.Queue = queue.Queue()
+
+        def work():
+            try:
+                files = ig_bridge.write_docs(
+                    pid, proj, ARTIFACTS_DIR, llm=llm, context_tokens=ctx, force=force,
+                    progress=lambda done, total, label: q.put(
+                        {"type": "progress", "done": done, "total": total, "label": label}))
+                q.put({"type": "done", "files": files, "count": len(files), "report": files.report})
+            except Exception as e:
+                app.logger.exception("docs generation failed for project %s", pid)
+                q.put({"type": "error", "error": str(e)[:500]})
+
+        threading.Thread(target=work, daemon=True).start()
+        while True:
+            try:
+                msg = q.get(timeout=15)
+            except queue.Empty:
+                yield json.dumps({"type": "waiting"}) + "\n"      # keeps proxies from closing the stream
+                continue
+            yield json.dumps(msg) + "\n"
+            if msg["type"] in ("done", "error"):
+                return
+
+    return Response(stream(), mimetype="application/x-ndjson",
+                    headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"})
+
 
 @app.route("/api/v1/projects/<int:pid>/conversations", methods=["GET"])
 def get_conversations(pid):
@@ -4053,80 +3083,12 @@ def delete_conversation(pid, conv_id):
         return jsonify({"error": str(e)}), 500
 
 
-def _get_auto_tuned_weight(pid, default=0.4):
-    """Read auto-tuned embedding weight from feedback adjustments.
-    Returns the adjusted weight, or the default if no adjustments exist."""
-    try:
-        uk = _user_key()
-        conn = _db_conn()
-        row = conn.execute(
-            "SELECT embedding_weight FROM tuning_adjustments WHERE project_id = ? AND user_key = ?",
-            (pid, uk)
-        ).fetchone()
-        if row and row["embedding_weight"] is not None:
-            return float(row["embedding_weight"])
-    except Exception:
-        pass
-    return default
-
-
-def _adjust_tuning_from_feedback(pid, trace_id, rating):
-    """Auto-adjust embedding_weight based on thumbs down feedback.
-    Looks up the params used for that trace_id's query, then nudges
-    the weight in the direction the feedback suggests.
-
-    - Thumbs down on a semantic-heavy result → reduce semantic weight (more keyword)
-    - Thumbs down on a keyword-heavy result → increase semantic weight (more semantic)
-    - Thumbs up → reverse prior down-adjustments slightly (move 0.02 toward 0.4 default)
-    """
-    try:
-        uk = _user_key()
-        conn = _db_conn()
-        # Look up the params used for this query
-        params = conn.execute(
-            "SELECT embedding_weight, intent FROM query_log_params WHERE trace_id = ?",
-            (trace_id,)
-        ).fetchone()
-        if not params:
-            return  # No params logged — can't auto-tune
-        current_weight = params["embedding_weight"] or 0.4
-        intent = params["intent"] or "what_is"
-        # Get current adjusted weight (or default)
-        adj_row = conn.execute(
-            "SELECT embedding_weight FROM tuning_adjustments WHERE project_id = ? AND user_key = ?",
-            (pid, uk)
-        ).fetchone()
-        adjusted = adj_row["embedding_weight"] if adj_row and adj_row["embedding_weight"] is not None else current_weight
-
-        if rating < 0:
-            # Thumbs down — nudge toward opposite of what was used
-            if current_weight >= 0.5:
-                # Was semantic-heavy, try more keyword
-                new_weight = max(0.1, adjusted - 0.05)
-            else:
-                # Was keyword-heavy, try more semantic
-                new_weight = min(0.9, adjusted + 0.05)
-        else:
-            # Thumbs up — reinforce, reverse prior down-adjustments slightly
-            new_weight = adjusted + (0.4 - adjusted) * 0.1
-            new_weight = max(0.1, min(0.9, new_weight))
-
-        conn.execute(
-            "INSERT OR REPLACE INTO tuning_adjustments(project_id, user_key, embedding_weight, updated_at) VALUES(?, ?, ?, ?)",
-            (pid, uk, round(new_weight, 3), datetime.now(timezone.utc).isoformat())
-        )
-        conn.commit()
-        _vmsg("AUTO-TUNE: trace=%s rating=%s weight %.3f -> %.3f (intent=%s)", trace_id[:20], rating, current_weight, new_weight, intent)
-    except Exception as e:
-        log.warning("Auto-tune failed for trace=%s: %s", trace_id[:20], e)
-
-
 # ── Beta telemetry: feedback + query logs ────────────────────────
 
 @app.route("/api/v1/projects/<int:pid>/feedback", methods=["POST"])
 def submit_feedback(pid):
     """Submit feedback (thumbs up/down + optional comment) for a response.
-    Thumbs down auto-adjusts the embedding weight for future queries."""
+    Stored with the trace id so answers can be reviewed against their evidence."""
     uk = _user_key()
     data = request.get_json(force=True) or {}
     trace_id = data.get("trace_id", "")
@@ -4142,9 +3104,6 @@ def submit_feedback(pid):
             (fb_id, pid, uk, trace_id, rating, comment, datetime.now(timezone.utc).isoformat())
         )
         conn.commit()
-        # Auto-tune: adjust embedding weight based on feedback
-        if rating != 0:
-            _adjust_tuning_from_feedback(pid, trace_id, rating)
         return jsonify({"status": "ok"})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -4167,6 +3126,7 @@ def get_query_logs(pid):
         lightweight_count = sum(1 for l in logs if l["retrieval_mode"] == "lightweight")
         avg_context = sum(l["context_tokens"] or 0 for l in logs) / total if total else 0
         avg_answer = sum(l["answer_tokens"] or 0 for l in logs) / total if total else 0
+        from collections import defaultdict
         intent_counts = defaultdict(int)
         for l in logs:
             intent_counts[l["intent"] or "unknown"] += 1
@@ -4208,13 +3168,9 @@ def status():
     return jsonify({
         "sso_configured": bool(SSO_ISSUER),
         "site_url": SITE_URL,
-        "downloads": {"mcp_server": "/download/mcp-server",
-                     "graph_builder": "/download/graph-builder",
-                     "agent": "/download/agent",
-                     "test_mcp": "/download/test-mcp",
-                     "intelligraph_mcp": "/download/intelligraph-mcp",
-                     "setup_ps1": "/download/setup-ps1",
-                      "scout_agent": "/download/scout-agent"},
+        "downloads": {"intelligraph": "/download/intelligraph", "agent": "/download/agent"},
+        "default_llm_url": os.environ.get("INTELLIGRAPH_LLM_URL", ""),
+        "default_llm_model": os.environ.get("INTELLIGRAPH_LLM_MODEL", ""),
         "project": proj,
         "projects": list(_projects().keys()),
         "build_queue_depth": build_queue.depth,
@@ -4239,7 +3195,7 @@ def diagnostics():
     result["status"]["code_review_graph_cli"] = c_path or "NOT FOUND"
 
     # Python imports
-    for mod in ["graphify", "code_review_graph", "bb_auth", "nx_adapter", "retrieval", "merger", "planner"]:
+    for mod in ["graphify", "code_review_graph", "bb_auth", "nx_adapter", "ig_bridge"]:
         try:
             __import__(mod)
             result["status"][f"import_{mod}"] = "ok"
@@ -4292,7 +3248,7 @@ if __name__ == "__main__":
     print(f"Network:   {NETWORK_MODE} (SSL verify={'on' if LLM_SSL_VERIFY else 'off'}, git SSL={'on' if GIT_SSL_VERIFY else 'off'})")
     print(f"LLM hosts: {ALLOWED_LLM_HOSTS}")
     print(f"SSO:       {'configured' if SSO_ISSUER else 'disabled'}{' (PKCE)' if SSO_ISSUER and not SSO_CLIENT_SECRET else ''}")
-    print(f"Downloads: /download/mcp-server, /download/graph-builder")
+    print(f"Downloads: /download/intelligraph")
     print(f"LLM relay: /llm/ask")
     print(f"Server:    http://{args.host}:{args.port}")
     app.run(host=args.host, port=args.port, debug=False, threaded=True)

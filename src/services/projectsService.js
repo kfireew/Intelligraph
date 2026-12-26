@@ -4,12 +4,13 @@ import { endpoints } from "../config/endpoints";
 export const projectsService = {
   list: () => requestJson(endpoints.projects),
   getStatus: (pid) => requestJson(endpoints.projectStatus(pid)),
-  clone: ({ gitUrl, name, type = "bitbucket", accessToken, authMode }) =>
+  clone: ({ gitUrl, name, branch, type = "bitbucket", accessToken, authMode }) =>
     requestJson(endpoints.projectClone, {
       method: "POST",
       body: JSON.stringify({
         git_url: gitUrl,
         name,
+        ...(branch ? { branch } : {}),
         type,
         ...(accessToken ? {
           access_token: accessToken,

@@ -333,17 +333,15 @@ def main():
             return True, "SKIP — no --token provided", {}
         headers = {"Content-Type": "application/json", "X-MCP-Token": token}
         r = session.post(
-            f"{url}/graph/retrieve-context",
-            json={"prompt": "test connectivity", "project_id": pid},
+            f"{url}/api/v1/projects/{pid}/evidence",
+            json={"prompt": "give me an overview of this project"},
             headers=headers,
             timeout=30,
             verify=verify,
         )
         if r.status_code == 200:
             data = r.json()
-            strategy = data.get("strategy", "?")
-            ctx_len = len(data.get("context", ""))
-            return True, f"token valid, strategy={strategy}, context={ctx_len} chars", {}
+            return True, f"token valid, intent={data.get('intent', '?')}, evidence={data.get('tokens', '?')} tokens", {}
         if r.status_code == 401:
             return False, "401 — token invalid or DB was wiped (cold-start token loss)", {}
         if r.status_code == 404:

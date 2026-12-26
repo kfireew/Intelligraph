@@ -1,0 +1,495 @@
+"""Question answering over the index.
+
+The old chat stuffed a large, loosely relevant context into the prompt and told
+the model to "be thorough". Small models then echoed the context back. This
+module does the sifting *before* the model sees anything:
+
+1. `build_evidence` picks the few symbols/files the question is about and
+   builds a small evidence pack (default budget 2,200 tokens) with exact
+   locations. It is deterministic and needs no model.
+2. `answer` sends that pack with a short, strict prompt: answer first, cite
+   path:line, say what is missing instead of guessing.
+
+Works with any OpenAI-compatible chat endpoint (vLLM, Ollama, LM Studio, ...).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import socket
+import ssl
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+
+from .textutil import STOPWORDS, est_tokens
+
+SYSTEM_PROMPT = """You answer questions about a codebase. Use only the EVIDENCE in the user message.
+
+Rules:
+1. Start with the direct answer in one to three sentences. No preamble, do not repeat the question.
+2. Then add only what the question needs: a short list or a few sentences. Stop when the question is answered.
+3. Refer to code as path:line exactly as written in the evidence. Never invent a path, name or line number.
+4. If the evidence does not answer the question, say so in one sentence, name the closest thing that was found, and stop. Do not guess.
+5. Quote code only when it is the answer, at most 15 lines.
+6. No headings, no closing summary, no advice that was not asked for."""
+
+PLAN_PROMPT = """You help search a codebase. Given a question, list up to 3 search terms that would find the relevant code: exact identifiers if the question names them, otherwise short phrases of 1-3 words. One per line, nothing else."""
+
+_USAGE_RE = re.compile(
+    r"\b(who|what|where)\b.{0,30}\b(uses?|calls?|references?|imports?|depends?)\b|\bused\b|\busages?\b|\bcallers?\b"
+    r"|\bimpact\b|\bbreaks?\b|\baffected\b|\bsafe to (change|remove|delete|rename)\b|\bdependents?\b|\breferences to\b", re.I)
+_OVERVIEW_RE = re.compile(
+    r"\b(overview|architecture|structure|organi[sz]ed|layout|high.level|big picture|main (parts|modules|components))\b"
+    r"|\bwhat (does|is) (this|the) (project|repo|repository|codebase|app|application)\b", re.I)
+_TRACE_RE = re.compile(r"\bhow does\b.{1,60}\b(reach|get to|end up|call|lead to|connect)\b|\bpath (from|between)\b|\bflow from\b", re.I)
+_IDENT_RE = re.compile(r"`([^`\n]{1,80})`|\b([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+)\b|\b([A-Za-z_$][\w$]*)\b")
+_PATH_RE = re.compile(r"[\w@./\\-]+\.(?:tsx?|jsx?|mjs|cjs|py|md|json|go|java|rs|cs)\b(?::\d+(?:-\d+)?)?")
+
+
+def context_tokens(default: int = 8192) -> int:
+    """The model's context window, from INTELLIGRAPH_CONTEXT. Everything sent to it is sized from this."""
+    try:
+        return max(2048, int(os.environ.get("INTELLIGRAPH_CONTEXT") or default))
+    except ValueError:
+        return default
+
+
+def evidence_budget(context: int) -> int:
+    """Evidence tokens for a question: under a third of the window, and never more than a small
+    model can sift (more evidence makes answers worse, not better)."""
+    return max(500, min(2200, int(context * 0.3)))
+
+
+@dataclass
+class Evidence:
+    text: str
+    tokens: int
+    intent: str
+    focus: list = field(default_factory=list)       # symbol names the pack is about
+    sources: list = field(default_factory=list)     # path[:line] strings present in the pack
+    confident: bool = True
+
+
+def _looks_like_identifier(tok: str) -> bool:
+    if len(tok) < 3:
+        return False
+    if "_" in tok or "." in tok or "$" in tok:
+        return True
+    return bool(re.search(r"[a-z][A-Z]|[A-Z]{2,}[a-z]|^[A-Z][a-z]+[A-Z]", tok)) or (tok.isupper() and len(tok) >= 3)
+
+
+def candidate_names(question: str) -> list[str]:
+    """Identifiers the question explicitly names, most explicit first."""
+    out, seen = [], set()
+
+    def add(tok):
+        tok = tok.strip().strip("()")
+        if tok and tok.lower() not in seen:
+            seen.add(tok.lower())
+            out.append(tok)
+
+    for m in _IDENT_RE.finditer(question):
+        if m.group(1):
+            add(m.group(1))
+    for m in _IDENT_RE.finditer(question):
+        if m.group(2):
+            add(m.group(2))
+        elif m.group(3) and _looks_like_identifier(m.group(3)):
+            add(m.group(3))
+    return out
+
+
+def build_evidence(engine, question: str, history: list | None = None, budget_tokens: int = 2200,
+                   repo: str | None = None, extra_terms: list | None = None) -> Evidence:
+    q = (question or "").strip()
+    if not q:
+        return Evidence("(empty question)", 0, "none", confident=False)
+    intent = "explain"
+    if _OVERVIEW_RE.search(q):
+        intent = "overview"
+    elif _TRACE_RE.search(q):
+        intent = "trace"
+    elif _USAGE_RE.search(q):
+        intent = "usages"
+
+    # 1. symbols the question names outright
+    hits, seen = [], set()
+
+    def take(hit, why):
+        key = (id(hit.idx), hit.row["id"])
+        if key not in seen:
+            seen.add(key)
+            hits.append((hit, why))
+
+    names = candidate_names(q)
+    missing = []            # names the question spells out that are not a symbol
+    for name in names[:6]:
+        hit, _ = engine._resolve_symbol(name, repo)
+        if hit and (hit.row["name"].lower() == name.split(".")[-1].lower()):
+            take(hit, "named")
+        else:
+            missing.append(name)
+    # ... and plain words that are exactly the name of an exported symbol
+    # ("how does the persist middleware work" -> the function `persist`)
+    plain = 0
+    for word in re.findall(r"[A-Za-z_][\w]*", q):
+        if plain >= 2 or len(word) < 4 or word.lower() in STOPWORDS or word in names:
+            continue
+        hit, _ = engine._resolve_symbol(word, repo)
+        if (hit and hit.row["name"].lower() == word.lower() and not hit.row["parent"] and hit.row["exported"]
+                and hit.row["kind"] in ("function", "class", "const", "interface", "type", "enum")):
+            take(hit, "plain")
+            plain += 1
+    paths = [m.group(0) for m in _PATH_RE.finditer(q)]
+    # A name that exists nowhere is the most useful thing to tell a small model: without it, the
+    # nearest matches below read as if they were the answer.
+    for m in re.finditer(r"(?<![.?!]\s)(?<!^)\b[A-Z][A-Za-z0-9]{3,}\b", q):       # Postgres, Redis, Kafka ...
+        word = m.group(0)
+        if (word.lower() not in STOPWORDS and word not in names and word not in missing
+                and not any(h.row["name"].lower() == word.lower() for h, _ in hits)):
+            missing.append(word)
+    absent, in_text, topics = [], [], []
+    for name in missing[:4]:
+        if any(name in p for p in paths):
+            continue
+        seen_somewhere = engine.occurs(name.split(".")[-1], repo)
+        if seen_somewhere is False:
+            absent.append(name)
+        elif seen_somewhere and _looks_like_identifier(name):
+            in_text.append(name)
+        elif seen_somewhere:
+            topics.append(name)             # "Firebase": no symbol of that name, but the code talks about it
+    # a topic word finds its own code; without this, a word that happens to be a symbol used everywhere
+    # (the project's main component, say) would be taken for the subject of the question
+    topic_hits = []
+    for name in topics[:2]:
+        for h in engine._search(name, repo=repo, limit=4)[:3]:
+            if h.row["kind"] not in ("prop", "member"):
+                topic_hits.append(h)
+    if topic_hits:
+        everywhere = [(h, why) for h, why in hits if why == "plain" and (h.row["nfiles"] or 0) >= 40]
+        hits = [(h, why) for h, why in hits if (h, why) not in everywhere]
+        for h in topic_hits:
+            take(h, "topic")
+        hits.extend(everywhere)
+    # 2. follow-ups ("where is it used?") inherit the previous question's subject
+    if not hits and not paths and history:
+        for prev in reversed([h for h in history if h.get("role") == "user"][-3:]):
+            for name in candidate_names(str(prev.get("content") or ""))[:4]:
+                hit, _ = engine._resolve_symbol(name, repo)
+                if hit:
+                    take(hit, "previous question")
+            if hits:
+                break
+    # 3. otherwise search by the question's words
+    confident = bool(hits or paths) or intent == "overview"
+    searched = ""
+    if len(hits) < 3 and intent != "overview":
+        words = [w for w in re.findall(r"[A-Za-z_][\w]*", q) if w.lower() not in STOPWORDS and len(w) > 2]
+        queries = [" ".join(words[:8])] if words else []
+        queries += [t for t in (extra_terms or []) if t]
+        for query in queries[:4]:
+            found = engine._search(query, repo=repo, limit=6)
+            if not found:
+                continue
+            searched = searched or query
+            top = found[0].score
+            for h in found[:4]:
+                if h.score >= top * 0.6 and h.row["kind"] not in ("prop", "member"):
+                    take(h, "search")
+                if len(hits) >= 4:
+                    break
+        if hits and not confident:
+            confident = hits[0][1] == "topic" or hits[0][0].score >= 45
+
+    parts: list[str] = []
+    sources: list[str] = []
+    focus = [h.row["qname"] for h, _ in hits]
+    remaining = budget_tokens
+
+    def push(block: str, limit: int | None = None) -> bool:
+        nonlocal remaining
+        from .server import cap
+        block = cap(block, min(limit or remaining, remaining))
+        cost = est_tokens(block) + 2
+        if cost > remaining + 40 or remaining < 60:
+            return False
+        parts.append(block)
+        remaining -= cost
+        sources.extend(re.findall(r"[\w@./-]+\.\w+:\d+", block))
+        return True
+
+    named = any(why in ("named", "plain", "topic") for _, why in hits)
+    not_there = bool(absent) and not named and not paths and intent != "overview"
+    if absent:
+        push("NOT FOUND: " + ", ".join(f'"{a}"' for a in absent) + " — this name does not appear anywhere in "
+             "this repository: no symbol, no file, no text." +
+             (" The names listed below are only similar; they are not it." if not_there else ""))
+    for name in in_text[:2]:
+        push(engine._text_search(name, repo, limit=5), 300)
+    if not_there:
+        # the subject of the question does not exist: show what is close, and no code that could pass for it
+        if searched:
+            push(engine.find(searched, repo=repo, limit=5), 380)
+        text = "\n\n".join(parts)
+        return Evidence(text=text, tokens=est_tokens(text), intent=intent, focus=[],
+                        sources=sorted(set(sources)), confident=True)
+    if intent == "overview" or (not hits and not paths):
+        push(engine.map("", repo=repo), 900)
+        if not hits and not paths and intent != "overview":
+            confident = False
+    for p in paths[:2]:
+        push(engine.show(p, repo=repo, max_lines=60), 700)
+    if searched and not any(why in ("named", "plain") for _, why in hits):
+        # the question named nothing: give the model the candidate list, not just the top guess
+        push(engine.find(searched, repo=repo, limit=6), 380)
+    if intent == "trace" and len(hits) >= 2:
+        push(engine.trace(hits[0][0].row["qname"], hits[1][0].row["qname"], repo=repo), 400)
+    for i, (hit, why) in enumerate(hits[:4]):
+        qn = hit.row["qname"]
+        if intent == "usages" and i == 0:
+            push(engine.usages(qn, repo=repo), 900)
+            push(engine._show_symbol(hit, [], 25), 450)
+            continue
+        lines = 60 if i == 0 else (30 if i == 1 else 14)
+        if not push(engine._show_symbol(hit, [], lines), 1000 if i == 0 else 500):
+            break
+        if i == 0 and hit.row["end"] - hit.row["line"] <= 2 and hit.row["kind"] in ("const", "function", "var"):
+            # a thin wrapper (`export const persist = persistImpl as ...`): the substance is what it wraps
+            try:
+                callees = engine._callee_rows(hit.idx, hit.row["file_id"], qn, hit.row["kind"])
+            except Exception:
+                callees = []
+            for c in callees[:1]:
+                if c["to_file"] == hit.row["file_id"]:
+                    inner, _ = engine._resolve_symbol(f"{c['path']}#{c['to_name']}", repo)
+                    if inner and (id(inner.idx), inner.row["id"]) not in seen:
+                        seen.add((id(inner.idx), inner.row["id"]))
+                        focus.append(inner.row["qname"])
+                        push(engine._show_symbol(inner, [], 60), 900)
+    if intent == "explain" and hits and remaining > 350:
+        first = hits[0][0]
+        if first.row["nfiles"] and first.row["kind"] != "section":
+            push(engine.usages(first.row["qname"], repo=repo, limit=5), 320)
+    text = "\n\n".join(parts) if parts else "(nothing relevant was found in the index)"
+    return Evidence(text=text, tokens=est_tokens(text), intent=intent, focus=focus,
+                    sources=sorted(set(sources)), confident=confident and bool(parts))
+
+
+def build_messages(question: str, evidence: Evidence, history: list | None = None,
+                   context: int | None = None) -> list[dict]:
+    msgs = [{"role": "system", "content": SYSTEM_PROMPT}]
+    # earlier turns get at most ~12% of the window: enough to resolve "it", not enough to crowd out evidence
+    per_turn = 1200 if context is None else max(200, min(1200, int(context * 0.12 * 3.3 / 4)))
+    for h in (history or [])[-4:]:
+        role = h.get("role")
+        content = str(h.get("content") or "")
+        if role in ("user", "assistant") and content:
+            msgs.append({"role": role, "content": content[:per_turn]})
+    msgs.append({"role": "user", "content": f"QUESTION: {question.strip()}\n\nEVIDENCE:\n{evidence.text}"})
+    return msgs
+
+
+def answer_limit(messages: list, context: int, max_tokens: int) -> int:
+    """Tokens the answer may use so that prompt + answer fit the window (servers such as vLLM
+    reject a request outright when they do not)."""
+    used = sum(est_tokens(str(m.get("content") or "")) + 8 for m in messages)
+    return max(128, min(max_tokens, context - int(used * 1.1) - 64))
+
+
+def check_citations(answer_text: str, evidence: Evidence) -> list[str]:
+    """Paths the answer cites that do not appear in the evidence."""
+    known = {s.split(":")[0] for s in evidence.sources}
+    known |= set(re.findall(r"[\w@./-]+\.[A-Za-z]{1,5}\b", evidence.text))
+    bad = []
+    for m in re.finditer(r"[\w@./-]+/[\w@.-]+\.[A-Za-z]{1,5}\b", answer_text):
+        p = m.group(0)
+        if p not in known and not any(k.endswith(p) or p.endswith(k) for k in known) and p not in bad:
+            bad.append(p)
+    return bad
+
+
+class LLMError(RuntimeError):
+    def __init__(self, message: str, status: int = 0, detail: str = ""):
+        super().__init__(message)
+        self.status, self.detail = status, detail
+
+    @property
+    def too_long(self) -> bool:
+        d = self.detail.lower()
+        return self.status in (400, 413, 422) and any(
+            k in d for k in ("context", "maximum", "too long", "too many tokens", "exceed", "max_tokens"))
+
+
+NO_THINKING = {"chat_template_kwargs": {"enable_thinking": False}}
+
+
+class LLM:
+    """Minimal OpenAI-compatible chat client (standard library only)."""
+
+    def __init__(self, url: str, model: str, key: str = "", timeout: float = 180.0, verify_tls: bool = True,
+                 headers: dict | None = None):
+        url = url.rstrip("/")
+        if not url.endswith("/chat/completions"):
+            url += "/chat/completions" if url.endswith("/v1") else "/v1/chat/completions"
+        self.url, self.model, self.key, self.timeout = url, model, key, timeout
+        self.headers = dict(headers or {})
+        # extra request fields, e.g. {"chat_template_kwargs": {"enable_thinking": false}}
+        try:
+            self.extra = json.loads(os.environ.get("INTELLIGRAPH_LLM_EXTRA_BODY") or "{}")
+        except ValueError:
+            self.extra = {}
+        self._ctx = None
+        if not verify_tls:
+            self._ctx = ssl.create_default_context()
+            self._ctx.check_hostname = False
+            self._ctx.verify_mode = ssl.CERT_NONE
+
+    @classmethod
+    def from_env(cls, url: str | None = None, model: str | None = None):
+        url = url or os.environ.get("INTELLIGRAPH_LLM_URL", "")
+        model = model or os.environ.get("INTELLIGRAPH_LLM_MODEL", "")
+        if not url or not model:
+            return None
+        try:
+            timeout = float(os.environ.get("INTELLIGRAPH_LLM_TIMEOUT") or 180)
+        except ValueError:
+            timeout = 180.0
+        return cls(url, model, key=os.environ.get("INTELLIGRAPH_LLM_TOKEN") or os.environ.get("INTELLIGRAPH_LLM_KEY", ""),
+                   timeout=timeout,
+                   verify_tls=os.environ.get("INTELLIGRAPH_LLM_INSECURE", "") not in ("1", "true"))
+
+    def _request(self, payload: dict):
+        headers = {"Content-Type": "application/json", **self.headers}
+        if self.key:
+            headers["Authorization"] = f"Bearer {self.key}"
+        req = urllib.request.Request(self.url, data=json.dumps(payload).encode("utf-8"), headers=headers)
+        try:
+            return urllib.request.urlopen(req, timeout=self.timeout, context=self._ctx)
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", "replace")[:1000]
+            raise LLMError(f"the model endpoint returned {e.code}", e.code, detail) from None
+        except (TimeoutError, socket.timeout):
+            raise LLMError(f"the model endpoint did not answer within {int(self.timeout)}s") from None
+        except urllib.error.URLError as e:
+            if isinstance(e.reason, (TimeoutError, socket.timeout)):
+                raise LLMError(f"the model endpoint did not answer within {int(self.timeout)}s") from None
+            raise LLMError(f"cannot reach the model endpoint: {e.reason}") from None
+
+    def chat(self, messages: list, max_tokens: int = 700, temperature: float = 0.1, extra: dict | None = None) -> dict:
+        """One completion: {"text", "finish", "usage"}. Reasoning blocks are already removed from text."""
+        payload = {**self.extra, **(extra or {}), "model": self.model, "messages": messages,
+                   "max_tokens": max_tokens, "temperature": temperature, "stream": False}
+        try:
+            with self._request(payload) as resp:
+                data = json.loads(resp.read().decode("utf-8", "replace"))
+        except (TimeoutError, socket.timeout):
+            raise LLMError(f"the model endpoint did not answer within {int(self.timeout)}s") from None
+        except ValueError:
+            raise LLMError("the model endpoint did not return JSON") from None
+        try:
+            choice = data["choices"][0]
+            text = choice["message"].get("content") or ""
+        except (KeyError, IndexError, TypeError):
+            raise LLMError(f"unexpected reply from the model endpoint: {str(data)[:200]}") from None
+        return {"text": strip_reasoning(text), "finish": choice.get("finish_reason") or "",
+                "usage": data.get("usage") or {}}
+
+    def complete(self, messages: list, max_tokens: int = 700, temperature: float = 0.1) -> str:
+        return self.chat(messages, max_tokens, temperature)["text"]
+
+    def stream(self, messages: list, max_tokens: int = 700, temperature: float = 0.1):
+        payload = {**self.extra, "model": self.model, "messages": messages, "max_tokens": max_tokens,
+                   "temperature": temperature, "stream": True}
+        with self._request(payload) as resp:
+            for raw in resp:
+                line = raw.decode("utf-8", "replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                body = line[5:].strip()
+                if body == "[DONE]":
+                    break
+                try:
+                    delta = json.loads(body)["choices"][0].get("delta", {}).get("content")
+                except (ValueError, KeyError, IndexError):
+                    continue
+                if delta:
+                    yield delta
+
+
+def strip_reasoning(text: str) -> str:
+    """Drop <think>…</think> blocks some models emit before the answer."""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+    return re.sub(r"^.*?</think>", "", text, flags=re.S).strip()
+
+
+def gather(engine, question: str, llm: LLM | None = None, history: list | None = None, repo: str | None = None,
+           budget_tokens: int | None = None, context: int | None = None) -> tuple[Evidence, list]:
+    """Step 1: find the evidence. A vague question that matched nothing confidently gets one cheap
+    extra model call that turns it into search terms."""
+    context = context or context_tokens()
+    budget = budget_tokens or evidence_budget(context)
+    ev = build_evidence(engine, question, history, budget, repo)
+    planned: list = []
+    if llm is not None and ev.tokens and not ev.confident:
+        try:
+            raw = llm.chat([{"role": "system", "content": PLAN_PROMPT},
+                            {"role": "user", "content": question}], max_tokens=120, extra=NO_THINKING)["text"]
+            planned = [re.sub(r"^[-*\d.\s]+", "", l).strip("`\"' ") for l in raw.split("\n")]
+            planned = [p for p in planned if 2 < len(p) < 60][:3]
+            if planned:
+                ev2 = build_evidence(engine, question, history, budget, repo, extra_terms=planned)
+                if ev2.focus:
+                    ev = ev2
+        except (LLMError, OSError, ValueError):
+            planned = []
+    return ev, planned
+
+
+def respond(engine, question: str, ev: Evidence, llm: LLM, history: list | None = None, repo: str | None = None,
+            max_tokens: int = 1024, context: int | None = None) -> dict:
+    """Step 2: ask the model, sized to its context window, and recover from the two failures a
+    small-window deployment produces: prompt too long, and thinking that eats the whole answer."""
+    context = context or context_tokens()
+    notes: list[str] = []
+    messages = build_messages(question, ev, history, context)
+    limit = answer_limit(messages, context, max_tokens)
+    try:
+        res = llm.chat(messages, limit)
+    except LLMError as e:
+        if not e.too_long or ev.tokens < 300:
+            raise
+        # the window is smaller than configured: halve the evidence and try once more
+        ev = build_evidence(engine, question, history, max(300, ev.tokens // 2), repo)
+        messages = build_messages(question, ev, None, context)
+        limit = max(128, min(limit, 512))
+        notes.append("the model's context window is smaller than INTELLIGRAPH_CONTEXT says; evidence was halved")
+        res = llm.chat(messages, limit)
+    if not res["text"] and res["finish"] == "length":
+        res = llm.chat(messages, limit, extra=NO_THINKING)
+        notes.append("the model used its whole answer budget thinking; asked again with thinking off")
+    text = res["text"]
+    if not text:
+        text = ("(The model returned no answer"
+                + (": it ran out of tokens before answering.)" if res["finish"] == "length" else ".)"))
+    bad = check_citations(text, ev)
+    return {"answer": text, "unverified_paths": bad, "evidence": ev, "finish": res["finish"], "usage": res["usage"],
+            "answer_limit": limit, "notes": notes}
+
+
+def answer(engine, question: str, llm: LLM, history: list | None = None, repo: str | None = None,
+           budget_tokens: int | None = None, max_tokens: int = 1024, context: int | None = None) -> dict:
+    t0 = time.time()
+    ev, planned = gather(engine, question, llm, history, repo, budget_tokens, context)
+    res = respond(engine, question, ev, llm, history, repo, max_tokens, context)
+    ev = res["evidence"]
+    text = res["answer"]
+    if res["unverified_paths"]:
+        text += "\n\n(not verified against the index: " + ", ".join(res["unverified_paths"][:4]) + ")"
+    return {"answer": text, "evidence": ev.text, "evidence_tokens": ev.tokens, "intent": ev.intent,
+            "focus": ev.focus, "sources": ev.sources, "planned_terms": planned, "notes": res["notes"],
+            "usage": res["usage"], "seconds": time.time() - t0}

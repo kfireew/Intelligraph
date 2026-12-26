@@ -12,14 +12,11 @@
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.0",
-    "dagre": "^0.8.5",
-    "framer-motion": "^11.0.0",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-markdown": "^10.1.0",
-    "reactflow": "^11.11.4",
-    "sql.js": "^1.11.0",
+    "remark-gfm": "^4.0.1",
     "tailwindcss": "^4.1.0"
   },
   "devDependencies": {

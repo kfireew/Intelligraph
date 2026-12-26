@@ -1,226 +1,372 @@
 # Intelligraph
 
-Codebase intelligence platform — clone repos, index them with graphify + code-review-graph, and chat with an LLM about architecture, callers, callees, impact, and test coverage.
+A code index that lets a coding agent answer "where is it, what does it look like, who uses it" in a few hundred
+tokens instead of a grep dump and a file read.
 
-> **Prefer something lightweight?** [Intelligraph-mini](https://github.com/kfireew/intelligraph-mini) is a local-first MCP server with the same graph intelligence (RRF hybrid search, multi-hop traversal, source snippets) — no Docker, no web UI, just tools.
+It is one small Python package with no dependencies, used four ways:
 
-<img width="1774" height="887" alt="ChatGPT Image Jun 4, 2026, 01_33_41 AM (1)" src="https://github.com/user-attachments/assets/7ba01d69-56b1-4915-a846-13372519188f" />
+| | |
+|---|---|
+| **MCP server** | five tools for opencode / Claude Code: `find`, `show`, `usages`, `map`, `trace` |
+| **CLI** | the same tools from a terminal, plus `index`, `docs`, `ask`, `sync` |
+| **Chat** | answers a question with your model from a ~2,000-token evidence pack, and checks the paths it cites |
+| **Docs** | generates a Markdown overview and a page per module straight from the index |
 
-## Architecture
+One server can answer for several repositories at once, including repositories you have not cloned.
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        Browser (React)                          │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌────────────────────┐ │
-│  │ Sidebar  │ │ChatPanel │ │GraphPanel│ │ UploadPanel/Guide  │ │
-│  └──────────┘ └──────────┘ └──────────┘ └────────────────────┘ │
-│       │              │            │              │               │
-│       └──────────────┴────────────┴──────────────┘               │
-│                        │ SSE + REST                              │
-└────────────────────────┼────────────────────────────────────────┘
-                         │
-┌────────────────────────┼────────────────────────────────────────┐
-│                   Flask Backend (app.py)                         │
-│  ┌───────────┐  ┌──────────────┐  ┌───────────┐  ┌───────────┐ │
-│  │ /clone    │  │ /chat-context│  │ /graph-html│  │ /llm/relay│ │
-│  └───────────┘  └──────────────┘  └───────────┘  └───────────┘ │
-│       │               │                                    │     │
-│       ▼               ▼                                    ▼     │
-│  ┌──────────┐  ┌──────────────┐              ┌─────────────┐   │
-│  │ graphify │  │ CRG SQLite   │              │ LLM Relay   │   │
-│  │ update   │  │ (FTS5)       │              │ (openrouter)│   │
-│  └──────────┘  └──────────────┘              └─────────────┘   │
-└─────────────────────────────────────────────────────────────────┘
-```
+It was built for small local models (~27B) driving an agent, where every tool result competes for a short
+context window. The design rule is: a tool result must be small, exact, and directly usable for the next step.
 
-## Stack
+## Measured results
 
-| Layer | Tech |
-|-------|------|
-| Frontend | React 18 + Vite 6 + Tailwind CSS v4 + Framer Motion |
-| Backend | Flask (Python) with OIDC auth |
-| Graph engine | [graphify](https://github.com/danielma-sifry/graphify) — code structure graph |
-| Dep graph | [code-review-graph](https://github.com/ahsolani/code-review-graph) — dependency graph with FTS5 |
-| Persistence | Server-side SQLite (`intelligraph.db`) + client-side IndexedDB |
-| LLM relay | SSE streaming through any OpenAI-compatible API |
+Ground truth is the TypeScript language service's own "find all references", not this project
+([method and caveats](bench/README.md)). For a random sample of exported symbols in each repository, three ways
+of answering the same questions are compared. Tokens are estimated at 3.3 characters per token.
 
-## How it works
+| Repository | Approach | Read the symbol | List its usages | Usage recall | Usage precision |
+|---|---|---:|---:|---:|---:|
+| excalidraw (911 files, 200 symbols) | **intelligraph** | **323 tok** | **157 tok** | 0.996 | **0.985** |
+| | grep + read the file | 6,535 tok | 809 tok | 1.000 | 0.770 |
+| | previous Intelligraph MCP | 3,415 tok | 939 tok | 0.436 | 0.133 |
+| trpc (1,608 files, 200 symbols) | **intelligraph** | **253 tok** | **134 tok** | 0.997 | **0.939** |
+| | grep + read the file | 2,245 tok | 3,335 tok | 1.000 | 0.144 |
+| | previous Intelligraph MCP | 1,298 tok | 961 tok | 0.574 | 0.072 |
+| zustand (58 files, 33 symbols) | **intelligraph** | **168 tok** | **127 tok** | 1.000 | **0.912** |
+| | grep + read the file | 1,849 tok | 1,043 tok | 1.000 | 0.599 |
+| | previous Intelligraph MCP | 1,566 tok | 946 tok | 1.000 | 0.054 |
 
-### 1. Clone / Upload
+Indexing takes about 5 s for excalidraw and 3–5 s for trpc from nothing; afterwards only changed files are rescanned.
+Every file a result quotes is re-checked against the disk on that call, and a lookup that finds nothing re-scans
+for new files before answering, so an agent can look up a function it wrote a moment ago.
 
-**Git clone** — User provides a Bitbucket/GitHub URL. Backend runs:
+Those numbers are per tool result. Whether a small model actually calls the tools, and what a whole session
+costs, is the next section. Class methods (the weak spot) and everything that was not tested are in
+[bench/README.md](bench/README.md).
 
-1. `git clone --depth 1` into a temp directory
-2. `graphify update .` — parses the codebase, generates `graphify-out/graph.json` (nodes, edges, communities, code chunks)
-3. `code-review-graph build` — Tree-sitter parse, generates `.code-review-graph/graph.db` (SQLite with FTS5 full-text search)
-4. `graphify.export.to_html()` — generates `graphify-out/graph.html` (vis-network visualization)
-5. Stores metadata in `intelligraph.db`
+## Tested with Qwen
 
-**Manual upload** — User provides `graph.json` + `graph.db` + `graph.html` via the New Project → Upload tab. Files are stored server-side and synced to IndexedDB for offline access.
+The point of this project is small local models, so the agent, the chat and the documentation writer were run
+with Qwen models rather than with a stronger one. What could be run during development was llama.cpp on a CPU:
+**Qwen 3.5 9B** (Q4_K_M) for the full set — smaller than the 27B models this is meant for, so the harder test of
+tool calling — and **Qwen 3.6 27B** for a subset, re-quantized to Q3_K_S to fit in 16 GB of RAM, which is
+coarser than the FP8 build a GPU server runs. Qwen 3.8 and the FP8 weights were not run. One run per task.
 
-### 2. Chat with context
+**In opencode** — seven navigation questions about excalidraw with known answers (where is it defined, what are
+its parameters, which files use it, what must change if its signature changes), Qwen 3.5 9B, 16k window:
 
-When the user sends a prompt, context is built in 3 stages:
+| | right | tool output read per task | largest request, average / worst | time per task (CPU) |
+|---|---:|---:|---:|---:|
+| opencode alone (grep, glob, read) | 4 of 7 | 1,366 tok | 9,200 / 10,816 tok | 216 s |
+| opencode + this server | 6 of 7 | 1,089 tok | 9,822 / 12,814 tok | 185 s |
+| **`lean` agent + this server** | **6 of 7** | **382 tok** | **4,836 / 5,445 tok** | **89 s** |
 
-**Stage 1 — Client-side CRG (IndexedDB)**
-The frontend queries the CRG SQLite database (loaded via sql.js) with 8 FTS5 helpers:
-- `searchNodes` — name/qualified-name search
-- `callers` / `callees` — dependency lookup
-- `impact` — blast radius analysis
-- `architecture` — community overview
-- `tests` — test coverage
+- The model called `find`, `show` and `usages` 14 times across these runs; no call failed or had to be repeated.
+- With opencode's stock agent it reached for glob and grep instead in 3 of 7 tasks, because that is what the
+  stock instructions teach. With the `lean` agent ([below](#small-context-windows)) it used the index in 7 of 7,
+  and a whole session stayed under 5,500 tokens.
+- Every wrong answer without the index was a search mistake (grep limited to `*.ts` when callers were in `.tsx`
+  files, or to one directory). The one wrong answer with it was a copying mistake — five files returned, four
+  listed — after which `usages` started numbering its files; the four file-listing tasks were then 4 of 4.
+- Qwen 3.6 27B, `lean` agent, 8k window, three of the tasks: 3 of 3 right, four tool calls, none failed,
+  largest request 5,463 tokens.
 
-**Stage 2 — graphify semantic search (server)**
-Two API calls to the graphify graph:
-- `graphify query` — semantic search over code structure
-- `graphify explain` — plain-language analysis of a concept
+**Chat** — ten questions about excalidraw, including a follow-up that only says "it", a function that does not
+exist and a database the project does not use; context set to 8,192. Qwen 3.5 9B: 10 of 10 right, median
+answer 62 words (longest 114), largest request 1,842 tokens. Qwen 3.6 27B on four of them: 4 of 4, 31–59 words.
+Both models answered "that does not exist in this repository" to the trick questions.
 
-**Stage 3 — Server context (ChromaDB/lexical)**
-The backend runs its own context builder with additional heuristics and fallback file injection.
+**Documentation writer** — zustand, context 8,192:
 
-The combined context (capped at 8,000 characters) is prepended to the user's prompt and sent to the LLM.
+| | Qwen 3.5 9B (4 modules) | Qwen 3.6 27B (2 modules) |
+|---|---|---|
+| requests to the model | 9 | 5 |
+| statements removed because they named code that is not there | 0 (4 in the first run, before the prompt fixes) | 0 |
+| read by hand | purposes and "How it works" correct; one loosely worded bullet | correct; one API line imprecise (`combine`) |
+| after changing one file | `--check` exits 1 and names the module; `--write` makes 3 requests, 3 modules reused | not run |
 
-### 3. LLM relay (SSE)
+The pages they wrote are in [bench/results/qwen35-9b-docs](bench/results/qwen35-9b-docs/README.md) and
+[bench/results/qwen36-27b-docs](bench/results/qwen36-27b-docs/README.md).
 
-The backend proxies the prompt to any OpenAI-compatible API (OpenRouter by default) and streams tokens back as Server-Sent Events:
+These are small samples: differences of one task are noise, no task edited code, and times are for a CPU.
+The per-task table, every tool call and answer, and how to repeat it on your own server
+(`bench/agent_trial.py`, `bench/chat_eval.py`) are in [bench/README.md](bench/README.md#trials-with-qwen-in-opencode).
 
-```
-Client                    Backend                    LLM API
-  │                          │                          │
-  │── POST /chat-context ───▶│                          │
-  │◀──── context JSON ───────│                          │
-  │                          │                          │
-  │── POST /llm/relay/stream─▶│                          │
-  │                          │── POST /chat/completions─▶│
-  │◀─── SSE: text chunk ─────│◀─── SSE: text chunk ──────│
-  │◀─── SSE: text chunk ─────│◀─── SSE: text chunk ──────│
-  │◀─── SSE: done ───────────│◀─── [stream ends] ───────│
-```
+## Quick start
 
-The frontend replaces em dashes and other mojibake from the stream before rendering.
-
-### 4. Graph visualization
-
-`GraphPanel` embeds the graphify-generated `graph.html` in an iframe. The backend injects a dark theme CSS override. The panel supports:
-- Full-screen expand/collapse
-- Sidebar collapse (animates width → 0, iframe stays mounted)
-- React Flow node selection and detail pane
-
-## Project structure
-
-```
-Kfirs-Intelligraph/
-├── backend/
-│   ├── app.py              # Flask application — all endpoints
-│   ├── mcp_server.py       # MCP server (HTTP)
-│   ├── graph_builder.py    # PyInstaller wrapper — generates graph.json + graph.db + graph.html
-│   ├── templates/          # Jinja templates
-│   ├── static/             # Static assets
-│   ├── tests/              # pytest suite (54 tests)
-│   │   ├── test_app.py     # API endpoint tests
-│   │   ├── test_mcp.py     # MCP server tests
-│   │   └── test_graph_builder.py
-│   └── requirements.txt
-├── src/
-│   ├── App.jsx             # Root — wires hooks, panel switching, graph collapse state
-│   ├── components/
-│   │   ├── ChatPanel.jsx   # Chat UI with conversation sidebar + graph toggle
-│   │   ├── ChatMessage.jsx # Renders markdown messages with route badges
-│   │   ├── GraphPanel.jsx  # Iframe wrapper for graph.html
-│   │   ├── CloneModal.jsx  # New Project modal — Git clone + manual 3-file upload
-│   │   ├── UploadPanel.jsx # Upload tab — drag-and-drop for graph files
-│   │   ├── GuidePanel.jsx  # How-to + MCP server configuration
-│   │   ├── Sidebar.jsx     # Project list + navigation
-│   │   ├── AppShell.jsx    # Outer layout
-│   │   ├── PromptComposer.jsx
-│   │   ├── StatusPill.jsx
-│   │   ├── RouteBadge.jsx
-│   │   └── ParticleBackground.jsx
-│   ├── hooks/
-│   │   ├── useChat.js      # sendMessage, buildRichContext, SSE streaming, conversations
-│   │   ├── useGraph.js     # Load graph.json + graph.db from IDB, expose FTS5 queries
-│   │   ├── useProjects.js  # Clone, delete, rename projects
-│   │   ├── useLLM.js       # LLM URL/token/model management
-│   │   ├── useUpload.js    # File upload to IDB + server
-│   │   └── useAuth.js      # OIDC authentication
-│   ├── services/
-│   │   ├── apiClient.js    # SSE streaming (streamSse) + REST helpers
-│   │   ├── llmService.js   # LLM relay + intent classification
-│   │   ├── graphifyService.js  # Graphify query/explain/code-chunks API
-│   │   ├── graphService.js # CRG graph data fetching
-│   │   ├── projectsService.js  # Project CRUD
-│   │   └── mcpService.js   # MCP server upload
-│   ├── utils/
-│   │   ├── graphQueries.js # 8 FTS5 query helpers
-│   │   ├── intentDetector.js   # Prompt classification
-│   │   └── idb.js          # IndexedDB wrapper
-│   ├── config/
-│   │   └── endpoints.js
-│   └── index.css           # Tailwind + dark theme + markdown styles
-├── Dockerfile
-├── pyproject.toml
-├── requirements.txt
-└── vite.config.js
-```
-
-## Key API endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/projects` | GET | List all projects |
-| `/projects/clone` | POST | Clone repo or create upload project |
-| `/projects/<id>/upload-data` | POST | Upload graphify/CRG/HTML file |
-| `/projects/<id>/chat-context` | POST | Build server-side context for chat |
-| `/projects/<id>/graph-html` | GET | Serve graph.html with dark theme |
-| `/projects/<id>/graph-data` | GET | Return graphify_data JSON |
-| `/projects/<id>/graphify-query` | POST | graphify semantic query |
-| `/projects/<id>/graphify-explain` | POST | graphify explain |
-| `/projects/<id>/code-chunks` | POST | Source code chunks by file path |
-| `/projects/<id>/crg-db` | GET | Download CRG SQLite database |
-| `/llm/relay` | POST | Sync LLM relay |
-| `/llm/relay/stream` | POST | SSE LLM relay |
-| `/llm/models` | POST | Fetch available models |
-| `/download/graph-builder` | GET | Download graph-builder script |
-| `/download/mcp-server` | GET | Download standalone MCP server |
-| `/download/mcp-config` | GET | Download .mcp.json |
-
-## Running locally
+Needs Python 3.10 or newer. Nothing else.
 
 ```bash
-cd "C:/Users/user/Desktop/Intelligraph" && python backend/app.py
+git clone <this repository> ~/tools/intelligraph        # or download intelligraph.zip from a pod
+cd ~/code/my-project
+python ~/tools/intelligraph/run.py init
 ```
-to run on `http://localhost:5050`
+
+`init` indexes the project and prints the entry to paste into your agent's config, with real paths filled in
+(`init --opencode` writes it into the project's `opencode.json` for you, keeping what is already there):
+
+```jsonc
+// opencode.json
+{
+  "mcp": {
+    "intelligraph": {
+      "type": "local",
+      "command": ["python", "/home/you/tools/intelligraph/run.py", "serve"],
+      "enabled": true
+    }
+  }
+}
+```
 
 ```bash
-# Backend
-pip install -r requirements.txt
-python backend/app.py          # Starts on :5050
-
-# Frontend dev
-npm install
-npm run dev                    # Vite dev server, proxies to :5050
-
-# Production build
-npm run build                  # Output to dist/
+# Claude Code
+claude mcp add intelligraph -- python /home/you/tools/intelligraph/run.py serve
 ```
 
-## Graph builder (standalone)
+`pip install .` also works and gives you an `intelligraph` command; `run.py` exists so that nothing has to be
+installed.
+
+No plugin or hook is needed. The server describes itself to the agent in five lines; the optional
+[AGENTS.md](AGENTS.md) says the same thing for agents that read one.
+
+## Small context windows
+
+Three things compete for a small window: the agent's own instructions, tool results, and the conversation.
+
+**The agent's instructions.** opencode's stock agent sends about 7,800 tokens of instructions and tool
+descriptions with every request (opencode 1.19 with this server attached, counted with Qwen's tokenizer) —
+nearly half of a 16k window before you type anything, and all of an 8k one. `intelligraph init --opencode` adds a
+`lean` agent to `opencode.json`: a 20-line prompt that tells the model to use `find` → `show` → `usages` first,
+and only the tools a small model uses well (the five here plus `bash`, `read`, `grep`, `edit`, `write`). The same
+request is about 3,900 tokens. Pick it with Tab or `opencode --agent lean`; `init --lean-default` makes it the
+default agent. See [the trials](#tested-with-qwen) for what it changes.
+
+**Tool results** are capped at 1,400 tokens each (`INTELLIGRAPH_MAX_TOKENS`); typical results are 150–350.
+
+**Chat and the documentation writer** size what they send from the window you tell them:
 
 ```bash
-python backend/graph_builder.py /path/to/repo
+export INTELLIGRAPH_CONTEXT=8192      # your model's context window in tokens (default 8192)
 ```
 
-Generates:
-- `graphify-out/graph.json` — knowledge graph
-- `.code-review-graph/graph.db` — SQLite dependency graph
-- `graphify-out/graph.html` — vis-network visualization
+About 30% of the window goes to evidence, about 12% to earlier turns of the conversation, and the answer limit
+is whatever still fits, so a request cannot exceed the window. If the server still rejects a request as too
+long it is retried once with half the evidence. In the pod's UI the same setting is under
+Settings → "Model context window".
 
-Upload all three files via the New Project → Upload tab.
+## The five tools
 
-## Known sharp edges
+Real output on the excalidraw repository.
 
-- `backend/app.py` is ~1,500 lines and has been through many mass-edits — any change must be tested
-- The em dash (`—`) from LLM output appears as mojibake (`â\u0080\u0094`); the frontend replaces both forms
-- Clone response includes the full graphify_data payload (~1MB+) — stripping it broke the clone flow
-- Graph collapse toggle stays mounted to avoid iframe reload (animated width → 0 + opacity → 0)
-- IndexedDB write ordering matters: `setActivePid` must come AFTER IDB writes for upload labels to sync
+**`find`** — a symbol name, a file name, or a few plain words.
+
+```
+$ intelligraph find restoreElements
+8 matches for "restoreElements" (top 8 of 10+):
+1. restoreElements (function) packages/excalidraw/data/restore.ts:999-1191 · used in 8 files
+   export const restoreElements = <T extends ExcalidrawElement>( targetElements: readonly T[] | undefined | null…
+2. restoreElement (function) packages/excalidraw/data/restore.ts:577-805 · used in 1 file
+   ...
+```
+
+When the top match is unambiguous, its first lines are included, so `find` is often the only call needed.
+
+**`show`** — a symbol, a `path:start-end` range, or a path (which gives the file's outline, not its text).
+
+```
+$ intelligraph show restoreElements
+restoreElements (function) packages/excalidraw/data/restore.ts:999-1191
+999| export const restoreElements = <T extends ExcalidrawElement>(
+1000|   targetElements: readonly T[] | undefined | null,
+...
+```
+
+**`usages`** — every use, grouped by file and enclosing function, tests counted but hidden by default.
+
+```
+$ intelligraph usages restoreElements
+usages of restoreElements (function) packages/excalidraw/data/restore.ts:999-1191 — 14 refs in 7 files (+55 in 1 test file)
+excalidraw-app/App.tsx (3): (top level) 244,270 · ExcalidrawWrapper 587
+excalidraw-app/data/firebase.ts (3): saveToFirebase 222,244 · loadFromFirebase 265
+packages/excalidraw/scene/export.ts (3): restoreExportElements 1346 · exportToBlob 1549 · exportToClipboard 1640
+packages/excalidraw/components/App.tsx (2): App.initializeScene 3633 · App.addElementsFromPasteOrLibrary 4659
+...
+tests: 1 file hidden (usages with tests=true)
+```
+
+Imports are resolved through re-exports (`export * from`), path aliases and package names, so a symbol
+re-exported from an `index.ts` or consumed from another package is still found, and an unrelated symbol with the
+same name is not.
+
+**`map`** — the layout of the project, a directory, or the connected repositories.
+
+```
+$ intelligraph map packages/excalidraw/data
+packages/excalidraw/data/ — 17 files
+  blob.ts (548): getDataURL, isImageFileHandle, loadFromBlob, parseLibraryJSON, resizeImageFile, normalizeFile
+  restore.ts (1477): restoreElements, restoreAppState, bumpElementVersions, restoreLibraryItems, …
+  ...
+```
+
+**`trace`** — what a function calls, two levels deep, or the path from one symbol to another.
+
+```
+$ intelligraph trace restoreElements
+restoreElements (function) packages/excalidraw/data/restore.ts:999-1191 uses:
+  syncInvalidIndices (function) packages/element/src/fractionalIndex.ts:223
+    getInvalidIndicesGroups (function) packages/element/src/fractionalIndex.ts:296
+    ...
+```
+
+Every result is capped (1,400 tokens by default, `INTELLIGRAPH_MAX_TOKENS`) and says what was left out and how
+to get it.
+
+## Several repositories, one server
+
+```jsonc
+// .intelligraph.json in the project you work in
+{
+  "repos": ["../shared-lib", "../api-service"],
+  "snapshots": []
+}
+```
+
+- `repos` — other checkouts. Each gets its own index; imports that cross from one into another are linked, so
+  `usages` of a library symbol lists the applications that use it.
+- `snapshots` — repositories you have **not** cloned. A snapshot is an index that carries the source text, so
+  `find`, `show` and `usages` work on it as usual. Get one from a pod that has built the project:
+
+  ```bash
+  intelligraph sync --pod https://your-pod --project 12 --token <project token>
+  intelligraph sync --token <project token>      # later: refresh every snapshot downloaded before
+  ```
+
+- `INTELLIGRAPH_REPOS` (a path list) and `--repo` connect repositories without a config file.
+
+Pass `repo=<name>` to any tool to limit it to one repository; `map` with no argument lists them.
+
+### Extra layers: code-review-graph and graphify
+
+The built-in scanner covers TypeScript, JavaScript, Python and Markdown. If a repository also has a
+[code-review-graph](https://pypi.org/project/code-review-graph/) database (`.code-review-graph/graph.db`) or a
+graphify `graphify-out/graph.json`, they are merged in automatically:
+
+- code-review-graph adds symbols and call edges for the languages the scanner does not parse (Java, Go, C#, …)
+  and its named flows;
+- graphify adds named areas of the codebase.
+
+They are optional. Nothing breaks when they are missing or out of date, and they are re-read when they change.
+
+## Chat
+
+```bash
+export INTELLIGRAPH_LLM_URL=https://your-llm-host/v1/chat/completions    # any OpenAI-compatible endpoint
+export INTELLIGRAPH_LLM_MODEL=your-model
+export INTELLIGRAPH_LLM_TOKEN=...                                         # if the endpoint needs one
+
+intelligraph ask "what would break if I add a value to OrderStatus?"
+intelligraph ask "how does the persist middleware save state?" --evidence   # show what the model would be sent
+```
+
+How an answer is produced:
+
+1. The question is matched against the index without a model: identifiers it names, plain words that are exactly
+   an exported symbol, then a ranked search. "Who uses / what breaks" questions get the usage list; "how does X
+   work" gets X's source (and, when X is a one-line alias, the function it wraps); "overview" gets the map.
+2. That evidence is cut to a budget (about 30% of the model's context window, at most 2,200 tokens) and sent
+   with a nine-line prompt that tells the model to answer first, cite `path:line` exactly as given, and say so
+   when the evidence does not answer.
+3. Only when nothing in the question matched the index is the model asked once for search terms.
+4. Paths in the answer that are not in the evidence are flagged.
+
+For thinking models, reasoning is stripped from the answer. When a reply comes back empty because the
+reasoning used the whole answer budget, the request is repeated once with thinking turned off. To turn it off
+from the start on servers that support it (faster, and recommended for small windows):
+
+```bash
+export INTELLIGRAPH_LLM_EXTRA_BODY='{"chat_template_kwargs": {"enable_thinking": false}}'
+```
+
+## Documentation
+
+```bash
+intelligraph docs                 # writes docs/intelligraph/ : README.md + one page per module, no model needed
+intelligraph docs --write         # the model writes the prose; needs INTELLIGRAPH_LLM_URL and INTELLIGRAPH_LLM_MODEL
+intelligraph docs --check         # exit 1 if pages are missing or describe old code (for CI or a pre-push hook)
+intelligraph docs --all           # every connected repository
+```
+
+Without `--write` the pages are built from the index alone: what each module exports (with signatures and
+locations), what it depends on, what depends on it, and a one-line purpose taken from its doc comments or its
+main exports. That costs no tokens and is always exact.
+
+With `--write` the model adds, per module, a purpose sentence, a short "How it works" list and one-line
+descriptions of exported symbols that have no doc comment. It is built for small models:
+
+- **One module per request.** The model is sent a fact sheet for that module only — exports, the first lines of
+  the main ones, dependencies, users — sized to the context window (`--context` or `INTELLIGRAPH_CONTEXT`;
+  about 2,400 tokens per request at 8k).
+- **Checked against the code.** A sentence that names a function, type or file that is not in the fact sheet is
+  dropped, and the run reports how many were. Locations and signatures never come from the model.
+- **Only what changed.** Results are kept in `.intelligraph-docs.json` next to the pages, keyed by the fact
+  sheet. The next `--write` calls the model only for modules whose code changed (`--force` rewrites all), so
+  keeping the docs current after a commit usually costs one or two requests.
+
+The pod does the same from the Docs tab ("Write with the model"), with a progress bar.
+
+## Branches
+
+- **Your checkout.** The index follows the files on disk, so switching branch needs nothing: the next tool call
+  re-scans the files that differ. `intelligraph status` shows which branch and commit each index reflects
+  (`app (feature/login @ 1a2b3c4)`).
+- **Snapshots** are a copy of one commit of a repository you have not cloned. `status` and `map` show the
+  branch, the commit and the age (`snapshot of release/2.x @ 9f8e7d6, 12 days old`), and
+  `intelligraph sync` with no arguments refreshes all of them from the pods they came from.
+- **The pod.** A project follows one branch. The header shows `branch @ commit`; the Branches tab marks the
+  default branch, says when the remote branch has commits the project has not pulled yet, and "Pull latest"
+  stays on the project's branch. A branch can be chosen when cloning.
+
+## The pod (web UI, optional)
+
+`backend/` is a Flask application with a React UI (`src/`) for teams: it clones repositories, builds their
+graphs and index, serves the chat and the documentation in a browser, and hands out snapshots for
+`intelligraph sync`. See [backend/README.md](backend/README.md).
+
+## How it works, and where it does not
+
+- **Scanning** is done with tokenising scanners, not a compiler. Strings and comments are masked, declarations
+  are found by structure (braces for JS/TS, indentation for Python), and every identifier occurrence is recorded
+  per file. That is why it has no dependencies and indexes a few hundred files per second.
+- **References** to top-level symbols are resolved through the import graph, which is why precision is high.
+- **Class methods are matched by name**, not by type. A method with a unique name is found wherever it is
+  called (`this.app.scene.insertElementsAtIndex(...)`); for a name shared by several classes only receivers that
+  can be tied to the class are listed, and the result says how many other files were not. Measured recall for
+  methods is 0.93–0.94 on excalidraw and 0.53–0.74 on trpc (without and with test files) — use grep as a second
+  opinion before a risky method change.
+- Dynamic access (`obj[name]`), dependency injection by string, and code generated at build time are invisible.
+- Languages other than TS/JS/Python are only as good as the code-review-graph layer for that repository.
+- The index lives in `~/.intelligraph/index/` (`INTELLIGRAPH_HOME`), one SQLite file per repository. It is safe
+  to delete.
+
+## Development
+
+```bash
+python -m pytest tests            # the package: scanners, index, queries, MCP server, layers, chat, docs, pod bridge
+python tests/stress_server.py <excalidraw clone>   # one-minute abuse test of the MCP server (see below)
+cd backend && python -m pytest tests    # the pod's own HTTP/auth tests (needs flask, requests, cryptography)
+npm ci && npm run build           # the pod's UI
+```
+
+The abuse test drives a real server process through 400 mixed calls with malformed JSON and wrong arguments,
+creates, edits, deletes and moves files under it, deletes its index file, runs a second server on the same
+repository, and closes the pipe. Last run: no protocol errors, median 3 ms and worst 126 ms per call, every
+change on disk reflected in the next answer, index rebuilt by itself, both servers exited with code 0.
+
+```
+intelligraph/     the package (stdlib only)
+run.py            run it without installing
+tests/            its tests
+bench/            the benchmark against the TypeScript language service, and its results
+backend/          the pod (Flask)
+src/              the pod's UI (React)
+deploy/           example Kubernetes/OpenShift manifest
+```

@@ -9,9 +9,12 @@ export default defineConfig({
     proxy: {
       "/auth": "http://localhost:5050",
       "/projects": "http://localhost:5050",
+      "/api": "http://localhost:5050",
+      "/share": "http://localhost:5050",
       "/llm": "http://localhost:5050",
       "/mcp": "http://localhost:5050",
       "/download": "http://localhost:5050",
+      "/static": "http://localhost:5050",
       "/status": "http://localhost:5050",
     },
   },
@@ -22,10 +25,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           "vendor-react": ["react", "react-dom"],
-          "vendor-flow": ["reactflow", "dagre"],
-          "vendor-sql": ["sql.js"],
-          "vendor-motion": ["framer-motion"],
-          "vendor-markdown": ["react-markdown"],
+          "vendor-markdown": ["react-markdown", "remark-gfm"],
         },
       },
     },

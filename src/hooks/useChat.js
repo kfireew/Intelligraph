@@ -77,6 +77,10 @@ export function useChat({ activePid, llmUrl, llmToken, model, onMatchedNodes, on
     () => (activeConv ? activeConv.messages : []),
     [activeConv],
   );
+  // sendMessage reads the conversation through this ref: a value captured when the callback was
+  // created is the conversation as it was when it was opened, so follow-ups went out with no history
+  const conversationsRef = useRef(conversations);
+  conversationsRef.current = conversations;
 
   // ── Conversation CRUD ──
 
@@ -203,6 +207,8 @@ export function useChat({ activePid, llmUrl, llmToken, model, onMatchedNodes, on
       );
     }
 
+    // what was said before this message, read now (see conversationsRef)
+    const earlierMessages = conversationsRef.current.find((c) => c.id === targetConvId)?.messages || [];
     addMessage({ role: "user", content: trimmed }, targetConvId);
 
     setStatus("thinking");
@@ -211,25 +217,21 @@ export function useChat({ activePid, llmUrl, llmToken, model, onMatchedNodes, on
     let intent = "planner";
 
     if (!llmUrl) {
-      addMessage({ role: "assistant", content: "No LLM endpoint configured. Click the settings icon to set your LLM URL and token.", metadata: { intent, route: { category: intent, label: intent } } }, targetConvId);
+      addMessage({ role: "assistant", content: "No LLM endpoint configured. Open the Settings tab to set your LLM URL and token.", metadata: { intent, route: { category: intent, label: intent } } }, targetConvId);
       setStatus("idle");
       return;
     }
 
     if (!model) {
-      addMessage({ role: "assistant", content: "No model selected. Go to the LLM tab to select a model.", metadata: { intent, route: { category: intent, label: intent } } }, targetConvId);
+      addMessage({ role: "assistant", content: "No model selected. Open the Settings tab to choose a model.", metadata: { intent, route: { category: intent, label: intent } } }, targetConvId);
       setStatus("idle");
       return;
     }
 
     // Read tuning settings directly from localStorage (not stale props)
-    const maxTokens = parseInt(localStorage.getItem("tuning-max-tokens") || "4096", 10);
-    const budgetChars = parseInt(localStorage.getItem("tuning-budget-chars") || "12000", 10);
-    const embeddingWeight = parseFloat(localStorage.getItem("tuning-embedding-weight") || "0.4");
-    const traversalDepth = parseInt(localStorage.getItem("tuning-traversal-depth") || "2", 10);
-    const snippetChars = parseInt(localStorage.getItem("tuning-snippet-chars") || "1500", 10);
-    let chunkCaps = null;
-    try { chunkCaps = JSON.parse(localStorage.getItem("tuning-chunk-caps") || "null"); } catch {}
+    const maxTokens = parseInt(localStorage.getItem("tuning-max-tokens") || "2048", 10);
+    const resolutionPct = parseInt(localStorage.getItem("tuning-resolution-pct") || "100", 10);
+    const contextTokens = parseInt(localStorage.getItem("tuning-context-tokens") || "0", 10);
 
     // Single request to completions endpoint — backend does retrieval + LLM internally
     setStatus("answering");
@@ -242,7 +244,7 @@ export function useChat({ activePid, llmUrl, llmToken, model, onMatchedNodes, on
     let lastStep = "";
     try {
       // Chat compaction: most recent 2 messages full, older messages compressed into a summary
-      const priorMessages = (activeConv?.messages || [])
+      const priorMessages = earlierMessages
         .filter(m => !m.content.startsWith("(LLM error") && !m.content.startsWith("(LLM request failed") && !m.content.startsWith("(No response"))
         .slice(-6);
       let conversationHistory;
@@ -277,11 +279,8 @@ export function useChat({ activePid, llmUrl, llmToken, model, onMatchedNodes, on
           llm_token: llmToken,
           model: model,
           max_tokens: maxTokens,
-          budget_chars: budgetChars,
-          chunk_caps: chunkCaps,
-          embedding_weight: embeddingWeight,
-          traversal_depth: traversalDepth,
-          snippet_chars: snippetChars,
+          resolution_pct: resolutionPct,
+          ...(contextTokens ? { context_tokens: contextTokens } : {}),
         }),
       });
 
