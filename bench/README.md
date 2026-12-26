@@ -243,6 +243,83 @@ question, then a follow-up that only says "it". That found a fault the scripted 
 sent every follow-up without the conversation, so "it" could not be resolved. Fixed, and the follow-up now
 answers about the right function.
 
+## Messy and hostile questions
+
+The ten chat questions above are written the way a careful person writes. People do not ask like that: they
+split names into words, drop the capitals, mistype, ramble, paste logs, and - being programmers - try to break
+the thing. This section measures that. It has three parts, because three different things can go wrong.
+
+### 1. Is the right code found, however the name is typed? (no model)
+
+[`chat_robustness.py`](chat_robustness.py) takes exported symbols from a repository, writes each name seven
+ways inside sloppy questions ("wat breaks if i chnage {name}??", "{name} callers?", "wher is {name} definde"),
+and checks which symbol the evidence is about and what kind of question it was taken for. 2,324 questions over
+zustand, excalidraw, tRPC and Flask (up to 120 symbols each), before and after this work:
+
+| how the name was typed | questions | right symbol listed first: before | after | right kind of question: before | after |
+|---|---:|---:|---:|---:|---:|
+| exact (`createStore`) | 338 | 100% | 100% | 67% | 100% |
+| lower case (`createstore`) | 338 | 97% | 100% | 67% | 100% |
+| one typo (`creatStore`) | 338 | 0% | 100% | 62% | 100% |
+| lower case + typo (`craetestore`) | 338 | 0% | 99% | 69% | 100% |
+| split into words (`create store`) | 324 | 54% | 99% | 69% | 100% |
+| with dashes (`create-store`) | 324 | 53% | 99% | 69% | 100% |
+| split + typo (`creat store`) | 324 | 30% | 98% | 70% | 100% |
+
+About 10 ms per question. 200 ordinary sentences that name no code ("why is everything so slow today") were
+also run: none had a word "corrected" into a symbol.
+
+**Those wordings are the ones the matching was tuned on**, so the 100% in the last column says little. A second
+set of fourteen wordings was written afterwards and not used for tuning ("im about to rename {name}, what do i
+have to update", "if {name} goes away what stops compiling", "{name} what is this"; `--held-out`, another
+random seed, 2,327 questions):
+
+| | held-out wordings |
+|---|---:|
+| right symbol listed first | 99% (97-100% by row) |
+| right kind of question, by the rules alone | 80% |
+| handed to the model because the rules were unsure | 24% |
+| wrong and not handed over | 7 of 2,327 (0.3%) |
+
+Name matching carries over. Judging the kind of question by rules does not - 80% on phrasing nobody listed -
+which is why the rules are only allowed to decide when the wording is unambiguous. Any word about changing,
+removing or depending that no usage pattern recognises makes the reading a guess, and a guess goes to the
+model. The first version of that test found the rules *sure and wrong* on three of the seven unseen usage
+wordings; after the change, what is left wrong without being handed over is 0.3%.
+
+### 2. Does a small model read the handed-over questions correctly?
+
+The same script with `--url/--model` sends the handed-over questions through the chat's reading step (one
+call, about 80 answer tokens) and checks the evidence that results. Qwen 3.5 9B, 40 of the held-out questions
+from excalidraw and 40 from tRPC:
+
+| | excalidraw | tRPC |
+|---|---:|---:|
+| right kind of question | 39 of 40 | 39 of 40 |
+| right symbol listed first | 39 of 40 | 39 of 40 |
+| time per reading on this CPU | 7.1 s | 7.3 s |
+
+Three of the four misses were "if {name} goes away what stops compiling" read as a question about the name
+itself. The fourth was a typo the model corrected rightly while the code then threw the correction away; that
+is fixed (a correction close to what was typed is used, and stated).
+
+### 3. Whole answers, typed badly on purpose
+
+MESSY_RESULTS
+
+### What this does not cover
+
+- A vague question only works when the search finds the code. Everyday synonyms are covered (tiny/small,
+  make/create, remove/delete, about 35 groups); project jargon that differs from the code's words is not, and
+  that is the one place an embedding model would add something the index and the chat model do not have.
+- Typos are matched up to two slips in a name (three when the model proposes the correction). Short names
+  (under five letters) are not corrected at all: too many of them are one letter apart.
+- A name one slip away from two different symbols is a coin toss; the other candidate is named in the note
+  at the top of the answer ("also close: ...") so the reader can see it.
+- The reading call costs about 7 s on this CPU for the questions that need it (a tenth to a quarter of them).
+- Hebrew was tried once (question 13 of the set) and worked; no other language was.
+- All of it was measured on Qwen 3.5 9B, with a subset on Qwen 3.6 27B; not on Qwen 3.8.
+
 ## Repeat it on your own server
 
 The results above come from quantised models on a CPU. To see what your own model does, point the same two

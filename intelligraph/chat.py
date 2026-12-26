@@ -103,7 +103,8 @@ _EXPLAIN_RE = re.compile(r"\b(how|what|whats|why|where|explain|describe|show|def
 _CONSEQUENCE_RE = re.compile(
     r"\b(renam\w*|remov\w*|delet\w*|drop(s|ped|ping)?|chang\w*|modif\w*|updat\w*|touch\w*|br(ea|o)k\w*|compil\w*"
     r"|depend\w*|rel(y|ies|ying)|call(s|ed|ing)?|imports?|imported|us(e|es|ed|ing)|affect\w*|refactor\w*|migrat\w*"
-    r"|replac\w*|deprecat\w*|get rid|go(es)? away|gone|safe\w*|fix\w*|adjust\w*|everywhere|anywhere|every place)\b", re.I)
+    r"|replac\w*|deprecat\w*|get rid|go(es)? away|gone|safe\w*|fix\w*|adjust\w*|every place)\b", re.I)
+_REFERS_BACK_RE = re.compile(r"\b(it|its|it's|that|this|those|these|them|they|there|same|one|again|also|instead)\b", re.I)
 _TRACE_RE = re.compile(r"\bhow does\b.{1,60}\b(reach|get to|end up|call|lead to|connect)\b|\bpath (from|between)\b|\bflow from\b", re.I)
 _IDENT_RE = re.compile(r"`([^`\n]{1,80})`|\b([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+)\b|\b([A-Za-z_$][\w$]*)\b")
 _PATH_RE = re.compile(r"[\w@./\\-]+\.(?:tsx?|jsx?|mjs|cjs|py|md|json|go|java|rs|cs)\b(?::\d+(?:-\d+)?)?")
@@ -135,6 +136,7 @@ class Evidence:
     unsure: bool = False                            # the rules could not tell what is being asked: worth asking the model
     candidates: list = field(default_factory=list)  # names that might be meant, for the model to choose from
     usage_sites: list = field(default_factory=list) # (path, line) of each place in the usage list that was sent
+    named_here: bool = False                        # the message itself names code (not the history, not a search)
 
 
 LONG_MESSAGE = 1500
@@ -245,9 +247,22 @@ def build_evidence(engine, question: str, history: list | None = None, budget_to
     plan_search = [t for t in (plan.get("search") or []) if t]
     unfound_words: set = set()
     only_if_absent: set = set()
+    corrected: set = set()
     for name in (plan.get("names") or [])[:4]:
         said = all(part[:4] in q.lower() for part in split_identifier(name) if len(part) > 2)
-        if not said:        # a name the user never wrote is the model's suggestion: search for it, do not assert it
+        if not said:
+            # the model put right a spelling the rules could not ("rendernnaps" -> renderSnaps): say so
+            written = understand.written_as(q, name)
+            hit = engine._resolve_symbol(name, repo)[0] if written else None
+            if hit and hit.row["name"].lower() == name.split(".")[-1].lower():
+                take(hit, "typo", q.find(written))
+                assumed.append(f'"{written}" was read as {hit.row["qname"]}')
+                corrected.update(w.lower() for w in re.findall(r"[\w$]+", written))
+                unfound_words |= corrected
+                names = [n for n in names if n.lower() not in corrected]
+                missing = [m for m in missing if m.lower() not in corrected]
+                continue
+            # a name the user never wrote is the model's suggestion: search for it, do not assert it
             plan_search.insert(0 if plan.get("kind") == "usages" else min(1, len(plan_search)), name)
             continue
         hit, _ = engine._resolve_symbol(name, repo)
@@ -256,6 +271,12 @@ def build_evidence(engine, question: str, history: list | None = None, budget_to
             hit = engine._resolve_symbol(loose[0][1], repo)[0] if loose else None
         if hit:
             take(hit, "model")
+            if understand.norm_key(hit.row["name"]) not in understand.norm_key(q):
+                written = understand.written_as(q, hit.row["name"])     # typed with a slip: still an assumption
+                if written:
+                    assumed.append(f'"{written}" was read as {hit.row["qname"]}')
+                    corrected.update(w.lower() for w in re.findall(r"[\w$]+", written))
+                    missing = [m for m in missing if m.lower() not in corrected]
         elif name not in missing and all(part in q.lower() for part in re.findall(r"[a-z0-9]+", name.lower())):
             missing.append(name)        # the user did name it ("render quantum flux"): say so if it is nowhere
             unfound_words.update(re.findall(r"[a-z0-9]+", name.lower()))
@@ -312,7 +333,7 @@ def build_evidence(engine, question: str, history: list | None = None, budget_to
     # nearest matches below read as if they were the answer.
     for m in re.finditer(r"(?<![.?!]\s)(?<!^)\b[A-Z][A-Za-z0-9]{3,}\b", q):       # Postgres, Redis, Kafka ...
         word = m.group(0)
-        if (word.lower() not in STOPWORDS and word not in names and word not in missing
+        if (word.lower() not in STOPWORDS and word not in names and word not in missing and word.lower() not in corrected
                 and not any(h.row["name"].lower() == word.lower() for h, _ in hits)):
             missing.append(word)
     absent, in_text, topics = [], [], []
@@ -342,7 +363,10 @@ def build_evidence(engine, question: str, history: list | None = None, budget_to
             take(h, "topic")
         hits.extend(everywhere)
     # 2. follow-ups ("where is it used?") inherit the previous question's subject
-    if not hits and not paths and history:
+    # "and where is it used?" continues the earlier question; a message with its own subject and no
+    # "it" or "that" in it does not, and must not inherit the earlier subject
+    continues = len(q.split()) <= 8 or bool(_REFERS_BACK_RE.search(q))
+    if not hits and not paths and history and continues and plan.get("kind") != "other":
         for prev in reversed([h for h in history if h.get("role") == "user"][-3:]):
             earlier = str(prev.get("content") or "")
             for name in candidate_names(earlier)[:4]:
@@ -493,7 +517,8 @@ def build_evidence(engine, question: str, history: list | None = None, budget_to
     text = "\n\n".join(parts) if parts else "(nothing relevant was found in the index)"
     return Evidence(text=text, tokens=est_tokens(text), intent=intent, focus=focus,
                     sources=sorted(set(sources)), confident=confident and bool(parts), assumed=assumed,
-                    unsure=unsure, candidates=candidates, usage_sites=usage_sites)
+                    unsure=unsure, candidates=candidates, usage_sites=usage_sites,
+                    named_here=any(why in ("named", "spelled", "typo") for _, why in hits))
 
 
 def build_messages(question: str, evidence: Evidence, history: list | None = None,
@@ -706,8 +731,8 @@ def gather(engine, question: str, llm: LLM | None = None, history: list | None =
             plan = ask_reading(llm, question, ev, history)
         except (LLMError, OSError, ValueError):
             plan = {}
-        if plan.get("kind") == "other" and ev.focus and ev.confident:
-            plan.pop("kind")            # the question names real code: it is about this codebase
+        if plan.get("kind") == "other" and ev.named_here:
+            plan.pop("kind")            # the message names real code: it is about this codebase
         if plan:
             planned = list(plan.get("names") or []) + list(plan.get("search") or [])
             ev2 = build_evidence(engine, question, history, budget, repo, plan=plan)
@@ -750,8 +775,9 @@ def respond(engine, question: str, ev: Evidence, llm: LLM, history: list | None 
     text = re.sub(r"\A\s*(ASSUMED|NOTE):[^\n]*\n+", "", text)
     if ev.intent == "usages" and 1 < len(ev.usage_sites) <= 12:
         left = [f"{p}:{line}" for p, line in ev.usage_sites if p.rsplit("/", 1)[-1] not in text]
-        if left and len(left) < len(ev.usage_sites):
-            text += "\n\nAlso in the usage list: " + ", ".join(f"`{x}`" for x in left) + "."
+        if left:        # some left out, or (the model named the calling functions only) all of them
+            lead = "Also in the usage list" if len(left) < len(ev.usage_sites) else "Where, from the index"
+            text += f"\n\n{lead}: " + ", ".join(f"`{x}`" for x in left) + "."
     if ev.assumed:
         text = "_Note: " + "; ".join(ev.assumed) + "._\n\n" + text
     bad = check_citations(text, ev)

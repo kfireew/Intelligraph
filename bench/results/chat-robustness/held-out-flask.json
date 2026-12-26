@@ -1,0 +1,67 @@
+{
+ "repo": "flask",
+ "symbols": 79,
+ "questions": 526,
+ "ms_per_question": 4,
+ "by_variant": {
+  "exact": {
+   "n": 79,
+   "right_symbol": 79,
+   "first": 79,
+   "right_kind": 62,
+   "to_model": 17,
+   "wrong_unaware": 0
+  },
+  "lower case": {
+   "n": 79,
+   "right_symbol": 79,
+   "first": 79,
+   "right_kind": 59,
+   "to_model": 20,
+   "wrong_unaware": 0
+  },
+  "one typo": {
+   "n": 79,
+   "right_symbol": 77,
+   "first": 77,
+   "right_kind": 65,
+   "to_model": 18,
+   "wrong_unaware": 0
+  },
+  "lower case + typo": {
+   "n": 79,
+   "right_symbol": 77,
+   "first": 77,
+   "right_kind": 62,
+   "to_model": 38,
+   "wrong_unaware": 1
+  },
+  "split into words": {
+   "n": 70,
+   "right_symbol": 70,
+   "first": 70,
+   "right_kind": 56,
+   "to_model": 14,
+   "wrong_unaware": 0
+  },
+  "with dashes": {
+   "n": 70,
+   "right_symbol": 70,
+   "first": 70,
+   "right_kind": 57,
+   "to_model": 13,
+   "wrong_unaware": 0
+  },
+  "split + typo": {
+   "n": 70,
+   "right_symbol": 68,
+   "first": 67,
+   "right_kind": 62,
+   "to_model": 12,
+   "wrong_unaware": 0
+  }
+ },
+ "plain_sentences": 20,
+ "wrongly_corrected": [],
+ "read_by_model": null
+}

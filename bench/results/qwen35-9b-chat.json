@@ -2,6 +2,8 @@
  "model": "Qwen 3.5 9B, Q4_K_M GGUF, llama.cpp server, thinking off, 4 CPU cores",
  "context_tokens": 8192,
  "repo": "excalidraw",
+ "questions_file": "bench/questions/excalidraw.json",
+ "note": "The ten well-formed questions, run again after the work on messy questions. One question run again after a fix (marked).",
  "questions": [
   {
    "id": "where-defined",
@@ -9,15 +11,21 @@
    "correct": true,
    "missing": [],
    "wrong": [],
-   "answer_words": 111,
-   "evidence_tokens": 615,
-   "prompt_tokens": 833,
-   "completion_tokens": 167,
+   "focus": [
+    "isInvisiblySmallElement",
+    "INVISIBLY_SMALL_ELEMENT_SIZE"
+   ],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 53,
+   "evidence_tokens": 620,
+   "prompt_tokens": 879,
+   "completion_tokens": 87,
    "intent": "explain",
    "notes": [],
    "error": "",
-   "seconds": 82.9,
-   "answer": "isInvisiblySmallElement is defined at packages/element/src/sizeHelpers.ts:56-73. It checks if an element is invisible by verifying if it is a linear or free-draw element with fewer than 2 points, or if it is an arrow with start and end points that are equal within a threshold of 0.1, or if it is a standard element with zero width and height.\n\nThe function checks:\n- If the element is linear or free-draw, it returns true if points.length < 2.\n- For arrows with 2 points, it returns true if the start and end points are equal within INVISIBLY_SMALL_ELEMENT_SIZE (0.1).\n- For other elements, it returns true if width === 0 and height === 0."
+   "seconds": 42.5,
+   "answer": "isInvisiblySmallElement is defined at packages/element/src/sizeHelpers.ts:56-73. It checks if an element is invisible by verifying if it's a linear or free-draw element with fewer than 2 points, or if it's an arrow with start and end points equal within a threshold of 0.1, or if it's a regular element with zero width and height."
   },
   {
    "id": "parameters",
@@ -25,15 +33,20 @@
    "correct": true,
    "missing": [],
    "wrong": [],
-   "answer_words": 62,
-   "evidence_tokens": 1257,
-   "prompt_tokens": 1671,
-   "completion_tokens": 171,
+   "focus": [
+    "bindBindingElement"
+   ],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 60,
+   "evidence_tokens": 773,
+   "prompt_tokens": 1160,
+   "completion_tokens": 175,
    "intent": "explain",
    "notes": [],
    "error": "",
-   "seconds": 100.5,
-   "answer": "The `bindBindingElement` function takes the following parameters:\n- `arrow`: A non-deleted `ExcalidrawArrowElement`\n- `hoveredElement`: A non-deleted `ExcalidrawBindableElement`\n- `mode`: A `BindMode`\n- `startOrEnd`: Either `\"start\"` or `\"end\"`\n- `scene`: A `Scene`\n- `zoom`: `ElementsState[\"zoom\"]`\n- `focusPoint`: An optional `GlobalPoint`\n- `shouldSnapToOutline`: A boolean, defaulting to `true`\n- `isMidpointSnappingEnabled`: A boolean, defaulting to `true`\n\nThese are defined in the function signature at `packages/element/src/binding.ts:1272-1282`."
+   "seconds": 71.6,
+   "answer": "The `bindBindingElement` function takes the following parameters:\n\n1. `arrow: NonDeleted<ExcalidrawArrowElement>`\n2. `hoveredElement: NonDeleted<ExcalidrawBindableElement>`\n3. `mode: BindMode`\n4. `startOrEnd: \"start\" | \"end\"`\n5. `scene: Scene`\n6. `zoom: ElementsState[\"zoom\"]`\n7. `focusPoint?: GlobalPoint` (optional)\n8. `shouldSnapToOutline = true` (optional, defaults to true)\n9. `isMidpointSnappingEnabled = true` (optional, defaults to true)\n\nThese parameters are defined in the function signature at line 1272-1282 of `packages/element/src/binding.ts`."
   },
   {
    "id": "read-code",
@@ -41,15 +54,20 @@
    "correct": true,
    "missing": [],
    "wrong": [],
-   "answer_words": 50,
-   "evidence_tokens": 1393,
-   "prompt_tokens": 1664,
-   "completion_tokens": 122,
+   "focus": [
+    "getBoundTextMaxWidth"
+   ],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 66,
+   "evidence_tokens": 939,
+   "prompt_tokens": 1252,
+   "completion_tokens": 127,
    "intent": "explain",
    "notes": [],
    "error": "",
-   "seconds": 97.9,
-   "answer": "When the container is an arrow, `getBoundTextMaxWidth` returns the maximum of `ARROW_LABEL_WIDTH_FRACTION * width` and the minimum width calculated from the font size.\n\nThe specific logic is found at lines 684-688:\n```typescript\nif (isArrowElement(container)) {\n  const minWidth =\n    (boundTextElement?.fontSize ?? DEFAULT_FONT_SIZE) *\n    ARROW_LABEL_FONT_SIZE_TO_MIN_WIDTH_RATIO;\n  return Math.max(ARROW_LABEL_WIDTH_FRACTION * width, minWidth);\n}\n```"
+   "seconds": 66.2,
+   "answer": "When the container is an arrow, `getBoundTextMaxWidth` returns the maximum of `ARROW_LABEL_WIDTH_FRACTION * width` and the minimum width calculated from the font size.\n\nThe function calculates this as:\n```typescript\nconst minWidth =\n  (boundTextElement?.fontSize ?? DEFAULT_FONT_SIZE) *\n  ARROW_LABEL_FONT_SIZE_TO_MIN_WIDTH_RATIO;\nreturn Math.max(ARROW_LABEL_WIDTH_FRACTION * width, minWidth);\n```\n\nThis ensures the arrow label width is at least proportional to the font size while also respecting a fraction of the container's width."
   },
   {
    "id": "who-uses",
@@ -57,15 +75,20 @@
    "correct": true,
    "missing": [],
    "wrong": [],
-   "answer_words": 19,
-   "evidence_tokens": 675,
-   "prompt_tokens": 904,
-   "completion_tokens": 89,
-   "intent": "explain",
+   "focus": [
+    "encryptData"
+   ],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 38,
+   "evidence_tokens": 564,
+   "prompt_tokens": 808,
+   "completion_tokens": 145,
+   "intent": "usages",
    "notes": [],
    "error": "",
-   "seconds": 43.5,
-   "answer": "The `encryptData` function is defined in `packages/excalidraw/data/encryption.ts:50-78`. It is used in four application files: `excalidraw-app/collab/Portal.tsx`, `excalidraw-app/components/ExportToExcalidrawPlus.tsx`, `excalidraw-app/data/firebase.ts`, and `packages/excalidraw/data/encode.ts`."
+   "seconds": 57.6,
+   "answer": "The `encryptData` function is used in 4 application files:\n1. `excalidraw-app/collab/Portal.tsx` (lines 209, 265)\n2. `excalidraw-app/components/ExportToExcalidrawPlus.tsx` (line 40)\n3. `excalidraw-app/data/firebase.ts` (line 98)\n4. `packages/excalidraw/data/encode.ts` (line 303)\n\nAdditionally, 5 test files use it. The function is defined in `packages/excalidraw/data/encryption.ts:50-78`."
   },
   {
    "id": "impact",
@@ -73,15 +96,21 @@
    "correct": true,
    "missing": [],
    "wrong": [],
-   "answer_words": 82,
-   "evidence_tokens": 546,
-   "prompt_tokens": 793,
-   "completion_tokens": 235,
+   "focus": [
+    "getBoundTextMaxWidth"
+   ],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 62,
+   "evidence_tokens": 552,
+   "prompt_tokens": 841,
+   "completion_tokens": 109,
    "intent": "usages",
    "notes": [],
    "error": "",
-   "seconds": 70.3,
-   "answer": "Changing the signature of `getBoundTextMaxWidth` would break 16 references across 8 files, including `redrawTextBoundingBox`, `handleBindTextResize`, `computeBoundTextPosition`, `measureFontSizeFromWidth`, `resizeSingleElement`, `refreshTextDimensions`, `drawElementFromCanvas`, and `adjustBoundTextSize`. These functions call the function and would fail to compile or run correctly if the parameter list or types do not match.\n\nThe function is defined at `packages/element/src/textElement.ts:679-719` and is used in:\n- `packages/element/src/textElement.ts` (4 usages)\n- `packages/element/src/resizeElements.ts` (2 usages)\n- `packages/element/src/newElement.ts` (1 usage)\n- `packages/element/src/renderElement.ts` (1 usage)\n- `packages/excalidraw/components/ConvertElementTypePopup.tsx` (1 usage)\n- `packages/excalidraw/wysiwyg/textWysiwyg.tsx` (1 usage)\n- 2 test files"
+   "seconds": 44.1,
+   "answer": "Changing the signature of `getBoundTextMaxWidth` would break 10 usages in 6 files and 6 additional usages in 2 test files. The function is called by `redrawTextBoundingBox`, `handleBindTextResize`, `computeBoundTextPosition`, `measureFontSizeFromWidth`, `resizeSingleElement`, `refreshTextDimensions`, `drawElementFromCanvas`, and `adjustBoundTextSize`, among others. Any change to its parameters or return type would cause compilation errors at these call sites.\n\nWhere, from the index: `packages/element/src/textElement.ts:117`, `packages/element/src/resizeElements.ts:318`, `packages/element/src/newElement.ts:599`, `packages/element/src/renderElement.ts:1001`, `packages/excalidraw/components/ConvertElementTypePopup.tsx:379`, `packages/excalidraw/wysiwyg/textWysiwyg.tsx:913`.",
+   "rerun": "run again after a fix: in the full run the answer named the calling functions and no file (Changing the signature of `getBoundTextMaxWidth` would break 10 direct usages in 6 files and 6 additional usages in 2 test files. The function is called by `red...); the usage list is now completed from the index, as the last line shows"
   },
   {
    "id": "follow-up",
@@ -89,15 +118,20 @@
    "correct": true,
    "missing": [],
    "wrong": [],
-   "answer_words": 70,
-   "evidence_tokens": 710,
-   "prompt_tokens": 944,
-   "completion_tokens": 172,
+   "focus": [
+    "deconstructRectanguloidElement"
+   ],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 54,
+   "evidence_tokens": 716,
+   "prompt_tokens": 991,
+   "completion_tokens": 138,
    "intent": "usages",
    "notes": [],
    "error": "",
-   "seconds": 65.8,
-   "answer": "The function `deconstructRectanguloidElement` is used in six locations across five files to break down rectanguloid elements into their geometric components (sides and corners) for rendering and collision detection.\n\nIt is called in:\n- `packages/excalidraw/renderer/interactiveScene.ts:427` and `706` for rendering binding highlights.\n- `packages/element/src/binding.ts:3666` to get binding side midpoints.\n- `packages/element/src/bounds.ts:385` to get element line segments.\n- `packages/element/src/collision.ts:838` to intersect rectanguloids with line segments.\n- `packages/element/src/distance.ts:92` to calculate distances to rectanguloid elements."
+   "seconds": 69.7,
+   "answer": "It is used in 5 files to decompose rectanguloid elements into line segments and curves for rendering and geometric calculations.\n\nThe function is called in:\n- `packages/excalidraw/renderer/interactiveScene.ts:427` and `706` for binding highlights\n- `packages/element/src/binding.ts:3666` for binding side midpoints\n- `packages/element/src/bounds.ts:385` for element line segments\n- `packages/element/src/collision.ts:838` for collision detection\n- `packages/element/src/distance.ts:92` for distance calculations"
   },
   {
    "id": "plain-words",
@@ -105,15 +139,21 @@
    "correct": true,
    "missing": [],
    "wrong": [],
-   "answer_words": 61,
-   "evidence_tokens": 1315,
-   "prompt_tokens": 1627,
-   "completion_tokens": 177,
+   "focus": [
+    "encryptData",
+    "generateEncryptionKey"
+   ],
+   "assumed": [],
+   "model_read_it": true,
+   "answer_words": 83,
+   "evidence_tokens": 906,
+   "prompt_tokens": 1204,
+   "completion_tokens": 171,
    "intent": "explain",
    "notes": [],
    "error": "",
-   "seconds": 99.4,
-   "answer": "Data is encrypted using the `encryptData` function in `packages/excalidraw/data/encryption.ts:50-78`, which applies AES-GCM symmetric encryption via `window.crypto.subtle.encrypt`. Before sending, data is encoded to a buffer, encrypted with a key and initialization vector (IV), and returned as `{ encryptedBuffer, iv }`.\n\nThe encryption process is triggered in:\n- `excalidraw-app/collab/Portal.tsx:209` during `_broadcastSocketData`\n- `excalidraw-app/collab/Portal.tsx:265` during `sendFrame`\n- `excalidraw-app/data/firebase.ts:98` during `encryptElements`\n- `packages/excalidraw/data/encode.ts:303` during `_encryptAndCompress`"
+   "seconds": 95.8,
+   "answer": "Data is encrypted using the `encryptData` function in `packages/excalidraw/data/encryption.ts:50-78`, which applies AES-GCM symmetric encryption via `window.crypto.subtle.encrypt` with a generated initialization vector (IV). The function accepts various data types (strings, arrays, blobs, files), converts them to buffers, and returns the encrypted buffer along with the IV.\n\nKey details:\n- Uses AES-GCM algorithm with integrity checks\n- Generates a random IV for each encryption operation\n- Supports multiple data input types (string, Uint8Array, Blob, File)\n- Called in `excalidraw-app/collab/Portal.tsx:209` and `excalidraw-app/collab/Portal.tsx:265` for collaboration data transmission"
   },
   {
    "id": "overview",
@@ -121,15 +161,18 @@
    "correct": true,
    "missing": [],
    "wrong": [],
-   "answer_words": 114,
+   "focus": [],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 107,
    "evidence_tokens": 834,
-   "prompt_tokens": 1050,
-   "completion_tokens": 231,
+   "prompt_tokens": 1086,
+   "completion_tokens": 224,
    "intent": "overview",
    "notes": [],
    "error": "",
-   "seconds": 89.1,
-   "answer": "This repository is a monorepo for Excalidraw, an open-source virtual whiteboard, organized into several key directories and packages. The structure includes `packages/` for shared libraries like `@excalidraw/element` and `@excalidraw/utils`, `excalidraw-app/` for the main application, and `examples/` and `dev-docs/` for demos and documentation.\n\nKey organizational components include:\n- **packages/**: Contains 760 files with core logic for elements, math, history, and common utilities.\n- **excalidraw-app/**: Holds 61 files for the main application entry points and Firebase storage logic.\n- **dev-docs/**: A Docusaurus-based static site with 46 files.\n- **scripts/**, **examples/**, **.github/**, and **public/**: Contain build scripts, Next.js examples, CI configs, and static assets respectively.\n- **Root files**: Include configuration and documentation like `README.md`, `vitest.config.mts`, and `setupTests.ts`."
+   "seconds": 83.9,
+   "answer": "This repository is organized as a monorepo with a root `excalidraw-app/` containing 61 files for the main application, and a `packages/` directory holding 760 files for shared libraries like `@excalidraw/element`, `@excalidraw/common`, and `@excalidraw/utils`. Supporting directories include `dev-docs/` for documentation, `examples/` for usage examples, and `scripts/` for build utilities.\n\nThe structure includes:\n- `packages/` — 760 files for core libraries\n- `excalidraw-app/` — 61 files for the main application\n- `dev-docs/` — 46 files for documentation\n- `scripts/` — 20 files for build tools\n- `examples/` — 14 files for usage examples\n- `public/` — 1 file for static assets\n- Root files like `README.md`, `CONTRIBUTING.md`, and `vitest.config.mts`"
   },
   {
    "id": "not-in-code",
@@ -137,15 +180,18 @@
    "correct": true,
    "missing": [],
    "wrong": [],
-   "answer_words": 36,
+   "focus": [],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 39,
    "evidence_tokens": 393,
-   "prompt_tokens": 572,
-   "completion_tokens": 47,
+   "prompt_tokens": 608,
+   "completion_tokens": 59,
    "intent": "trace",
    "notes": [],
    "error": "",
-   "seconds": 30.4,
-   "answer": "This project does not connect to PostgreSQL, as the name \"PostgreSQL\" does not appear anywhere in the repository. The search results show functions related to flowcharts, geometry calculations, and project naming, but no database connectivity code."
+   "seconds": 41.8,
+   "answer": "This project does not connect to PostgreSQL. The name \"PostgreSQL\" does not appear anywhere in this repository. The closest related terms found are functions like `getConnectedFlowchartNodes` and `ProjectName`, which relate to flowchart nodes and project naming, not database connectivity."
   },
   {
    "id": "wrong-name",
@@ -153,15 +199,18 @@
    "correct": true,
    "missing": [],
    "wrong": [],
-   "answer_words": 33,
-   "evidence_tokens": 320,
-   "prompt_tokens": 495,
-   "completion_tokens": 53,
+   "focus": [],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 39,
+   "evidence_tokens": 380,
+   "prompt_tokens": 623,
+   "completion_tokens": 73,
    "intent": "explain",
    "notes": [],
    "error": "",
-   "seconds": 25.1,
-   "answer": "The function `renderQuantumFlux` does not exist in the provided codebase; no symbol, file, or text matches this name. The closest related items found are `renderStaticScene` (a function) and several render-related types and interfaces."
+   "seconds": 38.3,
+   "answer": "The function `renderQuantumFlux` does not exist in this repository. The search found no symbol, file, or text matching this name. The closest related items are functions like `getRadarDisplayText`, `paintIcon`, `showTooltip`, `RenderHelper`, and `showHyperlinkTooltip`, but none match the requested function."
   }
  ]
 }

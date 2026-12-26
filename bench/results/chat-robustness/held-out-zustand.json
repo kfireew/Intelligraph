@@ -1,0 +1,67 @@
+{
+ "repo": "zustand",
+ "symbols": 19,
+ "questions": 127,
+ "ms_per_question": 3,
+ "by_variant": {
+  "exact": {
+   "n": 19,
+   "right_symbol": 19,
+   "first": 19,
+   "right_kind": 15,
+   "to_model": 4,
+   "wrong_unaware": 0
+  },
+  "lower case": {
+   "n": 19,
+   "right_symbol": 19,
+   "first": 19,
+   "right_kind": 14,
+   "to_model": 5,
+   "wrong_unaware": 0
+  },
+  "one typo": {
+   "n": 19,
+   "right_symbol": 19,
+   "first": 19,
+   "right_kind": 18,
+   "to_model": 3,
+   "wrong_unaware": 0
+  },
+  "lower case + typo": {
+   "n": 19,
+   "right_symbol": 19,
+   "first": 19,
+   "right_kind": 15,
+   "to_model": 10,
+   "wrong_unaware": 0
+  },
+  "split into words": {
+   "n": 17,
+   "right_symbol": 17,
+   "first": 17,
+   "right_kind": 14,
+   "to_model": 3,
+   "wrong_unaware": 0
+  },
+  "with dashes": {
+   "n": 17,
+   "right_symbol": 17,
+   "first": 17,
+   "right_kind": 13,
+   "to_model": 4,
+   "wrong_unaware": 0
+  },
+  "split + typo": {
+   "n": 17,
+   "right_symbol": 17,
+   "first": 17,
+   "right_kind": 12,
+   "to_model": 6,
+   "wrong_unaware": 0
+  }
+ },
+ "plain_sentences": 20,
+ "wrongly_corrected": [],
+ "read_by_model": null
+}

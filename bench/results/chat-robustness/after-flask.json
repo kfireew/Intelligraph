@@ -8,45 +8,60 @@
    "n": 79,
    "right_symbol": 79,
    "first": 79,
-   "right_kind": 79
+   "right_kind": 79,
+   "to_model": 3,
+   "wrong_unaware": 0
   },
   "lower case": {
    "n": 79,
    "right_symbol": 79,
    "first": 79,
-   "right_kind": 79
+   "right_kind": 79,
+   "to_model": 6,
+   "wrong_unaware": 0
   },
   "one typo": {
    "n": 79,
    "right_symbol": 79,
    "first": 79,
-   "right_kind": 79
+   "right_kind": 79,
+   "to_model": 9,
+   "wrong_unaware": 0
   },
   "lower case + typo": {
    "n": 79,
    "right_symbol": 78,
    "first": 78,
-   "right_kind": 79
+   "right_kind": 79,
+   "to_model": 29,
+   "wrong_unaware": 1
   },
   "split into words": {
    "n": 70,
    "right_symbol": 70,
    "first": 69,
-   "right_kind": 70
+   "right_kind": 70,
+   "to_model": 7,
+   "wrong_unaware": 1
   },
   "with dashes": {
    "n": 70,
    "right_symbol": 70,
    "first": 70,
-   "right_kind": 70
+   "right_kind": 70,
+   "to_model": 4,
+   "wrong_unaware": 0
   },
   "split + typo": {
    "n": 70,
    "right_symbol": 69,
    "first": 68,
-   "right_kind": 70
+   "right_kind": 70,
+   "to_model": 8,
+   "wrong_unaware": 1
   }
  },
  "plain_sentences": 50,
- "wrongly_corrected": []
+ "wrongly_corrected": [],
+ "read_by_model": null
 }

@@ -207,6 +207,27 @@ _FUNCTION_WORDS = frozenset("is are was the a an does do did of in to for and or
 _INFLECTED = re.compile(r"(ing|ed|ly|tion|sion|ness|ment|able|ible|ous|ful|less|ity|ive|est|ally|ies)$")
 
 
+def written_as(question: str, name: str) -> str | None:
+    """The words of the question that a name is a corrected spelling of ("rendernnaps" for renderSnaps),
+    or None when the question has nothing close to it."""
+    key = norm_key(name)
+    if len(key) < 6:
+        return None
+    limit = 2 if len(key) < 10 else 3
+    tokens = [(m.group(0), m.start(), m.end()) for m in re.finditer(r"[A-Za-z0-9$_]+", question[:6000])]
+    best = None
+    for n in range(1, 5):
+        for i in range(len(tokens) - n + 1):
+            written = question[tokens[i][1]:tokens[i + n - 1][2]]
+            got = norm_key("".join(t[0] for t in tokens[i:i + n]))
+            if abs(len(got) - len(key)) > limit or got[0] != key[0]:
+                continue
+            d = edit_distance(got, key, limit)
+            if d <= limit and (best is None or d < best[0]):
+                best = (d, written)
+    return best[1] if best else None
+
+
 def read_names(engine, question: str, repo: str | None = None, skip=(), plain_guesses: bool = True) -> Reading:
     """Names the question means but does not spell the way the code does. With `plain_guesses` off,
     an ordinary-looking word is never taken for a misspelt name (the model has read the question)."""

@@ -1,0 +1,699 @@
+{
+ "repo": "trpc",
+ "symbols": 120,
+ "questions": 837,
+ "ms_per_question": 11,
+ "by_variant": {
+  "exact": {
+   "n": 120,
+   "right_symbol": 120,
+   "first": 120,
+   "right_kind": 102,
+   "to_model": 18,
+   "wrong_unaware": 0
+  },
+  "lower case": {
+   "n": 120,
+   "right_symbol": 120,
+   "first": 120,
+   "right_kind": 98,
+   "to_model": 22,
+   "wrong_unaware": 0
+  },
+  "one typo": {
+   "n": 120,
+   "right_symbol": 119,
+   "first": 119,
+   "right_kind": 94,
+   "to_model": 27,
+   "wrong_unaware": 0
+  },
+  "lower case + typo": {
+   "n": 120,
+   "right_symbol": 119,
+   "first": 119,
+   "right_kind": 85,
+   "to_model": 52,
+   "wrong_unaware": 0
+  },
+  "split into words": {
+   "n": 119,
+   "right_symbol": 119,
+   "first": 119,
+   "right_kind": 97,
+   "to_model": 22,
+   "wrong_unaware": 0
+  },
+  "with dashes": {
+   "n": 119,
+   "right_symbol": 119,
+   "first": 119,
+   "right_kind": 97,
+   "to_model": 22,
+   "wrong_unaware": 0
+  },
+  "split + typo": {
+   "n": 119,
+   "right_symbol": 116,
+   "first": 116,
+   "right_kind": 93,
+   "to_model": 29,
+   "wrong_unaware": 1
+  }
+ },
+ "plain_sentences": 20,
+ "wrongly_corrected": [],
+ "read_by_model": {
+  "model": "qwen3.5-9b",
+  "handed_over": 192,
+  "run": 40,
+  "right_kind": 39,
+  "right_symbol_first": 39,
+  "seconds_per_reading": 7.3,
+  "rows": [
+   {
+    "question": "show me evry place installPckage gets called pls",
+    "symbol": "installPackage",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "installPackage",
+     "placed"
+    ],
+    "model_said": [
+     "installPackage",
+     "installPackage called",
+     "installPackage usage"
+    ]
+   },
+   {
+    "question": "im about to rename atomFeed, what do i have to update",
+    "symbol": "atomFeed",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "atomFeed"
+    ],
+    "model_said": [
+     "atomFeed",
+     "atomFeed rename update"
+    ]
+   },
+   {
+    "question": "if pagerevalidatesecons goes away what stops compiling",
+    "symbol": "pageRevalidateSeconds",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "pageRevalidateSeconds",
+     "build"
+    ],
+    "model_said": [
+     "pageRevalidateSeconds",
+     "pageRevalidateSeconds",
+     "compilation",
+     "build"
+    ]
+   },
+   {
+    "question": "im about to rename fastify trpcplugin options, what do i have to update",
+    "symbol": "FastifyTRPCPluginOptions",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "FastifyTRPCPluginOptions",
+     "sentrySettings"
+    ],
+    "model_said": [
+     "FastifyTRPCPluginOptions",
+     "rename options",
+     "update config",
+     "change plugin"
+    ]
+   },
+   {
+    "question": "if use highlighoed code goes away what stops compiling",
+    "symbol": "useHighlightedCode",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "useHighlightedCode",
+     "ResettableTimeout.stop"
+    ],
+    "model_said": [
+     "useHighlightedCode",
+     "stop compilation",
+     "cancel subscription",
+     "cleanup effect"
+    ]
+   },
+   {
+    "question": "if unindexed-paths goes away what stops compiling",
+    "symbol": "unindexedPaths",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "unindexedPaths",
+     "releaseTwoslashers"
+    ],
+    "model_said": [
+     "unindexedPaths",
+     "unindexedPaths",
+     "compile",
+     "stop"
+    ]
+   },
+   {
+    "question": "im about to rename MonoTypeOperatorFuction, what do i have to update",
+    "symbol": "MonoTypeOperatorFunction",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "MonoTypeOperatorFunction"
+    ],
+    "model_said": [
+     "MonoTypeOperatorFunction",
+     "MonoTypeOperatorFunction rename update"
+    ]
+   },
+   {
+    "question": "show me evry place inferqueyrhandle gets called pls",
+    "symbol": "inferQueryHandle",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "inferQueryHandle",
+     "callProcedure",
+     "usage"
+    ],
+    "model_said": [
+     "inferQueryHandle",
+     "inferQueryHandle",
+     "call",
+     "usage"
+    ]
+   },
+   {
+    "question": "show me evry place sponooridentity gets called pls",
+    "symbol": "SponsorIdentity",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "SponsorIdentity",
+     "placed"
+    ],
+    "model_said": [
+     "SponsorIdentity",
+     "sponsor identity",
+     "call SponsorIdentity",
+     "invoke SponsorIdentity"
+    ]
+   },
+   {
+    "question": "does anything still depend on ensureenry",
+    "symbol": "ensureEntry",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "ensureEntry",
+     "dependsOnSharedUi",
+     "ensureInfiniteEntry"
+    ],
+    "model_said": [
+     "ensureEntry",
+     "ensureEntry",
+     "dependsOnSharedUi",
+     "import ensureEntry"
+    ]
+   },
+   {
+    "question": "show me evry place titlesize gets called pls",
+    "symbol": "titleSize",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "titleSize",
+     "placed"
+    ],
+    "model_said": [
+     "titleSize",
+     "titleSize called",
+     "titleSize usage",
+     "titleSize function"
+    ]
+   },
+   {
+    "question": "wheres the code for bumpaersion",
+    "symbol": "bumpVersion",
+    "kind": "explain",
+    "got_kind": "explain",
+    "got_focus": [
+     "bumpVersion",
+     "versions",
+     "version"
+    ],
+    "model_said": [
+     "bumpVersion",
+     "bump version code",
+     "increment version",
+     "version update"
+    ]
+   },
+   {
+    "question": "does anything still depend on pae head",
+    "symbol": "pageHead",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "pageHead",
+     "dependsOnSharedUi",
+     "Jelly.still"
+    ],
+    "model_said": [
+     "pageHead",
+     "depends on",
+     "still uses",
+     "import pageHead"
+    ]
+   },
+   {
+    "question": "im about to rename ensurre infinite entry, what do i have to update",
+    "symbol": "ensureInfiniteEntry",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "ensureInfiniteEntry",
+     "Update the imports in context.ts"
+    ],
+    "model_said": [
+     "ensureInfiniteEntry",
+     "rename ensureInfiniteEntry",
+     "update imports",
+     "breaking changes"
+    ]
+   },
+   {
+    "question": "im about to rename requestinitesque, what do i have to update",
+    "symbol": "RequestInitEsque",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "RequestInitEsque",
+     "readmeUpdates"
+    ],
+    "model_said": [
+     "requestinitesque",
+     "requestinitesque rename update"
+    ]
+   },
+   {
+    "question": "if anyclienttypes goes away what stops compiling",
+    "symbol": "AnyClientTypes",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "AnyClientTypes",
+     "internal_exceptionHandler"
+    ],
+    "model_said": [
+     "AnyClientTypes",
+     "AnyClientTypes",
+     "compilation error",
+     "type dependency"
+    ]
+   },
+   {
+    "question": "show me evry place start entry gets called pls",
+    "symbol": "startEntry",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "startEntry",
+     "TRPCEntryKind"
+    ],
+    "model_said": [
+     "startEntry",
+     "startEntry called",
+     "startEntry invocation"
+    ]
+   },
+   {
+    "question": "wheres the code for witheing",
+    "symbol": "withPing",
+    "kind": "explain",
+    "got_kind": "explain",
+    "got_focus": [],
+    "model_said": [
+     "witheing",
+     "witheing code",
+     "witheing implementation",
+     "witheing location"
+    ]
+   },
+   {
+    "question": "show me evry place reeloadonce gets called pls",
+    "symbol": "reloadOnce",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "reloadOnce",
+     "callProcedure",
+     "callUserCallback"
+    ],
+    "model_said": [
+     "reloadOnce",
+     "reloadOnce",
+     "callProcedure",
+     "callUserCallback"
+    ]
+   },
+   {
+    "question": "show me evry place AnyClientTypes gets called pls",
+    "symbol": "AnyClientTypes",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "AnyClientTypes",
+     "clientCallTypeToProcedureType"
+    ],
+    "model_said": [
+     "AnyClientTypes",
+     "AnyClientTypes called",
+     "AnyClientTypes usage"
+    ]
+   },
+   {
+    "question": "wich files import postauthhor",
+    "symbol": "PostAuthor",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "PostAuthor",
+     "importSpecifiers"
+    ],
+    "model_said": [
+     "PostAuthor",
+     "import PostAuthor",
+     "from PostAuthor",
+     "require PostAuthor"
+    ]
+   },
+   {
+    "question": "if recentsponsorsof goes away what stops compiling",
+    "symbol": "recentSponsorsOf",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "recentSponsorsOf",
+     "internal_exceptionHandler"
+    ],
+    "model_said": [
+     "recentSponsorsOf",
+     "recentSponsorsOf",
+     "compilation error",
+     "build failure"
+    ]
+   },
+   {
+    "question": "im about to rename replace-imported-name, what do i have to update",
+    "symbol": "replaceImportedName",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "replaceImportedName",
+     "importSpecifiers"
+    ],
+    "model_said": [
+     "replaceImportedName",
+     "rename import",
+     "update references",
+     "breakage"
+    ]
+   },
+   {
+    "question": "show me evry place page head gets called pls",
+    "symbol": "pageHead",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "pageHead"
+    ],
+    "model_said": [
+     "pageHead",
+     "pageHead called",
+     "invoke pageHead",
+     "pageHead usage"
+    ]
+   },
+   {
+    "question": "show me evry place FastifyTRPCPluginOOptions gets called pls",
+    "symbol": "FastifyTRPCPluginOptions",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "FastifyTRPCPluginOptions",
+     "callProcedure"
+    ],
+    "model_said": [
+     "FastifyTRPCPluginOptions",
+     "FastifyTRPCPluginOptions",
+     "called",
+     "usage"
+    ]
+   },
+   {
+    "question": "show me evry place any-client-types gets called pls",
+    "symbol": "AnyClientTypes",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "AnyClientTypes",
+     "inferClientTypes"
+    ],
+    "model_said": [
+     "AnyClientTypes",
+     "any-client-types",
+     "client types",
+     "untyped client"
+    ]
+   },
+   {
+    "question": "im about to rename createroottypes, what do i have to update",
+    "symbol": "CreateRootTypes",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "CreateRootTypes",
+     "Exports names AbcProxyXyz has been renamed to AbcXyz (non-breaking)"
+    ],
+    "model_said": [
+     "CreateRootTypes",
+     "rename createroottypes",
+     "update references",
+     "import statements"
+    ]
+   },
+   {
+    "question": "if page revalidate snconds goes away what stops compiling",
+    "symbol": "pageRevalidateSeconds",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "pageRevalidateSeconds",
+     "AvatarTimeoutError"
+    ],
+    "model_said": [
+     "pageRevalidateSeconds",
+     "revalidate seconds",
+     "compilation timeout",
+     "build duration"
+    ]
+   },
+   {
+    "question": "show me evry place PostAuthor gets called pls",
+    "symbol": "PostAuthor",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "PostAuthor"
+    ],
+    "model_said": [
+     "PostAuthor",
+     "PostAuthor called",
+     "PostAuthor usage",
+     "PostAuthor import"
+    ]
+   },
+   {
+    "question": "if entryCausse goes away what stops compiling",
+    "symbol": "entryCause",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "entryCause",
+     "ResettableTimeout.stop"
+    ],
+    "model_said": [
+     "entryCause",
+     "entryCause undefined",
+     "entryCause null",
+     "stop compilation"
+    ]
+   },
+   {
+    "question": "if UseTRPuQueryResult goes away what stops compiling",
+    "symbol": "UseTRPCQueryResult",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "UseTRPCQueryResult",
+     "inferRouterOutputs"
+    ],
+    "model_said": [
+     "UseTRPCQueryResult",
+     "type inference",
+     "return type",
+     "compilation error"
+    ]
+   },
+   {
+    "question": "show me evry place bundled-server gets called pls",
+    "symbol": "bundledServer",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "bundledServer"
+    ],
+    "model_said": [
+     "bundled-server call"
+    ]
+   },
+   {
+    "question": "im about to rename unindexed paths, what do i have to update",
+    "symbol": "unindexedPaths",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "unindexedPaths",
+     "isValueReference"
+    ],
+    "model_said": [
+     "unindexedPaths",
+     "rename unindexed paths",
+     "update references",
+     "breakage"
+    ]
+   },
+   {
+    "question": "show me evry place mono-type-operator-function gets called pls",
+    "symbol": "MonoTypeOperatorFunction",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "MonoTypeOperatorFunction"
+    ],
+    "model_said": [
+     "MonoTypeOperatorFunction",
+     "MonoTypeOperatorFunction called",
+     "invoke MonoTypeOperatorFunction"
+    ]
+   },
+   {
+    "question": "if trpcquery key with prefix goes away what stops compiling",
+    "symbol": "TRPCQueryKeyWithPrefix",
+    "kind": "usages",
+    "got_kind": "explain",
+    "got_focus": [
+     "TRPCQueryKeyWithPrefix",
+     "unresolvedCodes"
+    ],
+    "model_said": [
+     "TRPCQueryKeyWithPrefix",
+     "compile error",
+     "type mismatch",
+     "prefix key"
+    ]
+   },
+   {
+    "question": "im about to rename ensureInfiniteEntry, what do i have to update",
+    "symbol": "ensureInfiniteEntry",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "ensureInfiniteEntry",
+     "isValueReference"
+    ],
+    "model_said": [
+     "ensureInfiniteEntry",
+     "rename ensureInfiniteEntry",
+     "update references",
+     "breaking changes"
+    ]
+   },
+   {
+    "question": "im about to rename is prefired query key, what do i have to update",
+    "symbol": "isPrefixedQueryKey",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "isPrefixedQueryKey",
+     "TRPCQueryKeyWithPrefix"
+    ],
+    "model_said": [
+     "isPrefixedQueryKey",
+     "isPrefixedQueryKey rename",
+     "update query key",
+     "query key prefix"
+    ]
+   },
+   {
+    "question": "if sponsor-identity goes away what stops compiling",
+    "symbol": "SponsorIdentity",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "SponsorIdentity",
+     "unresolvedCodes"
+    ],
+    "model_said": [
+     "SponsorIdentity",
+     "sponsor-identity",
+     "compile error",
+     "build failure"
+    ]
+   },
+   {
+    "question": "im about to rename quesiesresults, what do i have to update",
+    "symbol": "QueriesResults",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "QueriesResults",
+     "readmeUpdates",
+     "QueryResult"
+    ],
+    "model_said": [
+     "QueriesResults",
+     "rename QueriesResults",
+     "update QueriesResults"
+    ]
+   },
+   {
+    "question": "show me evry place UseTRPCQueryOptiots gets called pls",
+    "symbol": "UseTRPCQueryOptions",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "UseTRPCQueryOptions",
+     "callProcedure"
+    ],
+    "model_said": [
+     "UseTRPCQueryOptions",
+     "UseTRPCQueryOptions",
+     "called",
+     "usage"
+    ]
+   }
+  ]
+ }
+}

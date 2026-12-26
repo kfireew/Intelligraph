@@ -1,0 +1,697 @@
+{
+ "repo": "excalidraw",
+ "symbols": 120,
+ "questions": 837,
+ "ms_per_question": 14,
+ "by_variant": {
+  "exact": {
+   "n": 120,
+   "right_symbol": 120,
+   "first": 120,
+   "right_kind": 92,
+   "to_model": 28,
+   "wrong_unaware": 0
+  },
+  "lower case": {
+   "n": 120,
+   "right_symbol": 120,
+   "first": 120,
+   "right_kind": 93,
+   "to_model": 27,
+   "wrong_unaware": 0
+  },
+  "one typo": {
+   "n": 120,
+   "right_symbol": 117,
+   "first": 117,
+   "right_kind": 90,
+   "to_model": 31,
+   "wrong_unaware": 2
+  },
+  "lower case + typo": {
+   "n": 120,
+   "right_symbol": 117,
+   "first": 117,
+   "right_kind": 100,
+   "to_model": 39,
+   "wrong_unaware": 1
+  },
+  "split into words": {
+   "n": 119,
+   "right_symbol": 119,
+   "first": 118,
+   "right_kind": 104,
+   "to_model": 15,
+   "wrong_unaware": 1
+  },
+  "with dashes": {
+   "n": 119,
+   "right_symbol": 118,
+   "first": 117,
+   "right_kind": 89,
+   "to_model": 30,
+   "wrong_unaware": 0
+  },
+  "split + typo": {
+   "n": 119,
+   "right_symbol": 116,
+   "first": 116,
+   "right_kind": 94,
+   "to_model": 29,
+   "wrong_unaware": 1
+  }
+ },
+ "plain_sentences": 20,
+ "wrongly_corrected": [],
+ "read_by_model": {
+  "model": "qwen3.5-9b",
+  "handed_over": 199,
+  "run": 40,
+  "right_kind": 39,
+  "right_symbol_first": 39,
+  "seconds_per_reading": 7.1,
+  "rows": [
+   {
+    "question": "im about to rename saerchIcon, what do i have to update",
+    "symbol": "searchIcon",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "searchIcon",
+     "glyphIcons"
+    ],
+    "model_said": [
+     "searchIcon",
+     "searchIcon rename update"
+    ]
+   },
+   {
+    "question": "if VeiwportOffsets goes away what stops compiling",
+    "symbol": "ViewportOffsets",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "ViewportOffsets",
+     "BucketFillFailureReason"
+    ],
+    "model_said": [
+     "ViewportOffsets",
+     "ViewportOffsets",
+     "compilation error",
+     "undefined reference"
+    ]
+   },
+   {
+    "question": "if crreate series legend goes away what stops compiling",
+    "symbol": "createSeriesLegend",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "createSeriesLegend",
+     "AbortError"
+    ],
+    "model_said": [
+     "createSeriesLegend",
+     "compile error",
+     "missing export",
+     "dependency"
+    ]
+   },
+   {
+    "question": "if encodePngMteadata goes away what stops compiling",
+    "symbol": "encodePngMetadata",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "encodePngMetadata",
+     "AbortError"
+    ],
+    "model_said": [
+     "encodePngMetadata",
+     "encodePngMetadata",
+     "compile error",
+     "undefined reference"
+    ]
+   },
+   {
+    "question": "if is rectangloid element goes away what stops compiling",
+    "symbol": "isRectanguloidElement",
+    "kind": "usages",
+    "got_kind": "explain",
+    "got_focus": [
+     "isRectanguloidElement",
+     "element"
+    ],
+    "model_said": [
+     "isRectanguloidElement",
+     "rectangloid element",
+     "goes away",
+     "stops compiling"
+    ]
+   },
+   {
+    "question": "if action-send-backward goes away what stops compiling",
+    "symbol": "actionSendBackward",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "actionSendBackward",
+     "AbortError"
+    ],
+    "model_said": [
+     "actionSendBackward",
+     "actionSendBackward",
+     "compile error",
+     "undefined reference"
+    ]
+   },
+   {
+    "question": "show me hnadicon",
+    "symbol": "handIcon",
+    "kind": "explain",
+    "got_kind": "explain",
+    "got_focus": [
+     "handIcon"
+    ],
+    "model_said": [
+     "handIcon",
+     "handIcon definition",
+     "handIcon usage"
+    ]
+   },
+   {
+    "question": "rendernnaps - used anywhere?",
+    "symbol": "renderSnaps",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [],
+    "model_said": [
+     "renderSnaps",
+     "rendernnaps",
+     "render snaps",
+     "render snaps"
+    ]
+   },
+   {
+    "question": "im about to rename getcloortargetelement, what do i have to update",
+    "symbol": "getColorTargetElement",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "getColorTargetElement",
+     "makeNextSelectedElementIds",
+     "BREAKING CHANGE"
+    ],
+    "model_said": [
+     "getColorTargetElement",
+     "getColorTargetElement rename",
+     "update references",
+     "breaking change"
+    ]
+   },
+   {
+    "question": "if randomseed goes away what stops compiling",
+    "symbol": "randomSeed",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "randomSeed",
+     "precompile"
+    ],
+    "model_said": [
+     "randomSeed",
+     "randomSeed",
+     "compile",
+     "build"
+    ]
+   },
+   {
+    "question": "if WelcomeScreenHelpArrow goes away what stops compiling",
+    "symbol": "WelcomeScreenHelpArrow",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "WelcomeScreenHelpArrow",
+     "removeArrowsWithoutEndInFrame"
+    ],
+    "model_said": [
+     "WelcomeScreenHelpArrow",
+     "removeArrowsWithoutEndInFrame",
+     "AppWelcomeScreen",
+     "WelcomeScreen"
+    ]
+   },
+   {
+    "question": "show me helpdiaolg",
+    "symbol": "HelpDialog",
+    "kind": "explain",
+    "got_kind": "explain",
+    "got_focus": [
+     "HelpDialog",
+     "Help",
+     "Dialog"
+    ],
+    "model_said": [
+     "HelpDialog",
+     "help dialog",
+     "show help",
+     "dialog component"
+    ]
+   },
+   {
+    "question": "im about to rename omit-groups-containing-frame-likes, what do i have to update",
+    "symbol": "omitGroupsContainingFrameLikes",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "omitGroupsContainingFrameLikes",
+     "getApproxMinLineWidth"
+    ],
+    "model_said": [
+     "omitGroupsContainingFrameLikes",
+     "rename function",
+     "update imports",
+     "breakage"
+    ]
+   },
+   {
+    "question": "im about to rename getElumentsCompletelyInFrame, what do i have to update",
+    "symbol": "getElementsCompletelyInFrame",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "getElementsCompletelyInFrame",
+     "groupsAreCompletelyOutOfFrame"
+    ],
+    "model_said": [
+     "getElementsCompletelyInFrame",
+     "getElementsCompletelyInFrame rename update"
+    ]
+   },
+   {
+    "question": "could someone tell me what parseptah is supposed to do, the name tells me nothing",
+    "symbol": "parsePath",
+    "kind": "explain",
+    "got_kind": "explain",
+    "got_focus": [
+     "parsePath",
+     "MIN_PACED_UPDATE_GAP"
+    ],
+    "model_said": [
+     "parseptah",
+     "parse path",
+     "parse path",
+     "parseptah"
+    ]
+   },
+   {
+    "question": "if cloneJSON goes away what stops compiling",
+    "symbol": "cloneJSON",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "cloneJSON",
+     "ImportedDataState"
+    ],
+    "model_said": [
+     "cloneJSON",
+     "cloneJSON",
+     "import",
+     "export"
+    ]
+   },
+   {
+    "question": "im about to rename actionchangearrowhead, what do i have to update",
+    "symbol": "actionChangeArrowhead",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "actionChangeArrowhead",
+     "makeNextSelectedElementIds"
+    ],
+    "model_said": [
+     "actionChangeArrowhead",
+     "rename actionChangeArrowhead",
+     "update references",
+     "breaking change"
+    ]
+   },
+   {
+    "question": "if generate-encryption-key goes away what stops compiling",
+    "symbol": "generateEncryptionKey",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "generateEncryptionKey",
+     "BucketFillFailureReason"
+    ],
+    "model_said": [
+     "generateEncryptionKey",
+     "generateEncryptionKey",
+     "compilation error",
+     "missing function"
+    ]
+   },
+   {
+    "question": "im about to rename handIon, what do i have to update",
+    "symbol": "handIcon",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "handIcon",
+     "AppDuplicate.handOverTextEditorPress"
+    ],
+    "model_said": [
+     "handIcon",
+     "handIcon rename update"
+    ]
+   },
+   {
+    "question": "show me evry place action save file to diks gets called pls",
+    "symbol": "actionSaveFileToDisk",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "actionSaveFileToDisk",
+     "SaveToDisk"
+    ],
+    "model_said": [
+     "actionSaveFileToDisk",
+     "save file disk",
+     "action save",
+     "write to disk"
+    ]
+   },
+   {
+    "question": "show me evry place encodepngmetadata gets called pls",
+    "symbol": "encodePngMetadata",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "encodePngMetadata",
+     "COLOR_VOICE_CALL"
+    ],
+    "model_said": [
+     "encodePngMetadata",
+     "encodePngMetadata",
+     "call",
+     "invoke"
+    ]
+   },
+   {
+    "question": "show me evry place CONTEXT_MENU_SEPARATOR gets called pls",
+    "symbol": "CONTEXT_MENU_SEPARATOR",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "CONTEXT_MENU_SEPARATOR",
+     "MenuSeparator"
+    ],
+    "model_said": [
+     "CONTEXT_MENU_SEPARATOR",
+     "CONTEXT_MENU_SEPARATOR",
+     "MenuSeparator",
+     "ContextMenu"
+    ]
+   },
+   {
+    "question": "if getclosestelemetbounds goes away what stops compiling",
+    "symbol": "getClosestElementBounds",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "getClosestElementBounds",
+     "BucketFillFailureReason"
+    ],
+    "model_said": [
+     "getClosestElementBounds",
+     "getClosestElementBounds",
+     "compilation error",
+     "undefined reference"
+    ]
+   },
+   {
+    "question": "im about to rename isopaqueforbinding, what do i have to update",
+    "symbol": "isOpaqueForBinding",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "isOpaqueForBinding",
+     "mutateElement"
+    ],
+    "model_said": [
+     "isOpaqueForBinding",
+     "isOpaqueForBinding rename update"
+    ]
+   },
+   {
+    "question": "if actionzoomout goes away what stops compiling",
+    "symbol": "actionZoomOut",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "actionZoomOut",
+     "AbortError"
+    ],
+    "model_said": [
+     "actionZoomOut",
+     "actionZoomOut",
+     "compile error",
+     "undefined reference"
+    ]
+   },
+   {
+    "question": "if find-last-index goes away what stops compiling",
+    "symbol": "findLastIndex",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "findLastIndex",
+     "precompile"
+    ],
+    "model_said": [
+     "findLastIndex",
+     "findLastIndex",
+     "compile",
+     "build"
+    ]
+   },
+   {
+    "question": "show me evry place douglasPeicker gets called pls",
+    "symbol": "douglasPeucker",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "douglasPeucker",
+     "simplify"
+    ],
+    "model_said": [
+     "douglasPeucker",
+     "douglasPeucker",
+     "simplify"
+    ]
+   },
+   {
+    "question": "im about to rename FRAME_STYLE, what do i have to update",
+    "symbol": "FRAME_STYLE",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "FRAME_STYLE"
+    ],
+    "model_said": [
+     "FRAME_STYLE",
+     "FRAME_STYLE rename update"
+    ]
+   },
+   {
+    "question": "show me evry place encryption-key-bits gets called pls",
+    "symbol": "ENCRYPTION_KEY_BITS",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "ENCRYPTION_KEY_BITS",
+     "generateEncryptionKey"
+    ],
+    "model_said": [
+     "ENCRYPTION_KEY_BITS",
+     "encryption key bits",
+     "get encryption key"
+    ]
+   },
+   {
+    "question": "im about to rename ExcalidrawAPISetContext, what do i have to update",
+    "symbol": "ExcalidrawAPISetContext",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "ExcalidrawAPISetContext",
+     "ExcalidrawAPIContext"
+    ],
+    "model_said": [
+     "ExcalidrawAPISetContext",
+     "ExcalidrawAPISetContext",
+     "ExcalidrawAPIContext",
+     "ExcalidrawSetAppStateContext"
+    ]
+   },
+   {
+    "question": "im about to rename comic-shanns-font-faces, what do i have to update",
+    "symbol": "ComicShannsFontFaces",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "ComicShannsFontFaces",
+     "ExcalidrawFontFaceDescriptor"
+    ],
+    "model_said": [
+     "ComicShannsFontFaces",
+     "ExcalidrawFontFaceDescriptor",
+     "FontRegistry"
+    ]
+   },
+   {
+    "question": "if search-icon goes away what stops compiling",
+    "symbol": "searchIcon",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "searchIcon",
+     "TopErrorBoundary.createGithubIssue"
+    ],
+    "model_said": [
+     "searchIcon",
+     "searchIcon",
+     "compilation",
+     "build error"
+    ]
+   },
+   {
+    "question": "im about to rename actionToggleTheme, what do i have to update",
+    "symbol": "actionToggleTheme",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "actionToggleTheme",
+     "getApproxMinLineWidth"
+    ],
+    "model_said": [
+     "actionToggleTheme",
+     "actionToggleTheme",
+     "rename",
+     "update"
+    ]
+   },
+   {
+    "question": "show me evry place viewptrt offsets gets called pls",
+    "symbol": "ViewportOffsets",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "ViewportOffsets",
+     "_offset"
+    ],
+    "model_said": [
+     "ViewportOffsets",
+     "viewptrt offsets",
+     "called"
+    ]
+   },
+   {
+    "question": "if hasFreedrawMode goes away what stops compiling",
+    "symbol": "hasFreedrawMode",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "hasFreedrawMode",
+     "precompile"
+    ],
+    "model_said": [
+     "hasFreedrawMode",
+     "hasFreedrawMode",
+     "compile",
+     "dependency"
+    ]
+   },
+   {
+    "question": "if ActiveColouPickerSectionAtomType goes away what stops compiling",
+    "symbol": "ActiveColorPickerSectionAtomType",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "ActiveColorPickerSectionAtomType",
+     "BucketFillFailureReason"
+    ],
+    "model_said": [
+     "ActiveColorPickerSectionAtomType",
+     "ActiveColouPickerSectionAtomType",
+     "ActiveColorPickerSectionAtomType",
+     "compilation error"
+    ]
+   },
+   {
+    "question": "im about to rename welcomescreenhelparrow, what do i have to update",
+    "symbol": "WelcomeScreenHelpArrow",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "WelcomeScreenHelpArrow",
+     "makeNextSelectedElementIds"
+    ],
+    "model_said": [
+     "WelcomeScreenHelpArrow",
+     "rename WelcomeScreenHelpArrow",
+     "update references",
+     "import WelcomeScreenHelpArrow"
+    ]
+   },
+   {
+    "question": "if svg-path goes away what stops compiling",
+    "symbol": "svgPath",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "svgPath",
+     "AbortError"
+    ],
+    "model_said": [
+     "svgPath",
+     "svg-path",
+     "compiling error",
+     "missing definition"
+    ]
+   },
+   {
+    "question": "show me evry place minimaprecord gets called pls",
+    "symbol": "MinimapRecord",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "MinimapRecord",
+     "COLOR_VOICE_CALL"
+    ],
+    "model_said": [
+     "MinimapRecord",
+     "minimaprecord",
+     "call",
+     "invoke"
+    ]
+   },
+   {
+    "question": "show me evry place MnimapRecord gets called pls",
+    "symbol": "MinimapRecord",
+    "kind": "usages",
+    "got_kind": "usages",
+    "got_focus": [
+     "MinimapRecord",
+     "recordingCanvas"
+    ],
+    "model_said": [
+     "MinimapRecord",
+     "MinimapRecord called",
+     "MinimapRecord usage"
+    ]
+   }
+  ]
+ }
+}
