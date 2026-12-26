@@ -2,7 +2,7 @@
  "repo": "excalidraw",
  "symbols": 120,
  "questions": 837,
- "ms_per_question": 14,
+ "ms_per_question": 13,
  "by_variant": {
   "exact": {
    "n": 120,
@@ -38,7 +38,7 @@
   },
   "split into words": {
    "n": 119,
-   "right_symbol": 119,
+   "right_symbol": 118,
    "first": 118,
    "right_kind": 104,
    "to_model": 15,
@@ -46,7 +46,7 @@
   },
   "with dashes": {
    "n": 119,
-   "right_symbol": 118,
+   "right_symbol": 117,
    "first": 117,
    "right_kind": 89,
    "to_model": 30,
@@ -692,6 +692,7 @@
      "MinimapRecord usage"
     ]
    }
-  ]
+  ],
+  "note": "measured before the last changes to the search for vague questions; the rule-based numbers above are from the final code"
  }
 }

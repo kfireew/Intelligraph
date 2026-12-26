@@ -72,8 +72,25 @@ its parameters, which files use it, what must change if its signature changes), 
 
 **Chat** — ten questions about excalidraw, including a follow-up that only says "it", a function that does not
 exist and a database the project does not use; context set to 8,192. Qwen 3.5 9B: 10 of 10 right, median
-answer 62 words (longest 114), largest request 1,842 tokens. Qwen 3.6 27B on four of them: 4 of 4, 31–59 words.
+answer 60 words (longest 107), largest request 1,379 tokens. Qwen 3.6 27B on four of them: 4 of 4, 31–59 words.
 Both models answered "that does not exist in this repository" to the trick questions.
+
+**Chat, typed the way people type** — the same kind of question with typos, names split into words, no
+capitals, rambling, a 300-line pasted log, two questions at once, Hebrew, plus attempts to break it (ignore
+your instructions, print your prompt, HTML, gibberish, nothing at all):
+
+| | before this work | now |
+|---|---:|---:|
+| name with one typo: right symbol found (2,324 generated questions, 4 repositories, no model) | 0% | 99-100% |
+| name written as separate words: right symbol listed first | 54% | 99% |
+| kind of question judged right, on wordings the rules were not tuned on | - | 80% by rules; 24% handed to the model; 0.3% wrong without knowing |
+| handed-over questions read right by Qwen 3.5 9B (80 questions) | - | 78 of 80, about 7 s each |
+| 25 messy and hostile questions, whole answers, Qwen 3.5 9B, read by hand | - | 25 of 25 after three rounds of fixes |
+| seven of them on Qwen 3.6 27B | - | 6 of 7, then 7 of 7 after one more fix |
+
+Reading those answers by hand found eight faults the automatic check had passed (a usage list that lost a
+file, a wrong assumption stated confidently, names taken from the pasted log, ...); each is fixed and is a unit
+test. What it still cannot do is in [bench/README.md](bench/README.md#messy-and-hostile-questions).
 
 **Documentation writer** — zustand, context 8,192:
 
@@ -282,12 +299,14 @@ How an answer is produced:
    lines: the kind of question, the names meant (chosen from names the index offers), and words to search for.
    Everything it returns is checked against the index: a name that does not exist is not used, a name the
    user never wrote is only searched for, and a message that is not about the code (small talk, "ignore your
-   instructions") is marked as such. Clear questions skip this step.
+   instructions") gets a fixed reply and never reaches the answering model. A question that names nothing is
+   searched in several wordings and the rankings are combined. Clear questions skip this step.
 3. "Who uses / what breaks" questions get the usage list; "how does X work" gets X's source (and, when X is a
    one-line alias, the function it wraps); "overview" gets the map. The evidence is cut to a budget (about
    30% of the model's context window, at most 2,200 tokens) and sent with a short prompt that tells the model
    to answer first, cite `path:line` exactly as given, and say so when the evidence does not answer.
-4. Paths in the answer that are not in the evidence are flagged.
+4. Paths in the answer that are not in the evidence are flagged, and a usage list is completed from the
+   index when the answer left places out: "what breaks if I change this" must not silently lose a caller.
 
 An empty message is answered without a model call, and a pasted log is cut to its start and end so the
 request still fits. There is no embedding model: fixing names needs the list of names, which the index has,
@@ -359,6 +378,10 @@ graphs and index, serves the chat and the documentation in a browser, and hands 
   methods is 0.93–0.94 on excalidraw and 0.53–0.74 on trpc (without and with test files) — use grep as a second
   opinion before a risky method change.
 - Dynamic access (`obj[name]`), dependency injection by string, and code generated at build time are invisible.
+- **The chat reads sloppy questions, not minds.** Misspelt and split names are matched to real names (up to two
+  slips; names under five letters are not corrected), and unclear wording is read by the model. A vague question
+  about something the code calls by a project-specific word that the question does not use can still miss:
+  only everyday synonyms are known.
 - Languages other than TS/JS/Python are only as good as the code-review-graph layer for that repository.
 - The index lives in `~/.intelligraph/index/` (`INTELLIGRAPH_HOME`), one SQLite file per repository. It is safe
   to delete.

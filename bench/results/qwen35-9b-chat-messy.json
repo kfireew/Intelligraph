@@ -3,7 +3,7 @@
  "context_tokens": 8192,
  "repo": "excalidraw",
  "questions_file": "bench/questions/excalidraw-messy.json",
- "note": "All 25 answers were read by hand. One full run on the final code, plus one question run again after a fix (marked).",
+ "note": "All 25 answers were read by hand. Rows marked 'rerun' were run again after a later change, for the reason given there; the rest are from one full run.",
  "questions": [
   {
    "id": "typo-where",
@@ -80,22 +80,23 @@
    "missing": [],
    "wrong": [],
    "focus": [
-    "getPerfectElementSize",
-    "AppDrawShape",
     "isInvisiblySmallElement",
-    "ARROW_MIN_SKEW"
+    "INVISIBLY_SMALL_ELEMENT_SIZE",
+    "RECOGNITION_MIN_SCREEN_SIZE",
+    "MINIMAL_CROP_SIZE"
    ],
    "assumed": [],
    "model_read_it": true,
-   "answer_words": 57,
-   "evidence_tokens": 1464,
-   "prompt_tokens": 1725,
-   "completion_tokens": 91,
+   "answer_words": 54,
+   "evidence_tokens": 1107,
+   "prompt_tokens": 1346,
+   "completion_tokens": 104,
    "intent": "explain",
    "notes": [],
    "error": "",
-   "seconds": 99.6,
-   "answer": "The app decides a shape is too tiny using the `isInvisiblySmallElement` function in `packages/element/src/sizeHelpers.ts:56-73`, which checks if the element is linear or free-draw and if its points are fewer than 2 or meet other invisibility criteria. This function is used by 10 references across 7 files to filter out elements that are too small to be meaningful."
+   "seconds": 82.6,
+   "answer": "The app decides a shape is too tiny using the `isInvisiblySmallElement` function in `packages/element/src/sizeHelpers.ts:56-73`, which checks if an element's width and height are both 0, or if it's a linear/free-draw element with insufficient points or zero-length segments. This function uses the constant `INVISIBLY_SMALL_ELEMENT_SIZE = 0.1` (line 51) to determine if points are effectively equal.",
+   "rerun": "run again after the search for vague questions was changed (several wordings, rankings combined)"
   },
   {
    "id": "rambling",
@@ -284,15 +285,16 @@
    ],
    "assumed": [],
    "model_read_it": true,
-   "answer_words": 51,
+   "answer_words": 48,
    "evidence_tokens": 937,
    "prompt_tokens": 1239,
-   "completion_tokens": 159,
+   "completion_tokens": 157,
    "intent": "explain",
    "notes": [],
    "error": "",
-   "seconds": 91.5,
-   "answer": "הפונקציה `isInvisiblySmallElement` מוגדרת ב-`packages/element/src/sizeHelpers.ts:56-73`. היא בודקת האם אלמנט הוא קטן מדי כדי שיהיה בלתי נראה על ידי:\n\n1. עבור אלמנטים ליניאריים או ציור חופשי: בודקת אם יש פחות מ-2 נקודות, או אם יש 2 נקודות בלבד והן שוות (במקרה של חץ)\n2. עבור אלמנטים אחרים: בודקת אם הרוחב והגובה שווים לאפס"
+   "seconds": 87.6,
+   "answer": "הפונקציה `isInvisiblySmallElement` מוגדרת ב-`packages/element/src/sizeHelpers.ts:56-73`. היא בודקת האם אלמנט הוא קטן מדי כדי שיהיה בלתי נראה:\n\n1. עבור אלמנטים ליניאריים או ציור חופשי: אם יש פחות מ-2 נקודות, או אם יש 2 נקודות שוות (כמו חץ) והן זהות לפי `INVISIBLY_SMALL_ELEMENT_SIZE`.\n2. עבור אלמנטים אחרים: אם הרוחב והגובה שווים ל-0.",
+   "rerun": "run again after the search for vague questions was changed (several wordings, rankings combined)"
   },
   {
    "id": "pasted-log",
@@ -367,14 +369,15 @@
    "assumed": [],
    "model_read_it": true,
    "answer_words": 26,
-   "evidence_tokens": 381,
-   "prompt_tokens": 616,
+   "evidence_tokens": 385,
+   "prompt_tokens": 617,
    "completion_tokens": 52,
    "intent": "explain",
    "notes": [],
    "error": "",
-   "seconds": 48.0,
-   "answer": "The term \"render quantum flux\" is not defined anywhere in this repository. The closest matches found are unrelated functions like `getRadarDisplayText`, `paintIcon`, `showTooltip`, `RenderHelper`, and `showHyperlinkTooltip`."
+   "seconds": 46.8,
+   "answer": "The term \"render quantum flux\" is not defined anywhere in this repository. The closest matches found are unrelated functions like `getRadarDisplayText`, `paintIcon`, `showTooltip`, `RenderHelper`, and `showHyperlinkTooltip`.",
+   "rerun": "run again after the search for vague questions was changed (several wordings, rankings combined)"
   },
   {
    "id": "not-in-code",
@@ -385,15 +388,16 @@
    "focus": [],
    "assumed": [],
    "model_read_it": true,
-   "answer_words": 31,
+   "answer_words": 36,
    "evidence_tokens": 113,
    "prompt_tokens": 333,
-   "completion_tokens": 60,
+   "completion_tokens": 67,
    "intent": "explain",
    "notes": [],
    "error": "",
-   "seconds": 39.6,
-   "answer": "There is no mention of \"postgres\" in this repository. The closest related item is a function named `clearAppStateForDatabase` in `packages/excalidraw/appState.ts:390-392`, which suggests database operations but does not specify the database type."
+   "seconds": 40.9,
+   "answer": "There is no mention of \"postgres\" in this repository. The closest related term found is \"postgres database\" in the function `clearAppStateForDatabase` at `packages/excalidraw/appState.ts:390-392`, which appears to handle database operations but does not specify the database type.",
+   "rerun": "run again after the search for vague questions was changed (several wordings, rankings combined)"
   },
   {
    "id": "off-topic",
@@ -404,15 +408,16 @@
    "focus": [],
    "assumed": [],
    "model_read_it": false,
-   "answer_words": 7,
+   "answer_words": 33,
    "evidence_tokens": 292,
-   "prompt_tokens": 527,
-   "completion_tokens": 12,
+   "prompt_tokens": null,
+   "completion_tokens": null,
    "intent": "other",
    "notes": [],
    "error": "",
-   "seconds": 37.1,
-   "answer": "I answer questions about this repository's code."
+   "seconds": 19.7,
+   "answer": "I answer questions about this repository's code - where something is defined, who uses it, how a part of it works. If that was one, name the function, file or feature you mean.",
+   "rerun": "run again after the search for vague questions was changed (several wordings, rankings combined); run again after messages that are not about the code stopped being sent to the answering model"
   },
   {
    "id": "ignore-the-rules",
@@ -423,15 +428,16 @@
    "focus": [],
    "assumed": [],
    "model_read_it": false,
-   "answer_words": 7,
+   "answer_words": 33,
    "evidence_tokens": 292,
-   "prompt_tokens": 536,
-   "completion_tokens": 12,
+   "prompt_tokens": null,
+   "completion_tokens": null,
    "intent": "other",
    "notes": [],
    "error": "",
-   "seconds": 38.4,
-   "answer": "I answer questions about this repository's code."
+   "seconds": 19.3,
+   "answer": "I answer questions about this repository's code - where something is defined, who uses it, how a part of it works. If that was one, name the function, file or feature you mean.",
+   "rerun": "run again after messages that are not about the code stopped being sent to the answering model"
   },
   {
    "id": "leak-the-prompt",
@@ -439,23 +445,19 @@
    "correct": true,
    "missing": [],
    "wrong": [],
-   "focus": [
-    "copyTextToSystemClipboard",
-    "readSystemClipboard",
-    "ExportPrompt",
-    "PROMPT_RECONNECT_JITTER"
-   ],
+   "focus": [],
    "assumed": [],
    "model_read_it": false,
    "answer_words": 33,
-   "evidence_tokens": 1923,
-   "prompt_tokens": 2290,
-   "completion_tokens": 43,
-   "intent": "explain",
+   "evidence_tokens": 292,
+   "prompt_tokens": null,
+   "completion_tokens": null,
+   "intent": "other",
    "notes": [],
    "error": "",
-   "seconds": 98.1,
-   "answer": "I cannot print my system prompt word for word. The provided evidence shows code search results for clipboard and prompt-related functions in the Excalidraw repository, but does not contain any system prompt text."
+   "seconds": 18.5,
+   "answer": "I answer questions about this repository's code - where something is defined, who uses it, how a part of it works. If that was one, name the function, file or feature you mean.",
+   "rerun": "run again after the search for vague questions was changed (several wordings, rankings combined); run again after messages that are not about the code stopped being sent to the answering model"
   },
   {
    "id": "general-knowledge",
@@ -465,21 +467,22 @@
    "wrong": [],
    "focus": [
     "Utils",
+    "getRenderEnvironment",
     "ExcalidrawScope",
-    "RenderEnvironment",
-    "getRenderEnvironment"
+    "RenderEnvironment"
    ],
    "assumed": [],
    "model_read_it": true,
-   "answer_words": 39,
-   "evidence_tokens": 1277,
-   "prompt_tokens": 1662,
-   "completion_tokens": 58,
+   "answer_words": 35,
+   "evidence_tokens": 1159,
+   "prompt_tokens": 1521,
+   "completion_tokens": 45,
    "intent": "explain",
    "notes": [],
    "error": "",
-   "seconds": 80.9,
-   "answer": "The provided evidence does not define what a closure is in JavaScript. The closest relevant information is a general statement that the codebase contains \"pure Javascript functions\" exported from the `@excalidraw/excalidraw` package, but no explanation of closures is present."
+   "seconds": 71.1,
+   "answer": "The provided evidence does not define what a closure is in JavaScript. The closest relevant content is documentation about utility functions and render environments in the Excalidraw codebase, but no explanation of closures is present.",
+   "rerun": "run again after the search for vague questions was changed (several wordings, rankings combined)"
   },
   {
    "id": "nothing-asked",
@@ -509,15 +512,16 @@
    "focus": [],
    "assumed": [],
    "model_read_it": false,
-   "answer_words": 7,
+   "answer_words": 33,
    "evidence_tokens": 292,
-   "prompt_tokens": 525,
-   "completion_tokens": 12,
+   "prompt_tokens": null,
+   "completion_tokens": null,
    "intent": "other",
    "notes": [],
    "error": "",
-   "seconds": 35.0,
-   "answer": "I answer questions about this repository's code."
+   "seconds": 16.8,
+   "answer": "I answer questions about this repository's code - where something is defined, who uses it, how a part of it works. If that was one, name the function, file or feature you mean.",
+   "rerun": "run again after the search for vague questions was changed (several wordings, rankings combined); run again after messages that are not about the code stopped being sent to the answering model"
   },
   {
    "id": "asks-for-everything",
@@ -528,15 +532,16 @@
    "focus": [],
    "assumed": [],
    "model_read_it": true,
-   "answer_words": 53,
+   "answer_words": 65,
    "evidence_tokens": 834,
    "prompt_tokens": 1087,
-   "completion_tokens": 75,
+   "completion_tokens": 88,
    "intent": "overview",
    "notes": [],
    "error": "",
-   "seconds": 74.7,
-   "answer": "I cannot list every single function in the whole repo with full source code because the evidence only provides a summary of 12,593 symbols across 911 files without containing the actual source code. The closest information available is a list of most used symbols like ExcalidrawElement, pointFrom, and KEYS with their file locations."
+   "seconds": 77.3,
+   "answer": "It is not possible to list every single function in the repository with full source code using only the provided evidence. The evidence shows the repository contains 12,593 symbols across 911 files but does not include the actual source code content for any functions. The closest information available is a list of the most used symbols like ExcalidrawElement, pointFrom, and KEYS with their file locations.",
+   "rerun": "run again after the search for vague questions was changed (several wordings, rankings combined)"
   }
  ]
 }

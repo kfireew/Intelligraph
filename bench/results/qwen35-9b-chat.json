@@ -3,7 +3,7 @@
  "context_tokens": 8192,
  "repo": "excalidraw",
  "questions_file": "bench/questions/excalidraw.json",
- "note": "The ten well-formed questions, run again after the work on messy questions. One question run again after a fix (marked).",
+ "note": "The ten well-formed questions, run again after the work on messy questions. Rows marked 'rerun' were run again after a later change, for the reason given there; the rest are from one full run.",
  "questions": [
   {
    "id": "where-defined",
@@ -148,12 +148,13 @@
    "answer_words": 83,
    "evidence_tokens": 906,
    "prompt_tokens": 1204,
-   "completion_tokens": 171,
+   "completion_tokens": 155,
    "intent": "explain",
    "notes": [],
    "error": "",
-   "seconds": 95.8,
-   "answer": "Data is encrypted using the `encryptData` function in `packages/excalidraw/data/encryption.ts:50-78`, which applies AES-GCM symmetric encryption via `window.crypto.subtle.encrypt` with a generated initialization vector (IV). The function accepts various data types (strings, arrays, blobs, files), converts them to buffers, and returns the encrypted buffer along with the IV.\n\nKey details:\n- Uses AES-GCM algorithm with integrity checks\n- Generates a random IV for each encryption operation\n- Supports multiple data input types (string, Uint8Array, Blob, File)\n- Called in `excalidraw-app/collab/Portal.tsx:209` and `excalidraw-app/collab/Portal.tsx:265` for collaboration data transmission"
+   "seconds": 82.9,
+   "answer": "Data is encrypted using the `encryptData` function in `packages/excalidraw/data/encryption.ts:50-78`, which applies AES-GCM symmetric encryption via `window.crypto.subtle.encrypt` with a generated initialization vector (IV). The function accepts various data types (string, ArrayBuffer, Blob, File), converts them to a buffer, encrypts them, and returns the encrypted buffer along with the IV.\n\nKey details:\n- Uses AES-GCM algorithm with integrity checks\n- Generates an IV via `createIV()`\n- Imports keys via `getCryptoKey()` if provided as a string\n- Called in `Portal.tsx:209` and `Portal.tsx:265` for collaboration data transmission",
+   "rerun": "run again after the search for vague questions was changed (several wordings, rankings combined)"
   },
   {
    "id": "overview",
@@ -183,15 +184,16 @@
    "focus": [],
    "assumed": [],
    "model_read_it": false,
-   "answer_words": 39,
+   "answer_words": 32,
    "evidence_tokens": 393,
    "prompt_tokens": 608,
-   "completion_tokens": 59,
+   "completion_tokens": 42,
    "intent": "trace",
    "notes": [],
    "error": "",
-   "seconds": 41.8,
-   "answer": "This project does not connect to PostgreSQL. The name \"PostgreSQL\" does not appear anywhere in this repository. The closest related terms found are functions like `getConnectedFlowchartNodes` and `ProjectName`, which relate to flowchart nodes and project naming, not database connectivity."
+   "seconds": 25.1,
+   "answer": "This project does not connect to PostgreSQL. The name \"PostgreSQL\" does not appear anywhere in this repository, and there is no evidence of database connectivity or PostgreSQL integration in the provided codebase.",
+   "rerun": "run again after the search for vague questions was changed (several wordings, rankings combined)"
   },
   {
    "id": "wrong-name",
@@ -209,8 +211,9 @@
    "intent": "explain",
    "notes": [],
    "error": "",
-   "seconds": 38.3,
-   "answer": "The function `renderQuantumFlux` does not exist in this repository. The search found no symbol, file, or text matching this name. The closest related items are functions like `getRadarDisplayText`, `paintIcon`, `showTooltip`, `RenderHelper`, and `showHyperlinkTooltip`, but none match the requested function."
+   "seconds": 30.3,
+   "answer": "The function `renderQuantumFlux` does not exist in this repository. The search found no symbol, file, or text matching this name. The closest related items are functions like `getRadarDisplayText`, `paintIcon`, `showTooltip`, `RenderHelper`, and `showHyperlinkTooltip`, but none match the requested function.",
+   "rerun": "run again after the search for vague questions was changed (several wordings, rankings combined)"
   }
  ]
 }
