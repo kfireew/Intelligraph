@@ -239,11 +239,11 @@ def read_names(engine, question: str, repo: str | None = None, skip=(), plain_gu
 
     def take(i, n, name, how, others=()):
         written = question[tokens[i][1]:tokens[i + n - 1][2]].strip("`")
+        for j in range(i, i + n):       # these words are this name, also when it was found already
+            used[j] = True
         if name.lower() in taken or name.lower() in skip:
             return
         taken.add(name.lower())
-        for j in range(i, i + n):
-            used[j] = True
         out.names.append((written, name, how, tokens[i][1]))
         if others:
             out.also[name] = list(others)[:2]

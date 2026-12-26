@@ -1,0 +1,52 @@
+{
+ "repo": "flask",
+ "symbols": 79,
+ "questions": 526,
+ "ms_per_question": 8,
+ "by_variant": {
+  "exact": {
+   "n": 79,
+   "right_symbol": 79,
+   "first": 79,
+   "right_kind": 50
+  },
+  "lower case": {
+   "n": 79,
+   "right_symbol": 79,
+   "first": 79,
+   "right_kind": 51
+  },
+  "one typo": {
+   "n": 79,
+   "right_symbol": 0,
+   "first": 0,
+   "right_kind": 48
+  },
+  "lower case + typo": {
+   "n": 79,
+   "right_symbol": 0,
+   "first": 0,
+   "right_kind": 55
+  },
+  "split into words": {
+   "n": 70,
+   "right_symbol": 69,
+   "first": 49,
+   "right_kind": 52
+  },
+  "with dashes": {
+   "n": 70,
+   "right_symbol": 68,
+   "first": 49,
+   "right_kind": 44
+  },
+  "split + typo": {
+   "n": 70,
+   "right_symbol": 51,
+   "first": 30,
+   "right_kind": 50
+  }
+ },
+ "plain_sentences": 50,
+ "wrongly_corrected": []
+}

@@ -57,6 +57,9 @@ def test_names_are_found_however_they_are_typed(tmp_path):
     assert first(chat.build_evidence(eng, "where is get frame to unwrap")) == "getFrameToUnwrap"
     assert first(chat.build_evidence(eng, "where is get frame to uunwrap")) == "getFrameToUnwrap"
     assert first(chat.build_evidence(eng, "i dont get what use shalow is for")) == "useShallow"
+    # a name the model already picked is not read a second time as something else
+    ev = chat.build_evidence(eng, "so basically what does get frame do", plan={"kind": "explain", "names": ["getFrame"]})
+    assert ev.focus[0] == "getFrame" and not ev.assumed
 
 
 def test_a_guess_is_always_stated_and_exact_names_are_not_guesses(tmp_path):
@@ -133,6 +136,12 @@ def test_empty_and_huge_messages(tmp_path):
     assert first(ev) == "createStore"
     sent = chat.build_messages(paste, ev, context=8192)[-1]["content"]
     assert len(sent) < 9000 and "characters left out" in sent and "why does createStore break?" in sent
+    # names inside the paste are not what is asked about; the question at the end is
+    paste = "TypeError: x\n" + "    at openCart (src/cart.ts:3)\n    at payNow (src/checkout.ts:8)\n" * 60
+    ev = chat.build_evidence(eng, paste + "thats the log. who calls create store?")
+    assert (ev.intent, ev.focus) == ("usages", ["createStore"]) and not ev.assumed
+    # ... unless the question names nothing itself: then the paste is all there is to go on
+    assert "openCart" in chat.build_evidence(eng, paste + "any idea what this is about").focus
 
 
 def test_the_rules_know_when_they_are_unsure(tmp_path):
@@ -143,6 +152,16 @@ def test_the_rules_know_when_they_are_unsure(tmp_path):
     assert chat.build_evidence(eng, "so how does the saving thing actually function").unsure    # no name recognised
     long = "so I was reading through this yesterday and honestly " * 5 + "what does createStore do"
     assert chat.build_evidence(eng, long).unsure                                   # rambling: let the model read it
+
+
+def test_rules_only_decide_when_the_wording_is_unambiguous():
+    # wordings the usage patterns do not list must not be read as a confident "explain"
+    for q in ("im about to rename it, what do i have to update", "show me every place it gets called pls",
+              "if it goes away what stops compiling", "how do i use it", "what happens when it is gone"):
+        assert chat.classify(q)[1] is False, q
+    for q, kind in (("what does it do", "explain"), ("wheres the code for it", "explain"), ("who calls it", "usages"),
+                    ("what is it used for", "explain"), ("does anything still depend on it", "usages")):
+        assert chat.classify(q) == (kind, True), q
 
 
 class FakeLLM:

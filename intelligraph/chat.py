@@ -100,6 +100,10 @@ _OVERVIEW_RE = re.compile(
     r"|\bwhere (anything|everything|stuff|things) (is|are|lives?)\b", re.I)
 # any of these means the wording itself says what is being asked; without one the kind is a guess
 _EXPLAIN_RE = re.compile(r"\b(how|what|whats|why|where|explain|describe|show|defin\w*|declar\w*|purpose|mean(s|ing)?)\b", re.I)
+_CONSEQUENCE_RE = re.compile(
+    r"\b(renam\w*|remov\w*|delet\w*|drop(s|ped|ping)?|chang\w*|modif\w*|updat\w*|touch\w*|br(ea|o)k\w*|compil\w*"
+    r"|depend\w*|rel(y|ies|ying)|call(s|ed|ing)?|imports?|imported|us(e|es|ed|ing)|affect\w*|refactor\w*|migrat\w*"
+    r"|replac\w*|deprecat\w*|get rid|go(es)? away|gone|safe\w*|fix\w*|adjust\w*|everywhere|anywhere|every place)\b", re.I)
 _TRACE_RE = re.compile(r"\bhow does\b.{1,60}\b(reach|get to|end up|call|lead to|connect)\b|\bpath (from|between)\b|\bflow from\b", re.I)
 _IDENT_RE = re.compile(r"`([^`\n]{1,80})`|\b([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+)\b|\b([A-Za-z_$][\w$]*)\b")
 _PATH_RE = re.compile(r"[\w@./\\-]+\.(?:tsx?|jsx?|mjs|cjs|py|md|json|go|java|rs|cs)\b(?::\d+(?:-\d+)?)?")
@@ -133,6 +137,21 @@ class Evidence:
     usage_sites: list = field(default_factory=list) # (path, line) of each place in the usage list that was sent
 
 
+LONG_MESSAGE = 1500
+
+
+def question_part(message: str) -> str:
+    """The start and the end of a long message, where the question is; the same text when it is short."""
+    m = (message or "").strip()
+    if len(m) <= LONG_MESSAGE:
+        return m
+    lines = [ln.strip() for ln in m.splitlines() if ln.strip()]
+    if len(lines) < 3:
+        return m[:300] + "\n...\n" + m[-700:]
+    last = lines[-1] if len(lines[-1]) >= 15 else lines[-2] + " " + lines[-1]      # "...\n??" is not the question
+    return lines[0][:300] + "\n...\n" + last[-500:]
+
+
 def classify(question: str) -> tuple[str, bool]:
     """(kind of question, whether the wording made that clear). Misspelt question words are read as meant."""
     q = understand.fix_cue_words(question)
@@ -140,9 +159,13 @@ def classify(question: str) -> tuple[str, bool]:
         return "overview", True
     if _TRACE_RE.search(q):
         return "trace", True
-    if _USAGE_RE.search(_PURPOSE_RE.sub(" ", q)):
+    q = _PURPOSE_RE.sub(" ", q)
+    if _USAGE_RE.search(q):
         return "usages", True
-    return "explain", bool(_EXPLAIN_RE.search(q))
+    # A question about one thing, or about what happens around it? The patterns above cannot list every
+    # way of asking the second, so any word about changing, removing or depending makes this a guess,
+    # and a guess is handed to the model.
+    return "explain", bool(_EXPLAIN_RE.search(q)) and not _CONSEQUENCE_RE.search(q)
 
 
 def _looks_like_identifier(tok: str) -> bool:
@@ -181,7 +204,12 @@ def build_evidence(engine, question: str, history: list | None = None, budget_to
     q = (question or "").strip()
     if not re.search(r"\w", q):
         return Evidence("(empty question)", 0, "none", confident=False)
-    if len(q) > 6000:                      # a pasted log or file: the question is at the start or the end
+    if len(q) > LONG_MESSAGE:
+        # A pasted log or file. The question itself is at the start or the end; the paste in between is
+        # full of names that are not what is being asked about, so it is only read if those say nothing.
+        ev = build_evidence(engine, question_part(q), history, budget_tokens, repo, extra_terms, plan)
+        if ev.focus and ev.confident:
+            return ev
         q = q[:4000] + "\n" + q[-2000:]
     intent, kind_sure = classify(q)
     plan = plan or {}
@@ -248,6 +276,8 @@ def build_evidence(engine, question: str, history: list | None = None, budget_to
         hit, _ = engine._resolve_symbol(name, repo)
         if not hit:
             continue
+        if understand.norm_key(written) == understand.norm_key(hit.row["name"]):
+            how = "spelling"            # only the case or the separators differ: nothing was assumed
         take(hit, "spelled" if how == "spelling" else "typo", pos)
         missing = [m for m in missing if m.lower() not in written.lower().split() and m.lower() != written.lower()]
         if how == "typo":
@@ -520,7 +550,7 @@ def parse_reading(raw: str) -> dict:
 
 def ask_reading(llm, question: str, ev: Evidence, history: list | None = None) -> dict:
     """One small model call that reads an unclear question: its kind, the names meant, what to search for."""
-    user = f"MESSAGE: {trim_question(question, 4096)}\nKNOWN NAMES: {', '.join(ev.candidates[:14]) or 'none'}"
+    user = f"MESSAGE: {question_part(question)}\nKNOWN NAMES: {', '.join(ev.candidates[:14]) or 'none'}"
     earlier = [str(h.get("content") or "") for h in (history or []) if h.get("role") == "user"]
     if earlier:
         user = f"EARLIER MESSAGE: {earlier[-1][:300]}\n" + user

@@ -1,0 +1,52 @@
+{
+ "repo": "trpc",
+ "symbols": 120,
+ "questions": 831,
+ "ms_per_question": 10,
+ "by_variant": {
+  "exact": {
+   "n": 120,
+   "right_symbol": 120,
+   "first": 119,
+   "right_kind": 80
+  },
+  "lower case": {
+   "n": 120,
+   "right_symbol": 120,
+   "first": 111,
+   "right_kind": 82
+  },
+  "one typo": {
+   "n": 120,
+   "right_symbol": 3,
+   "first": 0,
+   "right_kind": 72
+  },
+  "lower case + typo": {
+   "n": 120,
+   "right_symbol": 1,
+   "first": 0,
+   "right_kind": 82
+  },
+  "split into words": {
+   "n": 117,
+   "right_symbol": 97,
+   "first": 48,
+   "right_kind": 77
+  },
+  "with dashes": {
+   "n": 117,
+   "right_symbol": 95,
+   "first": 47,
+   "right_kind": 86
+  },
+  "split + typo": {
+   "n": 117,
+   "right_symbol": 52,
+   "first": 22,
+   "right_kind": 83
+  }
+ },
+ "plain_sentences": 50,
+ "wrongly_corrected": []
+}

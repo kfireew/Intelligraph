@@ -42,6 +42,22 @@ def check(q: dict, answer: str, focus=()) -> dict:
     return {"correct": bool(answer) and not missing and not wrong, "missing": missing, "wrong": wrong}
 
 
+def pasted_log(lines: int) -> str:
+    """A console dump of the kind people paste in front of a question: an error, frames inside
+    libraries, and build chatter. None of it names the project's own code."""
+    if not lines:
+        return ""
+    frames = ["commitHookEffectListMount", "invokeGuardedCallbackDev", "flushPassiveEffects", "performSyncWorkOnRoot",
+              "workLoopSync", "renderWithHooks", "beginWork", "callCallback", "dispatchEvent", "batchedUpdates"]
+    out = ["Uncaught TypeError: Cannot read properties of undefined (reading 'width')"]
+    for i in range(lines):
+        if i % 7 == 6:
+            out.append(f"[vite] hmr update /src/chunk-{i}.tsx (x{i % 5 + 1}) {1700000000 + i * 13}")
+        else:
+            out.append(f"    at {frames[i % len(frames)]} (node_modules/react-dom/cjs/react-dom.development.js:{20000 + i * 37}:{i % 80})")
+    return "\n".join(out) + "\n"
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--repo", required=True)
@@ -67,9 +83,7 @@ def main(argv=None) -> int:
     for q in questions:
         t0 = time.time()
         try:
-            # "paste_lines": a long stack trace pasted in front of the question, as people do
-            asked = "".join(f"    at step{i} (node_modules/some-lib/dist/index.js:{i}:{i % 80})\n"
-                            for i in range(q.get("paste_lines", 0))) + q["question"]
+            asked = pasted_log(q.get("paste_lines", 0)) + q["question"]
             res = chat.answer(ws.engine, asked, llm, history=q.get("history"),
                               max_tokens=args.max_tokens, context=args.context)
             answer, err = res["answer"], ""

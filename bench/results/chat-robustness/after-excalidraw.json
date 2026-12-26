@@ -1,0 +1,52 @@
+{
+ "repo": "excalidraw",
+ "symbols": 120,
+ "questions": 840,
+ "ms_per_question": 13,
+ "by_variant": {
+  "exact": {
+   "n": 120,
+   "right_symbol": 120,
+   "first": 120,
+   "right_kind": 120
+  },
+  "lower case": {
+   "n": 120,
+   "right_symbol": 120,
+   "first": 120,
+   "right_kind": 120
+  },
+  "one typo": {
+   "n": 120,
+   "right_symbol": 120,
+   "first": 120,
+   "right_kind": 120
+  },
+  "lower case + typo": {
+   "n": 120,
+   "right_symbol": 119,
+   "first": 119,
+   "right_kind": 120
+  },
+  "split into words": {
+   "n": 120,
+   "right_symbol": 120,
+   "first": 119,
+   "right_kind": 120
+  },
+  "with dashes": {
+   "n": 120,
+   "right_symbol": 120,
+   "first": 117,
+   "right_kind": 119
+  },
+  "split + typo": {
+   "n": 120,
+   "right_symbol": 117,
+   "first": 117,
+   "right_kind": 120
+  }
+ },
+ "plain_sentences": 50,
+ "wrongly_corrected": []
+}
