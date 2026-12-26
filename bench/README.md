@@ -105,12 +105,172 @@ at the end of fluent chains (`initTRPC.context<…>().create()`). When a method 
 or by built-in types, the tool lists only the calls it can tie to the class and says how many other files it
 did not list; treat a method's usage list as a strong lead, and grep before a risky change.
 
-## Trials with a model in the loop
+## Trials with Qwen in opencode
 
-The numbers above are per tool result. To see whether a model actually does better with the tools, subagents
-were given navigation tasks on excalidraw and trpc, with and without the index. The model was a small, fast
-general-purpose one, **not Qwen** — no Qwen endpoint was reachable from where this was developed — and it is
-a stronger tool user than a 27B model is likely to be.
+The tool is meant for small local models driving opencode, so that is what it is tested with here. What could
+be run where this was developed: llama.cpp's OpenAI-compatible server on 4 CPU cores, no GPU.
+
+| | |
+|---|---|
+| Agent | opencode 1.19.6, `opencode run`, one task per session |
+| Model A | **Qwen 3.5 9B**, Q4_K_M GGUF, 16,384-token window, thinking off. Smaller than the 27B models this is built for, so it is the harder test of tool calling. |
+| Model B | **Qwen 3.6 27B**, see [below](#qwen-36-27b) for how it was run and what that limits. |
+| Repository | excalidraw (911 source files) |
+| Tasks | seven navigation questions in [`tasks/excalidraw.json`](tasks/excalidraw.json); expected answers come from the TypeScript language service and were checked by hand |
+| Scoring | automatic — every expected file or name must be in the final answer — and every answer was also read |
+| Runner | [`agent_trial.py`](agent_trial.py); raw runs with every tool call and answer are in [`results/`](results/) |
+
+Three arms, one run per cell:
+
+- **plain** — opencode's stock agent, no MCP server (grep, glob, read, bash).
+- **stock + index** — the stock agent with this MCP server attached.
+- **lean + index** — the `lean` agent that `intelligraph init --opencode` writes, with this MCP server.
+
+### Qwen 3.5 9B
+
+Each cell: result · tools the model chose · tokens of tool output it had to read · largest request of the
+session in tokens.
+
+| Task | plain | stock + index | lean + index |
+|---|---|---|---|
+| where is a function defined | right · grep · 837 · 8,164 | right · glob, grep · 590 · 8,836 | right · find · 225 · 4,545 |
+| parameter names of a function | right · grep, read · 1,740 · 9,740 | right · find · 498 · 8,693 | right · find · 498 · 4,986 |
+| what a function returns in one case | right · grep, read · 1,176 · 8,843 | right · find, show · 834 · 9,158 | right · find, show · 834 · 5,445 |
+| files using a function (4) | **wrong** · grep · 81 · 7,239 | right · glob, grep · 2,697 · 12,814 | right · usages · 207 · 4,569 |
+| files importing a constant with a common name (5) | **wrong** · grep ×3, bash ×3 · 1,514 · 9,503 | right · usages · 247 · 8,336 | **wrong** · usages · 247 · 4,640 |
+| files calling a class method (6) | **wrong** · grep ×2 · 2,610 · 10,816 | right · usages · 252 · 8,387 | right · usages · 252 · 4,712 |
+| call sites to update after a signature change (5 files) | right · bash ×2 · 1,604 · 10,093 | **wrong** · glob, grep · 2,508 · 12,528 | right · find, usages · 408 · 4,952 |
+| **right** | **4 of 7** | **6 of 7** | **6 of 7** |
+| tool output read, per task | 1,366 tok | 1,089 tok | **382 tok** |
+| largest request, average / worst | 9,200 / 10,816 | 9,822 / 12,814 | **4,836 / 5,445** |
+| time per task on this CPU | 216 s | 185 s | **89 s** |
+
+What the runs show:
+
+- **Qwen calls these tools correctly.** Across both index arms it made 14 calls to `find`, `show` and `usages`.
+  None failed and none had to be repeated: argument names were right, method names were passed as
+  `Class.method`, and it stopped and answered after one or two results. One call invented a `repo` argument
+  from the working directory's name; the server ignores a repository it does not know rather than failing.
+- **With the stock agent it does not always choose them.** In 3 of 7 tasks it followed opencode's own
+  instructions and examples (glob, then grep) although the index was attached. Those three runs are the
+  expensive ones (a `**/*.ts` glob alone is 2,100 tokens) and one of them is wrong. With the lean agent it
+  used the index in 7 of 7.
+- **The wrong answers from grep are search mistakes, not reasoning mistakes**: grep restricted to `*.ts` in a
+  repository whose callers are also in `.tsx` files (three of the four, including the wrong one in the middle
+  column), and a search limited to the directory of the definition. `usages` has no such knobs to get wrong.
+- **The one wrong answer with the index was a copying mistake**: the model received the five files and listed
+  four. Since then `usages` numbers the files (`1.` … `5.`, matching "in 5 files" in its first line). The four
+  file-listing tasks were run again with the lean agent and that change: 4 of 4 right
+  ([`results/qwen35-9b-opencode-numbered.json`](results/qwen35-9b-opencode-numbered.json)). One run each, so
+  this shows the format does no harm; it does not prove it was the cause.
+- **Context is the larger saving.** The stock agent's own instructions and tool descriptions are about 7,800
+  tokens of every request; the lean agent's are about 3,900. A whole lean session stayed under 5,500 tokens,
+  so it fits an 8k window; no stock session did.
+
+What they do not show: these are seven read-only questions on one repository, one run each, at the model's
+default temperature — differences of one task are within noise. No task edits code. Times are for CPU
+inference, where reading the prompt dominates; on a GPU the gap in seconds will be smaller, the gap in
+tokens the same.
+
+### Qwen 3.6 27B
+
+How it was run, and what that limits: the published Q4_K_M GGUF (16.8 GB) does not fit the 16 GB of RAM
+available, so it was re-quantized to Q3_K_S (12.1 GB) with llama.cpp. That is a coarser model than the FP8
+weights a GPU server runs, so these results are a lower bound on quality rather than a match. CPU only:
+about 12 tokens per second reading the prompt and under 2 writing, and the server's prompt cache had to be
+turned off to stay inside the memory, so every agent step re-read the whole prompt (about six minutes a step).
+For that reason it ran a subset, with the window set to 8,192 tokens.
+
+| Lean agent in opencode, 8k window | result | tools chosen | tool output read | largest request |
+|---|---|---|---:|---:|
+| where is a function defined | right | find | 175 tok | 4,494 |
+| what a function returns in one case | right | find, show | 834 tok | 5,463 |
+| call sites to update after a signature change (5 files) | right | usages | 178 tok | 4,716 |
+
+Three of three, four tool calls, none failed, every session inside the 8k window. The stock agent was not
+run on this model: its instructions alone (about 7,800 tokens) leave no room in a window of that size.
+
+| Chat, context 8,192 | result | answer |
+|---|---|---|
+| where is X defined and what does it check | right | 57 words |
+| what would break if I change X's signature | right | 59 words, every call site with its line |
+| follow-up "and where is it used?" | right | 31 words, six locations |
+| a function that does not exist | right: says it does not exist | 34 words |
+
+Raw runs: [`results/qwen36-27b-opencode.json`](results/qwen36-27b-opencode.json),
+[`results/qwen36-27b-chat.json`](results/qwen36-27b-chat.json). Qwen 3.8 was not run.
+
+## Chat and documentation with Qwen
+
+**Chat** — ten questions about excalidraw with known answers ([`questions/excalidraw.json`](questions/excalidraw.json),
+run with [`chat_eval.py`](chat_eval.py)), Qwen 3.5 9B, context set to 8,192:
+
+| | |
+|---|---|
+| answers containing every expected fact | 10 of 10 (all ten also read by hand: correct, answer first, real `path:line` citations) |
+| answer length | median 62 words, longest 114 |
+| largest request (prompt + answer) | 1,842 tokens |
+| time per question on this CPU | 70 s |
+
+The set has a definition lookup, a parameter list, a read-the-code question, "which files use X", "what breaks
+if I change X", a follow-up that only says "it", a question in plain words, an overview, and two traps: a
+function that does not exist and a database the project does not use. Both traps were answered with "it does
+not exist in this repository" — the evidence the model is sent now starts with a `NOT FOUND` line in that
+case instead of the nearest look-alikes. Answers are in [`results/qwen35-9b-chat.json`](results/qwen35-9b-chat.json).
+
+**Documentation** — `intelligraph docs --write` on zustand (4 modules), Qwen 3.5 9B, context 8,192:
+
+| | Qwen 3.5 9B | Qwen 3.6 27B (Q3_K_S, first 2 modules) |
+|---|---|---|
+| requests | 9 (purpose + API lines per module, then the overview), about 6 minutes on this CPU | 5, about 11 minutes |
+| statements removed by the check | 0 | 0 |
+| read by hand | module purposes, "How it works" bullets and 14 API one-liners match the code; one bullet is loosely worded ("the most exported utility" for the most used one) | matches the code; one API line is imprecise: `combine` is described as merging "multiple state creators", it merges an initial state object with one creator |
+
+The first run on the 9B model was worse, and what it exposed is fixed: it copied a placeholder from the
+prompt, so every API line was discarded; ordinary words such as "DevTools" and "JavaScript" were taken for
+unknown code names, which threw away two correct purposes; and without knowing what the project is, it
+described zustand's middleware as being "for a Redux store". Each of these reply shapes is now a unit test.
+
+Keeping the pages current, 9B: after adding one function to one file, `docs --check` exited 1 and named the
+module; the next `docs --write` made 3 requests (that module's two, and the overview), reused the other three
+modules unchanged, and the new function appeared on its page with a correct description.
+
+The pages as written: [`results/qwen35-9b-docs/`](results/qwen35-9b-docs/README.md),
+[`results/qwen36-27b-docs/`](results/qwen36-27b-docs/README.md).
+
+**In the pod's UI** — the same chat was also driven in a browser (Chromium) with Qwen 3.5 9B answering: a
+question, then a follow-up that only says "it". That found a fault the scripted evaluation could not: the UI
+sent every follow-up without the conversation, so "it" could not be resolved. Fixed, and the follow-up now
+answers about the right function.
+
+## Repeat it on your own server
+
+The results above come from quantised models on a CPU. To see what your own model does, point the same two
+scripts at your server (any OpenAI-compatible URL). The full agent trial is 21 short opencode sessions; on a
+GPU that is minutes.
+
+```bash
+git clone https://github.com/excalidraw/excalidraw && git -C excalidraw checkout c2afe49b0c37eef1983e65fc6a4a15d873a1fd0c
+# opencode must be installed (1.19.6 was used here); or pass --opencode /path/to/opencode
+
+python bench/agent_trial.py --repo excalidraw --tasks bench/tasks/excalidraw.json \
+    --url http://your-llm-host/v1 --model your-model-name --context 16384 \
+    --arms plain,intelligraph,lean --home /tmp/trial-home --out trial-out
+
+python bench/chat_eval.py --repo excalidraw --questions bench/questions/excalidraw.json \
+    --url http://your-llm-host/v1 --model your-model-name --context 8192 --out chat-out.jsonl
+```
+
+`--context` is the model's window; opencode is told that limit, so a session that outgrows it fails the way it
+would in daily use. Pass `--home /some/empty/dir` so your own opencode settings are not mixed in (that is how
+the runs above were made). Edits are denied in the configuration the trial uses, so the checkout is not changed. The expected answers belong to that excalidraw commit; for your own
+repository write a task file in the same shape (`prompt`, and `files` or `must_contain`).
+
+## Earlier trials with a stronger model
+
+Before a Qwen model could be run, subagents on a small general-purpose model (**not Qwen**, and a stronger
+tool user) were given navigation tasks on excalidraw and trpc, with and without the index. They are kept
+because the first one found a real gap.
 
 ### First trial (before the method work): four tasks, grep-only against index-only
 
@@ -165,9 +325,10 @@ everything else. That is a hypothesis until it is measured with the models it wa
 
 ## Not tested
 
-- Qwen or any other ~27B model, in opencode or otherwise.
-- Any real LLM endpoint for chat: the chat pipeline is tested against a stand-in HTTP server that checks the
-  request and returns canned text. Prompt size and structure are verified; answer quality is not.
+- The exact models and serving stack this was built for: Qwen 3.6 / 3.8 27B at full precision (FP8) on vLLM
+  with a GPU. What was run is described above; quantisation and the chat template can change tool-calling
+  behaviour.
+- Tasks that edit code, long multi-turn sessions, and more than one run per task.
 - Languages other than TypeScript/JavaScript against an oracle. Python scanning has unit tests only; other
   languages depend on the code-review-graph layer.
 - Repositories larger than about 1,600 source files.

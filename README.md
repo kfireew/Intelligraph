@@ -39,11 +39,57 @@ Indexing takes about 5 s for excalidraw and 3–5 s for trpc from nothing; after
 Every file a result quotes is re-checked against the disk on that call, and a lookup that finds nothing re-scans
 for new files before answering, so an agent can look up a function it wrote a moment ago.
 
-What these numbers do **not** show: that a whole agent session gets cheaper. They are per tool result.
-In two small trials with a capable model (not Qwen), answers were equally correct with and without the index;
-in the second, the model read about a third less tool output with it, and 2.5–4× less on method lookups.
-See [bench/README.md](bench/README.md) for the trials, for class methods (the weak spot), and for what was
-not tested.
+Those numbers are per tool result. Whether a small model actually calls the tools, and what a whole session
+costs, is the next section. Class methods (the weak spot) and everything that was not tested are in
+[bench/README.md](bench/README.md).
+
+## Tested with Qwen
+
+The point of this project is small local models, so the agent, the chat and the documentation writer were run
+with Qwen models rather than with a stronger one. What could be run during development was llama.cpp on a CPU:
+**Qwen 3.5 9B** (Q4_K_M) for the full set — smaller than the 27B models this is meant for, so the harder test of
+tool calling — and **Qwen 3.6 27B** for a subset, re-quantized to Q3_K_S to fit in 16 GB of RAM, which is
+coarser than the FP8 build a GPU server runs. Qwen 3.8 and the FP8 weights were not run. One run per task.
+
+**In opencode** — seven navigation questions about excalidraw with known answers (where is it defined, what are
+its parameters, which files use it, what must change if its signature changes), Qwen 3.5 9B, 16k window:
+
+| | right | tool output read per task | largest request, average / worst | time per task (CPU) |
+|---|---:|---:|---:|---:|
+| opencode alone (grep, glob, read) | 4 of 7 | 1,366 tok | 9,200 / 10,816 tok | 216 s |
+| opencode + this server | 6 of 7 | 1,089 tok | 9,822 / 12,814 tok | 185 s |
+| **`lean` agent + this server** | **6 of 7** | **382 tok** | **4,836 / 5,445 tok** | **89 s** |
+
+- The model called `find`, `show` and `usages` 14 times across these runs; no call failed or had to be repeated.
+- With opencode's stock agent it reached for glob and grep instead in 3 of 7 tasks, because that is what the
+  stock instructions teach. With the `lean` agent ([below](#small-context-windows)) it used the index in 7 of 7,
+  and a whole session stayed under 5,500 tokens.
+- Every wrong answer without the index was a search mistake (grep limited to `*.ts` when callers were in `.tsx`
+  files, or to one directory). The one wrong answer with it was a copying mistake — five files returned, four
+  listed — after which `usages` started numbering its files; the four file-listing tasks were then 4 of 4.
+- Qwen 3.6 27B, `lean` agent, 8k window, three of the tasks: 3 of 3 right, four tool calls, none failed,
+  largest request 5,463 tokens.
+
+**Chat** — ten questions about excalidraw, including a follow-up that only says "it", a function that does not
+exist and a database the project does not use; context set to 8,192. Qwen 3.5 9B: 10 of 10 right, median
+answer 62 words (longest 114), largest request 1,842 tokens. Qwen 3.6 27B on four of them: 4 of 4, 31–59 words.
+Both models answered "that does not exist in this repository" to the trick questions.
+
+**Documentation writer** — zustand, context 8,192:
+
+| | Qwen 3.5 9B (4 modules) | Qwen 3.6 27B (2 modules) |
+|---|---|---|
+| requests to the model | 9 | 5 |
+| statements removed because they named code that is not there | 0 (4 in the first run, before the prompt fixes) | 0 |
+| read by hand | purposes and "How it works" correct; one loosely worded bullet | correct; one API line imprecise (`combine`) |
+| after changing one file | `--check` exits 1 and names the module; `--write` makes 3 requests, 3 modules reused | not run |
+
+The pages they wrote are in [bench/results/qwen35-9b-docs](bench/results/qwen35-9b-docs/README.md) and
+[bench/results/qwen36-27b-docs](bench/results/qwen36-27b-docs/README.md).
+
+These are small samples: differences of one task are noise, no task edited code, and times are for a CPU.
+The per-task table, every tool call and answer, and how to repeat it on your own server
+(`bench/agent_trial.py`, `bench/chat_eval.py`) are in [bench/README.md](bench/README.md#trials-with-qwen-in-opencode).
 
 ## Quick start
 

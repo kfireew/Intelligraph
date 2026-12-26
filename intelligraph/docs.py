@@ -594,16 +594,23 @@ def generate(idx: Index, out_dir: str, llm=None, max_modules: int = 80, context_
         out += ["## Packages", ""] + [f"- `{p['name']}` — `{p['dir'] or '.'}`" for p in pkgs[:40]] + [""]
     out += ["## Modules", "", "| Module | Files | Purpose |", "|---|---:|---|"]
     for d in mods:
-        purpose = clip(purposes.get(d, ""), 160).replace("|", "\\|")
-        out.append(f"| [`{d or '.'}`](modules/{_slug(d)}.md) | {per_dir[d]} | {purpose} |")
+        out.append(f"| [`{d or '.'}`](modules/{_slug(d)}.md) | {per_dir[d]} | {_table_text(purposes.get(d, ''), 220)} |")
     hubs = c.execute(
         "SELECT s.qname, s.kind, s.nfiles, s.line, s.doc, f.path FROM symbols s JOIN files f ON f.id=s.file_id"
         " WHERE f.role=0 AND s.parent='' AND s.nfiles > 1 ORDER BY s.nfiles DESC LIMIT 40").fetchall()
     if hubs:
-        out += ["", "## Most-used symbols", "", "| Symbol | Kind | Defined at | Used in | Notes |", "|---|---|---|---:|---|"]
-        for h in hubs:
-            doc = clip(h["doc"] or "", 90).replace("|", "\\|")
-            out.append(f"| `{h['qname']}` | {h['kind']} | `{h['path']}:{h['line']}` | {h['nfiles']} files | {doc} |")
+        def note(h):                       # the doc comment, else the model's line for it (already checked)
+            d = os.path.dirname(h["path"]) or "."
+            written_api = {} if d in report["stale"] else (cache["modules"].get(d) or {}).get("api") or {}
+            return _table_text(h["doc"] or written_api.get(h["qname"]) or "", 130)
+        notes = [note(h) for h in hubs]
+        with_notes = any(notes)            # no empty column when nothing is documented
+        out += ["", "## Most-used symbols", "",
+                "| Symbol | Kind | Defined at | Used in |" + (" Notes |" if with_notes else ""),
+                "|---|---|---|---:|" + ("---|" if with_notes else "")]
+        for h, doc in zip(hubs, notes):
+            out.append(f"| `{h['qname']}` | {h['kind']} | `{h['path']}:{h['line']}` | {h['nfiles']} files |"
+                       + (f" {doc} |" if with_notes else ""))
     flows = [n["text"] for n in c.execute("SELECT text FROM notes WHERE kind='flow' LIMIT 8")]
     if flows:
         out += ["", "## Main execution flows", ""] + [f"- {f}" for f in flows]
@@ -620,6 +627,18 @@ def generate(idx: Index, out_dir: str, llm=None, max_modules: int = 80, context_
                        if e.get("purpose") and d not in harvested and d in mods and d not in report["stale"]])
         c.commit()
     return DocsResult(written, report)
+
+
+def _table_text(text: str, width: int) -> str:
+    """Text for a table cell: the first sentence when that fits, else cut at a word, never mid-word."""
+    text = " ".join((text or "").split())
+    if len(text) > width:
+        first = re.match(r"(.+?[.!?])\s", text + " ")
+        if first and len(first.group(1)) <= width:
+            text = first.group(1)
+        else:
+            text = text[:width].rsplit(" ", 1)[0].rstrip(",;:—-") + "…"
+    return text.replace("|", "\\|")
 
 
 def _save_cache(out_dir: str, cache: dict):

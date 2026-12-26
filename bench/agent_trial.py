@@ -10,6 +10,8 @@ the right answer, and how much of its context does it spend getting there?
 Each task runs once per arm:
   plain         opencode with its built-in tools only (grep, read, glob, bash ...)
   intelligraph  the same, plus the intelligraph MCP server
+  lean          the intelligraph MCP server with the short "lean" agent that
+                `intelligraph init --opencode` writes (add it with --arms plain,intelligraph,lean)
 
 Answers are scored automatically against the expected files/strings in the task file.
 Nothing is written to the repository under test (edits are denied in the config used).

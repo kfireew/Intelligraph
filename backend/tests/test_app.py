@@ -15,8 +15,13 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# never touch a developer's or a deployment's database from the tests
-os.environ["INTELLIGRAPH_DB"] = os.path.join(tempfile.mkdtemp(prefix="ig-test-"), "pod.db")
+# never touch a developer's or a deployment's database or project files from the tests
+_TEST_ROOT = tempfile.mkdtemp(prefix="ig-test-")
+os.environ["INTELLIGRAPH_DB"] = os.path.join(_TEST_ROOT, "pod.db")
+for _var, _sub in (("INTELLIGRAPH_ARTIFACTS_DIR", "artifacts"), ("INTELLIGRAPH_REPO_DIR", "repos"),
+                   ("INTELLIGRAPH_TEMP", "temp")):
+    os.environ[_var] = os.path.join(_TEST_ROOT, _sub)
+    os.makedirs(os.environ[_var], exist_ok=True)
 os.environ.setdefault("INTELLIGRAPH_REQUIRE_SSO", "false")
 
 import app as app_module
@@ -41,6 +46,10 @@ def client():
     flask_app.secret_key = "test-key"
     app_module._PROJECTS.clear()
     app_module._NEXT_PID.clear()
+    # project ids are never reused while a project's files exist, so each test starts with none
+    import shutil
+    for entry in os.listdir(app_module.ARTIFACTS_DIR):
+        shutil.rmtree(os.path.join(app_module.ARTIFACTS_DIR, entry), ignore_errors=True)
     # Reset DB connection and clear persisted state
     _fresh_db()
     try:

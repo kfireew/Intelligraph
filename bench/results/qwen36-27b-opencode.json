@@ -1,0 +1,78 @@
+{
+ "model": "Qwen 3.6 27B, Q3_K_S GGUF re-quantized from Q4_K_M, llama.cpp server, 8192-token window, thinking off, 4 CPU cores",
+ "note": "opencode 1.19.6, lean agent with the MCP server, three tasks, one run each.",
+ "runs": [
+  {
+   "task": "locate",
+   "arm": "lean",
+   "correct": true,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 175,
+   "peak_context_tokens": 4494,
+   "seconds": 742.0,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_find",
+     "input": {
+      "query": "isInvisiblySmallElement"
+     },
+     "status": "completed",
+     "output_tokens": 174
+    }
+   ],
+   "answer": "The function `isInvisiblySmallElement` is defined in:\n\n**`packages/element/src/sizeHelpers.ts`** (lines 56\u201373)"
+  },
+  {
+   "task": "read-body",
+   "arm": "lean",
+   "correct": true,
+   "status": "ok",
+   "steps": 3,
+   "tool_output_tokens": 834,
+   "peak_context_tokens": 5463,
+   "seconds": 1221.8,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_find",
+     "input": {
+      "query": "getBoundTextMaxWidth"
+     },
+     "status": "completed",
+     "output_tokens": 234
+    },
+    {
+     "tool": "intelligraph_show",
+     "input": {
+      "target": "getBoundTextMaxWidth"
+     },
+     "status": "completed",
+     "output_tokens": 599
+    }
+   ],
+   "answer": "When the container is an arrow element, the return expression (at `packages/element/src/textElement.ts:688`) is:\n\n```ts\nreturn Math.max(ARROW_LABEL_WIDTH_FRACTION * width, minWidth);\n```\n\nwhere `minWidth` is computed as:\n\n```ts\n(boundTextElement?.fontSize ?? DEFAULT_FONT_SIZE) * ARROW_LABEL_FONT_SIZE_TO_MIN_WIDTH_RATIO\n```"
+  },
+  {
+   "task": "impact",
+   "arm": "lean",
+   "correct": true,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 178,
+   "peak_context_tokens": 4716,
+   "seconds": 870.1,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_usages",
+     "input": {
+      "symbol": "getBoundTextMaxWidth",
+      "tests": false
+     },
+     "status": "completed",
+     "output_tokens": 177
+    }
+   ],
+   "answer": "Here are the **source files** (excluding tests) that call `getBoundTextMaxWidth` and would need updating:\n\n| # | File path |\n|---|-----------|\n| 1 | `packages/element/src/textElement.ts` (lines 117, 145, 218, 302) |\n| 2 | `packages/element/src/resizeElements.ts` (lines 318, 862) |\n| 3 | `packages/element/src/newElement.ts` (line 599) |\n| 4 | `packages/element/src/renderElement.ts` (line 1001) |\n| 5 | `packages/excalidraw/components/ConvertElementTypePopup.tsx` (line 379) |\n| 6 | `packages/excalidraw/wysiwyg/textWysiwyg.tsx` (line 913) |"
+  }
+ ]
+}

@@ -153,3 +153,25 @@ def test_reply_shapes_seen_from_a_small_qwen_are_understood():
     words = set(docs._WORD.findall(sheet))
     assert docs._unknown_names("Provides JSON read/write methods.", words, sheet) == []
     assert docs._unknown_names("Saves through src/server on the client/server boundary.", words, sheet) == ["src/server"]
+
+
+def test_most_used_table_borrows_checked_model_lines_and_has_no_empty_column(tmp_path):
+    tree = dict(TREE)
+    tree["src/money/format.ts"] = tree["src/money/format.ts"].replace("/** Formats cents as a price. */\n", "")
+    tree["src/cart/a.ts"] = "import { parse, fmt } from '../money/format'\nexport const a = parse('1') + fmt(1).length\n"
+    tree["src/cart/b.ts"] = "import { parse, fmt } from '../money/format'\nexport const b = parse('2') + fmt(2).length\n"
+    repo = write_tree(tmp_path / "shop", tree)
+    idx = Index(repo, str(tmp_path / "shop.db"), name="shop")
+    idx.build()
+
+    plain = str(tmp_path / "plain")
+    docs.generate(idx, plain)
+    page = open(os.path.join(plain, "README.md")).read()
+    assert "| Symbol | Kind | Defined at | Used in |\n" in page and "Notes" not in page
+
+    out = str(tmp_path / "out")
+    docs.generate(idx, out, llm=FakeModel())
+    page = open(os.path.join(out, "README.md")).read()
+    row = next(ln for ln in page.splitlines() if ln.startswith("| `parse`"))
+    assert "Turns a price string into whole cents." in row
+    assert "sendInvoice" not in page

@@ -77,6 +77,10 @@ export function useChat({ activePid, llmUrl, llmToken, model, onMatchedNodes, on
     () => (activeConv ? activeConv.messages : []),
     [activeConv],
   );
+  // sendMessage reads the conversation through this ref: a value captured when the callback was
+  // created is the conversation as it was when it was opened, so follow-ups went out with no history
+  const conversationsRef = useRef(conversations);
+  conversationsRef.current = conversations;
 
   // ── Conversation CRUD ──
 
@@ -203,6 +207,8 @@ export function useChat({ activePid, llmUrl, llmToken, model, onMatchedNodes, on
       );
     }
 
+    // what was said before this message, read now (see conversationsRef)
+    const earlierMessages = conversationsRef.current.find((c) => c.id === targetConvId)?.messages || [];
     addMessage({ role: "user", content: trimmed }, targetConvId);
 
     setStatus("thinking");
@@ -238,7 +244,7 @@ export function useChat({ activePid, llmUrl, llmToken, model, onMatchedNodes, on
     let lastStep = "";
     try {
       // Chat compaction: most recent 2 messages full, older messages compressed into a summary
-      const priorMessages = (activeConv?.messages || [])
+      const priorMessages = earlierMessages
         .filter(m => !m.content.startsWith("(LLM error") && !m.content.startsWith("(LLM request failed") && !m.content.startsWith("(No response"))
         .slice(-6);
       let conversationHistory;
