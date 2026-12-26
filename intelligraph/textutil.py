@@ -107,3 +107,57 @@ def clip(text: str, width: int) -> str:
 
 def norm_path(path: str) -> str:
     return path.replace("\\", "/")
+
+
+# Words programmers use for the same thing. A question says "tiny", the code says "small": a search
+# for one also finds the other, at a lower weight. Kept to everyday programming vocabulary on
+# purpose - project words are found by their own names.
+_SYNONYM_GROUPS = """
+small tiny little mini minimal
+big large huge
+remove delete drop discard erase destroy
+create make build construct generate
+get fetch load retrieve
+save store persist write
+show render display draw paint
+check validate verify ensure
+start begin init initialize launch boot
+stop end finish terminate close
+error failure exception fault
+change update modify edit mutate
+find search lookup query
+send emit dispatch publish
+receive listen subscribe
+login signin auth authenticate
+logout signout
+config configuration settings options preferences
+copy clone duplicate
+convert transform
+picture image photo
+folder directory dir
+callback handler listener
+param parameter argument arg
+user account member
+wait delay sleep
+choose select pick
+combine merge join concat
+split divide separate
+compare equal diff
+limit max maximum cap
+min minimum
+keep retain preserve
+hidden invisible
+speed fast performance perf
+"""
+
+
+def _synonyms() -> dict:
+    out: dict = {}
+    for line in _SYNONYM_GROUPS.strip().splitlines():
+        group = [stem(w) for w in line.split()]
+        for w in group:
+            out.setdefault(w, set()).update(g for g in group if g != w)
+    return {w: tuple(sorted(v)) for w, v in out.items()}
+
+
+SYNONYMS = _synonyms()

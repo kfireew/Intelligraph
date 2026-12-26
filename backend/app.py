@@ -2925,6 +2925,7 @@ def _stream_completions(pid, proj, data, prompt, uk="", auto_weight=0.4, conn=No
             "context_stats": context_stats,
             "context_savings": {"context_tokens": context_tokens},
             "path_warnings": path_warnings,
+            "assumed": list(getattr(evidence, "assumed", []) or []),
             "usage": res["usage"],
         }) + "\n"
 

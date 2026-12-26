@@ -117,7 +117,8 @@ def typo(name: str, rng: random.Random) -> str:
 
 def variants(name: str, rng: random.Random) -> dict:
     words = split_words(name)
-    out = {"exact": name, "lower case": name.lower(), "one typo": typo(name, rng)}
+    out = {"exact": name, "lower case": name.lower(), "one typo": typo(name, rng),
+           "lower case + typo": typo(name.lower(), rng)}
     if len(words) > 1:
         out["split into words"] = " ".join(w.lower() for w in words)
         out["with dashes"] = "-".join(w.lower() for w in words)

@@ -10,7 +10,6 @@ No model is involved here. `chat.gather` adds one model call on top when these r
 
 from __future__ import annotations
 
-import os
 import re
 from collections import Counter
 
@@ -33,6 +32,8 @@ instead interesting issue just keep kind know known large last late later least 
 less let level like likely line little local long longer look looks lost made main make many
 matter maybe mean means might mind miss more most move much must name near need never next
 nice nothing notice number often okay once only open order other otherwise over part past
+here there anywhere everywhere somewhere nowhere bother closure weather today tonight
+safe safely delete remove touch stuff trace story lead flow thats file files
 people perhaps place plain point possible pretty probably problem proper properly quick quite
 rather read ready real really reason right round same seem seen sense several short should
 simple simply since slow small some someone something sometimes somewhere soon sorry sort
@@ -114,11 +115,12 @@ class NameTable:
                 self.by_gram.setdefault(g, []).append(key)
         self.terms = {r[0] for r in c.execute("SELECT DISTINCT term FROM terms")}
         self.terms |= {r[0] for r in c.execute("SELECT DISTINCT term FROM fterms")}
-        self.term_by_gram: dict = {}
-        for t in self.terms:
-            if len(t) >= 5 and t.isalpha():
-                for g in set(_grams(t)):
-                    self.term_by_gram.setdefault(g, []).append(t)
+        self.files: dict = {}       # `sizehelpers` -> packages/element/src/sizeHelpers.ts (source files first)
+        for r in c.execute("SELECT path, role FROM files ORDER BY role, length(path)"):
+            base = r["path"].rsplit("/", 1)[-1]
+            key = norm_key(base.rsplit(".", 1)[0])
+            if len(key) >= 6 and key not in ("index", "readme"):
+                self.files.setdefault(key, r["path"])
 
     def exact(self, key: str):
         hit = self.names.get(key)
@@ -148,16 +150,6 @@ class NameTable:
         found.sort(key=lambda dc: (dc[0], -self.names[dc[1]][1], dc[1]))
         return [(d, self.names[k][0]) for d, k in found[:5]]
 
-    def near_term(self, word: str) -> str | None:
-        """The one word used in this code that `word` is a slip for, if there is exactly one."""
-        limit = 1 if len(word) < 11 else 2          # two slips only in a long word: "complicated" is not "compliant"
-        found = sorted(dc for dc in self._near(word, limit, self.term_by_gram) if dc[1][0] == word[0])
-        if not found:
-            return None
-        if len(found) > 1 and found[1][0] == found[0][0]:
-            return None                       # two equally close words: not a clear slip
-        return found[0][1]
-
     def knows(self, word: str) -> bool:
         low = word.lower()
         return low in self.terms or stem(low) in self.terms or low in self.names
@@ -173,12 +165,19 @@ def table_for(idx) -> NameTable:
     return cached[1]
 
 
+# shorthand too short to be matched by edit distance
+_SHORTHAND = {"usd": "used", "wher": "where", "wat": "what", "wats": "what is", "whos": "who is", "hw": "how",
+              "hows": "how does", "whr": "where", "wht": "what", "def": "defined", "impl": "implemented"}
+
+
 def fix_cue_words(question: str) -> str:
     """The question with misspelt question words put right ("who usess" -> "who uses"). Used only
     to decide what kind of question it is; names are matched against the original text."""
     def fix(m):
         w = m.group(0)
         low = w.lower()
+        if low in _SHORTHAND:
+            return _SHORTHAND[low]
         if len(low) < 4 or low in CUES or low in STOPWORDS or low in COMMON or not low.isalpha():
             return w
         limit = 1 if len(low) < 8 else 2
@@ -194,19 +193,29 @@ class Reading:
     """What the rules made of a question's wording."""
 
     def __init__(self):
-        self.names: list = []        # (written, name in code, how) — how is "spelling" or "typo"
-        self.words: dict = {}        # misspelt ordinary word -> the word the code uses
+        self.names: list = []        # (written, name in code, how, position) - how is "spelling" or "typo"
         self.also: dict = {}         # name in code -> other names that were equally close
+        self.tentative: set = set()  # names guessed from an ordinary-looking word: right if nothing better is known
+        self.maybe: list = []        # names an unknown word is close to; offered to the model, never asserted
+        self.files: list = []        # (written, path) - a file named loosely: "the size helpers file"
 
 
-def read_names(engine, question: str, repo: str | None = None, skip=()) -> Reading:
-    """Names the question means but does not spell the way the code does."""
+# words that start a clause, not a name: "is", but not "use", "get" or "has"
+_FUNCTION_WORDS = frozenset("is are was the a an does do did of in to for and or what where how who which that this it".split())
+
+# endings of ordinary English words; a word with one is not taken for a misspelt name
+_INFLECTED = re.compile(r"(ing|ed|ly|tion|sion|ness|ment|able|ible|ous|ful|less|ity|ive|est|ally|ies)$")
+
+
+def read_names(engine, question: str, repo: str | None = None, skip=(), plain_guesses: bool = True) -> Reading:
+    """Names the question means but does not spell the way the code does. With `plain_guesses` off,
+    an ordinary-looking word is never taken for a misspelt name (the model has read the question)."""
     out = Reading()
     tables = [table_for(i) for i in engine._select(repo)]
     if not tables:
         return out
     skip = {s.lower() for s in skip}
-    tokens = [(m.group(0), m.start(), m.end()) for m in re.finditer(r"`[^`\n]{1,60}`|[A-Za-z0-9$]+", question[:6000])]
+    tokens = [(m.group(0), m.start(), m.end()) for m in re.finditer(r"`[^`\n]{1,60}`|[A-Za-z0-9$_]+", question[:6000])]
     tokens = [(t.strip("`"), a, b, t.startswith("`")) for t, a, b in tokens]
     used = [False] * len(tokens)
     taken: set = set()
@@ -254,9 +263,15 @@ def read_names(engine, question: str, repo: str | None = None, skip=()) -> Readi
                 continue
             key = norm_key("".join(words))
             name = exact(key) if len(key) >= 6 else None
+            path = None if name else next((t.files[key] for t in tables if key in t.files), None)
+            if path and (n > 1 or re.match(r"\.\w+|\s+file\b", question[tokens[i][2]:tokens[i][2] + 6])):
+                for j in range(i, i + n):
+                    used[j] = True
+                out.files.append((question[tokens[i][1]:tokens[i + n - 1][2]], path))
+                continue
             if name:
                 # "where is trpc error response": `isTRPCErrorResponse` exists, but so does the name without "is"
-                inner = n > 2 and words[0].lower() in STOPWORDS and exact(norm_key("".join(words[1:])))
+                inner = words[0].lower() in _FUNCTION_WORDS and exact(norm_key("".join(words[1:])))
                 if name.lower() != words[0].lower() and not inner:
                     take(i, n, name, "spelling")
                 continue
@@ -278,27 +293,34 @@ def read_names(engine, question: str, repo: str | None = None, skip=()) -> Readi
         if low in CUES or fix_cue_words(low) != low:        # "chnage" is "change", not a symbol called change
             continue
         key = norm_key(tok)
-        if exact(key):
+        name = exact(key)
+        if name:
+            # create_store or CREATE_STORE for createStore, and createstore typed without the capitals
+            if len(key) >= 6 and (name.lower() != low or (name != tok and len(split_identifier(name)) > 1)):
+                take(i, 1, name, "spelling")
             continue
-        looks_code = ticked or bool(re.search(r"[a-z][A-Z]|_|\d|^[A-Z][a-z]+[A-Z]", tok))
-        if not looks_code and (low in COMMON or known(low) or len(low) < 6):
-            continue
+        mid_sentence = _a > 0 and not re.search(r"[.?!]\s*$", question[:_a])
+        looks_code = ticked or bool(re.search(r"[a-z][A-Z]|_|\d|^[A-Z][a-z]+[A-Z]", tok)) \
+            or (tok[0].isupper() and mid_sentence and low not in COMMON)
         close = near(key)
-        if not looks_code:
-            close = [(d, nm) for d, nm in close if d <= 1 or len(key) >= 10]
-        if close and (len(close) == 1 or close[0][0] < close[1][0] or looks_code):
-            take(i, 1, close[0][1], "typo", [nm for d, nm in close[1:] if d == close[0][0]])
-    # 4. an ordinary word with a slip in it, where the code uses the right word ("equtlity" -> "equality")
-    for i, (tok, _a, _b, ticked) in enumerate(tokens):
-        low = tok.lower()
-        if used[i] or ticked or not low.isalpha() or len(low) < 6 or low in STOPWORDS or low in COMMON or known(low):
+        if looks_code:
+            if close:
+                take(i, 1, close[0][1], "typo", [nm for d, nm in close[1:] if d == close[0][0]])
             continue
-        fixed = next((f for f in (t.near_term(stem(low)) or t.near_term(low) for t in tables) if f), None)
-        if not fixed or fixed == stem(low) or low in CUES or fix_cue_words(low) != low:
+        # An ordinary-looking word. English has far more words than any list here, so it is only
+        # taken for a misspelt name when little speaks against it, and even then marked as a guess.
+        if low in COMMON or known(low) or len(low) < 6:
             continue
-        same_start = len(os.path.commonprefix([low, fixed]))
-        if same_start >= len(low) - 2:          # "managed" / "manager": another form of the word, not a slip
+        close = [(d, nm) for d, nm in close if nm[0].lower() == low[0] and (d <= 1 or len(key) >= 10)]
+        ending = _INFLECTED.search(low)
+        if ending and len(low) < 14:        # "complicated" is not `compliant`; "envirnoment" is `Environment`
+            close = [(d, nm) for d, nm in close if nm.lower().endswith(ending.group(0))]
+        if not close:
             continue
-        out.words[tok] = fixed
+        if plain_guesses and (len(close) == 1 or close[0][0] < close[1][0]):
+            take(i, 1, close[0][1], "typo")
+            if len(key) < 12:           # a long word one slip away from a single name is hardly a coincidence
+                out.tentative.add(close[0][1])
+        out.maybe += [nm for _d, nm in close[:3]]
     out.names.sort(key=lambda t: t[3])
     return out

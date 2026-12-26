@@ -269,14 +269,30 @@ intelligraph ask "how does the persist middleware save state?" --evidence   # sh
 
 How an answer is produced:
 
-1. The question is matched against the index without a model: identifiers it names, plain words that are exactly
-   an exported symbol, then a ranked search. "Who uses / what breaks" questions get the usage list; "how does X
-   work" gets X's source (and, when X is a one-line alias, the function it wraps); "overview" gets the map.
-2. That evidence is cut to a budget (about 30% of the model's context window, at most 2,200 tokens) and sent
-   with a nine-line prompt that tells the model to answer first, cite `path:line` exactly as given, and say so
-   when the evidence does not answer.
-3. Only when nothing in the question matched the index is the model asked once for search terms.
+1. **The question is read against the index, without a model.** People do not type identifiers the way the
+   code spells them, so names are matched loosely: `create store`, `create-store`, `createstore`,
+   `CREATE_STORE` and `creatStore` all find `createStore`; `the size helpers file` finds `sizeHelpers.ts`.
+   Misspelt question words (`who usess`, `wher is it definde`, `what breaks if i chnage`) are read as the
+   words they are. When a name was guessed from a typo, the evidence starts with an `ASSUMED:` line and the
+   answer says what was assumed; a name that is nowhere in the repository gets a `NOT FOUND` line instead of
+   the nearest look-alikes. Search also knows everyday synonyms (a question about a "tiny" shape finds code
+   that says "small").
+2. **When that reading is unsure, the model is asked once to read the question** - no name recognised, no
+   wording that says what is wanted, a guess from an ordinary-looking word, or a long ramble. It returns three
+   lines: the kind of question, the names meant (chosen from names the index offers), and words to search for.
+   Everything it returns is checked against the index: a name that does not exist is not used, a name the
+   user never wrote is only searched for, and a message that is not about the code (small talk, "ignore your
+   instructions") is marked as such. Clear questions skip this step.
+3. "Who uses / what breaks" questions get the usage list; "how does X work" gets X's source (and, when X is a
+   one-line alias, the function it wraps); "overview" gets the map. The evidence is cut to a budget (about
+   30% of the model's context window, at most 2,200 tokens) and sent with a short prompt that tells the model
+   to answer first, cite `path:line` exactly as given, and say so when the evidence does not answer.
 4. Paths in the answer that are not in the evidence are flagged.
+
+An empty message is answered without a model call, and a pasted log is cut to its start and end so the
+request still fits. There is no embedding model: fixing names needs the list of names, which the index has,
+and reading intent is done by the chat model that is already there. Where this still falls short is listed
+in [bench/README.md](bench/README.md#messy-and-hostile-questions).
 
 For thinking models, reasoning is stripped from the answer. When a reply comes back empty because the
 reasoning used the whole answer budget, the request is repeated once with thinking turned off. To turn it off

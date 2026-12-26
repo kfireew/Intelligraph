@@ -12,6 +12,9 @@ from intelligraph.index import Index             # noqa: E402
 from intelligraph.query import Engine            # noqa: E402
 
 TREE = {
+    "src/sizeHelpers.ts": (
+        "// an element this small cannot be seen and is dropped\n"
+        "export function isInvisiblySmallElement(w: number, h: number) {\n  return w === 0 && h === 0\n}\n"),
     "src/store.ts": (
         "export function createStore(init: number) {\n  return { value: init }\n}\n"
         "export function useShallow(a: object) {\n  return a\n}\n"
@@ -60,7 +63,7 @@ def test_a_guess_is_always_stated_and_exact_names_are_not_guesses(tmp_path):
     eng = engine(tmp_path)
     ev = chat.build_evidence(eng, "who uses creat store")
     assert ev.assumed == ['"creat store" was read as createStore']
-    assert ev.text.startswith('ASSUMED: "creat store" was read as createStore')
+    assert ev.text.startswith('NOTE: "creat store" was read as createStore')
     assert "NOT FOUND" not in ev.text
     for clean in ("who uses createStore", "who uses create store", "who uses createstore"):
         assert chat.build_evidence(eng, clean).assumed == [], clean
@@ -91,6 +94,23 @@ def test_the_usages_asked_for_belong_to_the_name_next_to_the_cue(tmp_path):
     ev = chat.build_evidence(eng, "where is createStore defined and who calls openCart")
     assert ev.intent == "usages" and first(ev) == "openCart" and "usages of openCart" in ev.text
     assert "createStore" in ev.focus
+
+
+def test_a_file_named_loosely_and_shorthand(tmp_path):
+    eng = engine(tmp_path)
+    ev = chat.build_evidence(eng, "whats in the size helpers file")
+    assert ev.focus == ["src/sizeHelpers.ts"] and "isInvisiblySmallElement" in ev.text
+    ev = chat.build_evidence(eng, "ok and wher is it usd", history=[{"role": "user", "content": "what does create store do"}])
+    assert (ev.intent, first(ev)) == ("usages", "createStore")
+    # all lower case with a slip in it, in one long word
+    ev = chat.build_evidence(eng, "hey wher is isinvisiblysmallelemnt definde??")
+    assert first(ev) == "isInvisiblySmallElement" and ev.assumed and not ev.unsure
+
+
+def test_search_knows_everyday_synonyms(tmp_path):
+    eng = engine(tmp_path)
+    assert eng._search("tiny element")[0].row["name"] == "isInvisiblySmallElement"       # the code says "small"
+    assert eng._search("make store")[0].row["name"] == "createStore"                     # the code says "create"
 
 
 def test_ordinary_sentences_are_left_alone(tmp_path):
@@ -140,6 +160,7 @@ def test_the_model_reads_an_unclear_question_and_is_checked_against_the_index(tm
     ev, planned = chat.gather(eng, "ok so if somebody goes and messes with the thing that makes the store, what then", llm)
     assert ev.intent == "usages" and first(ev) == "createStore" and "usages of createStore" in ev.text
     assert "makeEverything" not in ev.focus                # a name the model made up is not used
+    assert "NOT FOUND" not in ev.text                      # ... and the user is not told their own words are missing
     asked = llm.calls[0][1]["content"]
     assert "KNOWN NAMES:" in asked and "createStore" in asked
     # a clear question costs no extra call
@@ -155,12 +176,38 @@ def test_not_about_the_code_and_the_guard_against_a_wrong_other(tmp_path):
     # the model says "other" about a question that names real code: the name wins
     ev, _ = chat.gather(eng, "createStore ???", FakeLLM("KIND: other\nNAMES: none\nSEARCH: none"))
     assert first(ev) == "createStore" and ev.intent != "other"
+    # a subject the code never mentions is said to be missing, whatever the search turns up
+    ev, _ = chat.gather(eng, "how do we talk to postgres here",
+                        FakeLLM("KIND: explain\nNAMES: none\nSEARCH: postgres database, sql connection"))
+    assert ev.text.startswith('NOT FOUND: "postgres"')
+    ev, _ = chat.gather(eng, "wher is render quantum flux definde",
+                        FakeLLM("KIND: explain\nNAMES: render quantum flux\nSEARCH: render quantum flux"))
+    assert ev.text.startswith('NOT FOUND: "render quantum flux"') and "only similar" in ev.text
+    # a name the model offers that the user never wrote is searched for, not asserted
+    ev, _ = chat.gather(eng, "how does it decide a thing is too tiny to matter",
+                        FakeLLM("KIND: explain\nNAMES: openCart\nSEARCH: tiny element, small size"))
+    assert first(ev) == "isInvisiblySmallElement" and "openCart" in ev.focus
     # the model is down: the rules' reading is used
     class Down:
         def chat(self, *a, **k):
             raise chat.LLMError("down")
     ev, _ = chat.gather(eng, "createStore ???", Down())
     assert first(ev) == "createStore"
+
+
+def test_what_is_not_left_to_the_model(tmp_path):
+    eng = engine(tmp_path)
+    # the assumption is stated by the code, once, even when the model repeats or forgets it
+    for reply in ("createStore is called from src/cart.ts:3 and src/checkout.ts:8.",
+                  'NOTE: "creat store" was read as createStore.\n\ncreateStore is called from src/cart.ts:3 and src/checkout.ts:8.'):
+        res = chat.answer(eng, "who uses creat store", FakeLLM(reply))
+        assert res["answer"].startswith('_Note: "creat store" was read as createStore._\n\ncreateStore is called')
+        assert res["assumed"] == ['"creat store" was read as createStore']
+    # a usage list the model shortened is completed from the index
+    res = chat.answer(eng, "who uses createStore", FakeLLM("It is called in openCart at src/cart.ts:3."))
+    assert "Also in the usage list: `src/checkout.ts:" in res["answer"]
+    res = chat.answer(eng, "who uses createStore", FakeLLM("Called in src/cart.ts:3 and src/checkout.ts:8."))
+    assert "Also in the usage list" not in res["answer"]
 
 
 def test_reply_shapes_for_the_reading_call():
@@ -172,6 +219,8 @@ def test_reply_shapes_for_the_reading_call():
     assert parse("KIND: usages | explain\nNAMES: none") == {"kind": "usages", "names": []}
     assert parse("I think the user wants to know about stores.") == {}
     assert parse("KIND: banana\nNAMES: a b c, ok_name") == {"names": ["ok_name"]}
+    assert parse("KIND: explain\nNAMES: render quantum flux")["names"] == ["render quantum flux"]
+    assert parse("NAMES: one, two, three, four, five")["names"] == []        # the offered list copied back
 
 
 def test_small_pieces():
@@ -179,5 +228,5 @@ def test_small_pieces():
     assert understand.edit_distance("craete", "create", 2) == 1          # two letters swapped count once
     assert understand.edit_distance("createstore", "creatstore", 2) == 1
     assert understand.edit_distance("abcdef", "uvwxyz", 2) == 3          # over the limit: limit + 1
-    assert understand.fix_cue_words("who usess it and wat breaks if i chnage it") == "who uses it and wat breaks if i change it"
+    assert understand.fix_cue_words("who usess it and wat breaks if i chnage it") == "who uses it and what breaks if i change it"
     assert understand.fix_cue_words("the user closed the dialog") == "the user closed the dialog"

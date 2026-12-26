@@ -17,7 +17,7 @@ from collections import OrderedDict, defaultdict
 
 from . import scan_js, scan_py
 from .index import ROLE_SIDE, ROLE_SOURCE, ROLE_TEST, Index, lang_of, read_text, scan_text
-from .textutil import clip, est_tokens, identifiers_in, norm_path, query_terms, split_identifier, stem
+from .textutil import SYNONYMS, clip, est_tokens, identifiers_in, norm_path, query_terms, split_identifier, stem
 
 KIND_WEIGHT = {
     "class": 1.0, "function": 1.0, "interface": 1.0, "type": 1.0, "enum": 1.0, "namespace": 0.9,
@@ -212,14 +212,18 @@ class Engine:
                     rows = c.execute("SELECT sym_id, w FROM terms WHERE term >= ? AND term < ? LIMIT 5000",
                                      (t, t + "\uffff")).fetchall()
                     partial = True
-                if not rows:
-                    continue
-                idf = math.log(1 + nsyms / len(rows))
-                for r in rows:
-                    w = r["w"] * idf * (0.6 if partial else 1.0)
-                    d = acc[r["sym_id"]]
-                    if d.get(t, 0) < w:
-                        d[t] = w
+                batches = [(rows, 0.6 if partial else 1.0)] if rows else []
+                for other in SYNONYMS.get(t, ()):       # "tiny" also finds code that says "small"
+                    more = c.execute("SELECT sym_id, w FROM terms WHERE term = ? LIMIT 20000", (other,)).fetchall()
+                    if more:
+                        batches.append((more, 0.7))
+                for rows, weight in batches:
+                    idf = math.log(1 + nsyms / len(rows))
+                    for r in rows:
+                        w = r["w"] * idf * weight
+                        d = acc[r["sym_id"]]
+                        if d.get(t, 0) < w:
+                            d[t] = w
             if not acc:
                 continue
             scored = []

@@ -24,9 +24,13 @@ from intelligraph import chat                    # noqa: E402
 from intelligraph.workspace import Workspace     # noqa: E402
 
 
-def check(q: dict, answer: str) -> dict:
+def check(q: dict, answer: str, focus=()) -> dict:
     low = answer.lower()
     missing = []
+    if q.get("focus_has") and not any(q["focus_has"].lower() == f.split(".")[-1].lower() for f in focus):
+        missing.append(f"evidence about {q['focus_has']}")
+    if q.get("max_words") and len(answer.split()) > q["max_words"]:
+        missing.append(f"at most {q['max_words']} words")
     for group in q.get("must_contain", []):
         alts = group if isinstance(group, list) else [group]
         if not any(a.lower() in low for a in alts):
@@ -63,12 +67,17 @@ def main(argv=None) -> int:
     for q in questions:
         t0 = time.time()
         try:
-            res = chat.answer(ws.engine, q["question"], llm, history=q.get("history"),
+            # "paste_lines": a long stack trace pasted in front of the question, as people do
+            asked = "".join(f"    at step{i} (node_modules/some-lib/dist/index.js:{i}:{i % 80})\n"
+                            for i in range(q.get("paste_lines", 0))) + q["question"]
+            res = chat.answer(ws.engine, asked, llm, history=q.get("history"),
                               max_tokens=args.max_tokens, context=args.context)
             answer, err = res["answer"], ""
         except chat.LLMError as e:
             res, answer, err = {}, "", f"{e} {e.detail[:200]}"
-        row = {"id": q["id"], "question": q["question"], **check(q, answer),
+        row = {"id": q["id"], "question": q["question"], **check(q, answer, res.get("focus") or []),
+               "focus": (res.get("focus") or [])[:4], "assumed": res.get("assumed") or [],
+               "model_read_it": bool(res.get("planned_terms")),
                "answer_words": len(answer.split()), "evidence_tokens": res.get("evidence_tokens", 0),
                "prompt_tokens": (res.get("usage") or {}).get("prompt_tokens"),
                "completion_tokens": (res.get("usage") or {}).get("completion_tokens"),
@@ -80,7 +89,9 @@ def main(argv=None) -> int:
                 f.write(json.dumps(row) + "\n")
         print(f"{q['id']:<22} {'RIGHT' if row['correct'] else 'WRONG':<6} {row['answer_words']:>4} words  "
               f"evidence {row['evidence_tokens']:>5} tok  prompt {row['prompt_tokens']}  {row['seconds']:>6}s"
+              + ("  [model read the question]" if row["model_read_it"] else "")
               + (f"  missing: {row['missing']}" if row["missing"] else "")
+              + (f"  must not say: {row['wrong']}" if row["wrong"] else "")
               + (f"  error: {err}" if err else ""), flush=True)
     n = len(rows)
     if n:
