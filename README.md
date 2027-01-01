@@ -160,7 +160,7 @@ network without internet access. Copy the folder there and start it with `run.py
 3.8, 3.9, 3.10 and 3.13, on a Python with no packages at all.)
 
 ```bash
-git clone https://github.com/kfireew/intelligraph-core ~/tools/intelligraph        # or download intelligraph.zip from a pod
+git clone https://github.com/kfireew/intelligraph ~/tools/intelligraph        # or download intelligraph.zip from a pod
 cd ~/code/my-project
 python ~/tools/intelligraph/run.py init
 ```
