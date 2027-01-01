@@ -1,0 +1,1243 @@
+[
+ {
+  "n": 1,
+  "files": 441,
+  "rule_name": "configurator / feature / product",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/product-configurator/rulebased/components/*",
+   "feature-libs/product-configurator/common",
+   "feature-libs/product-configurator/rulebased/components/attribute/types/*",
+   "feature-libs/product-configurator/textfield",
+   "feature-libs/product-configurator/rulebased/core",
+   "feature-libs/product-configurator/rulebased/cpq",
+   "feature-libs/product-configurator/rulebased/components/attribute/*",
+   "feature-libs/product-configurator/rulebased/root"
+  ],
+  "key_names": [
+   "ConfiguratorCommonsService",
+   "ConfiguratorStorefrontUtilsService",
+   "ConfiguratorPriceComponent",
+   "ConfiguratorRouterExtractorService",
+   "ConfiguratorAttributeCompositionContext",
+   "CommonConfiguratorUtilsService"
+  ]
+ },
+ {
+  "n": 2,
+  "files": 384,
+  "rule_name": "opf / integration / checkout",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "integration-libs/opf/base",
+   "integration-libs/opf/tokenisation",
+   "integration-libs/opf/cta",
+   "integration-libs/opf/b2b-checkout",
+   "integration-libs/opf/checkout/components",
+   "integration-libs/opf/global-functions",
+   "integration-libs/opf/payment/root",
+   "integration-libs/opf/checkout/root"
+  ],
+  "key_names": [
+   "OpfMetadataStoreService",
+   "OpfPaymentSessionData",
+   "OpfKeyValueMap",
+   "OpfPaymentVerificationResponse",
+   "OpfPaymentUpdateConfig",
+   "OpfPaymentFacade"
+  ]
+ },
+ {
+  "n": 3,
+  "files": 313,
+  "rule_name": "feature / delivery / date",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/requested-delivery-date",
+   "feature-libs/product-multi-dimensional",
+   "feature-libs/pdf-invoices",
+   "feature-libs/tracking",
+   "feature-libs/estimated-delivery-date",
+   "feature-libs/smartedit",
+   "feature-libs/qualtrics",
+   "feature-libs/pickup-in-store/*"
+  ],
+  "key_names": [
+   "OrderInvoiceList",
+   "InvoiceQueryParams",
+   "PersonalizationConfig",
+   "TmsCollectorConfig",
+   "PDFInvoicesFacade",
+   "SmartEditConfig"
+  ]
+ },
+ {
+  "n": 4,
+  "files": 310,
+  "rule_name": "feature / order / components",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/order/document-flow",
+   "feature-libs/order/components/order-details",
+   "feature-libs/order/core/store",
+   "feature-libs/order/root",
+   "feature-libs/order/components/amend-order",
+   "feature-libs/order/components/*",
+   "feature-libs/order/assets",
+   "feature-libs/order/occ"
+  ],
+  "key_names": [
+   "Order",
+   "ReplenishmentOrder",
+   "ConsignmentTracking",
+   "OrderHistoryList",
+   "ReturnRequest",
+   "ReturnRequestList"
+  ]
+ },
+ {
+  "n": 5,
+  "files": 302,
+  "rule_name": "feature / cart / core",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/cart/quick-order",
+   "feature-libs/cart/import-export",
+   "feature-libs/cart/wish-list",
+   "core-libs/storefront/cms-components/product/product-list",
+   "core-libs/storefront/shared/components/*",
+   "core-libs/storefront/shared/services",
+   "core-libs/storefront/cms-components/product/product-tabs",
+   "core-libs/storefront/cms-components/product/carousel"
+  ],
+  "key_names": [
+   "AtMessageDirective",
+   "SpinnerComponent",
+   "LcpContextDirective",
+   "QuickOrderFacade",
+   "StarRatingComponent",
+   "WishListFacade"
+  ]
+ },
+ {
+  "n": 6,
+  "files": 235,
+  "rule_name": "schematics / core / shared",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/schematics/src/shared/utils",
+   "core-libs/schematics/src/shared/lib-configs",
+   "core-libs/schematics/src/migrations/221121_7",
+   "core-libs/schematics/src/modernize-app-migrated-from-6_8-to-2211_19",
+   "core-libs/schematics/src/add-spartacus",
+   "core-libs/schematics/src/migrations/mechanism",
+   "core-libs/schematics/src/migrations/2211_19",
+   "core-libs/schematics/src/modernize-app-to-standalone-bootstrap-application"
+  ],
+  "key_names": [
+   "Schema",
+   "SchematicConfig",
+   "SPARTACUS_SCHEMATICS",
+   "getProjectTsConfigPaths",
+   "createProgram",
+   "SPARTACUS_CORE"
+  ]
+ },
+ {
+  "n": 7,
+  "files": 221,
+  "rule_name": "integration / payments / digital",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "integration-libs/digital-payments",
+   "integration-libs/cpq-quote",
+   "integration-libs/s4om",
+   "integration-libs/opps",
+   "integration-libs/omf",
+   "integration-libs/segment-refs",
+   "integration-libs/epd-visualization/*",
+   "integration-libs/opf/*"
+  ],
+  "key_names": [
+   "DpPaymentRequest",
+   "OppsConfig",
+   "CpqQuoteService",
+   "DpCheckoutPaymentService",
+   "CpqDiscounts",
+   "DigitalPaymentsAdapter"
+  ]
+ },
+ {
+  "n": 8,
+  "files": 192,
+  "rule_name": "administration / organization / feature",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/organization/administration/components/user-group",
+   "feature-libs/organization/administration/components/cost-center",
+   "feature-libs/organization/administration/components/budget",
+   "feature-libs/organization/administration/components/permission",
+   "feature-libs/organization/administration/components/shared/message",
+   "feature-libs/organization/administration/components/shared/table",
+   "feature-libs/organization/administration/components/shared/detail",
+   "feature-libs/organization/administration/components/unit/*"
+  ],
+  "key_names": [
+   "ItemService",
+   "CardComponent",
+   "CellComponent",
+   "OrganizationTableType",
+   "ItemExistsDirective",
+   "FormComponent"
+  ]
+ },
+ {
+  "n": 9,
+  "files": 174,
+  "rule_name": "product / feature / future",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/product/future-stock",
+   "feature-libs/product/variants",
+   "feature-libs/product/image-zoom",
+   "feature-libs/product/bulk-pricing"
+  ],
+  "key_names": [
+   "ProductFutureStock",
+   "ProductFutureStockList",
+   "FutureStockFacade",
+   "ProductImageZoomThumbnailsComponent",
+   "ProductImageZoomTriggerComponent",
+   "ProductImageZoomViewComponent"
+  ]
+ },
+ {
+  "n": 10,
+  "files": 170,
+  "rule_name": "core / global / message",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/core/src/global-message",
+   "core-libs/core/src/anonymous-consents",
+   "core-libs/core/src/site-theme",
+   "core-libs/core/src/error-handling",
+   "core-libs/core/src/features-config",
+   "core-libs/core/src/lazy-loading",
+   "core-libs/core/src/user/*",
+   "core-libs/core/src/federated-login"
+  ],
+  "key_names": [
+   "GlobalMessageType",
+   "HttpErrorHandler",
+   "HttpResponseStatus",
+   "StateWithAnonymousConsents",
+   "FeatureToggles",
+   "GlobalMessageState"
+  ]
+ },
+ {
+  "n": 11,
+  "files": 170,
+  "rule_name": "cms / core / components",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/storefront/cms-components/myaccount",
+   "core-libs/storefront/cms-components/navigation",
+   "core-libs/storefront/cms-components/misc",
+   "core-libs/storefront/cms-components/content",
+   "core-libs/storefront/cms-components/product/*",
+   "core-libs/storefront/cms-components/user",
+   "core-libs/storefront/cms-components/anonymous-consent-management"
+  ],
+  "key_names": [
+   "IconComponent",
+   "ICON_TYPE",
+   "IconModule",
+   "NavigationUIComponent",
+   "NavigationNode",
+   "ConsentManagementFormComponent"
+  ]
+ },
+ {
+  "n": 12,
+  "files": 161,
+  "rule_name": "in / feature / store",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/pickup-in-store/core",
+   "feature-libs/pickup-in-store/components/container",
+   "feature-libs/pickup-in-store/components/presentational",
+   "feature-libs/pickup-in-store/assets",
+   "feature-libs/pickup-in-store/root",
+   "feature-libs/pickup-in-store/occ"
+  ],
+  "key_names": [
+   "PickupOption",
+   "PickupLocationsSearchFacade",
+   "StoreAddressComponent",
+   "StoreScheduleComponent",
+   "PickupLocationsState",
+   "IntendedPickupLocationFacade"
+  ]
+ },
+ {
+  "n": 13,
+  "files": 157,
+  "rule_name": "user / account / feature",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/core/src/auth/user-auth",
+   "feature-libs/user/account/components",
+   "core-libs/core/src/auth/client-auth",
+   "feature-libs/user/account/assets",
+   "feature-libs/user/account/root",
+   "feature-libs/user/account/core",
+   "feature-libs/user/account/occ"
+  ],
+  "key_names": [
+   "AuthService",
+   "User",
+   "ClientToken",
+   "AuthConfigService",
+   "VerificationToken",
+   "VerificationTokenCreation"
+  ]
+ },
+ {
+  "n": 14,
+  "files": 149,
+  "rule_name": "core / storefrontapp / projects",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "projects/storefrontapp/src/app/spartacus/features",
+   "core-libs/setup",
+   "core-libs/assets",
+   "projects/storefrontapp/src/*",
+   "projects/storefrontapp/src/app/spartacus/*"
+  ],
+  "key_names": [
+   "environment",
+   "SsrOptimizationOptions",
+   "ExpressServerLogger",
+   "RenderingEntry",
+   "REQUEST",
+   "RenderingStrategy"
+  ]
+ },
+ {
+  "n": 15,
+  "files": 143,
+  "rule_name": "base / feature / cart",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/cart/base/root",
+   "feature-libs/cart/base/core/connectors",
+   "feature-libs/cart/base/core/store",
+   "feature-libs/cart/base/assets",
+   "feature-libs/cart/base/occ",
+   "feature-libs/cart/base/core/facade",
+   "feature-libs/cart/base/core/*",
+   "feature-libs/cart/base/core/services"
+  ],
+  "key_names": [
+   "Cart",
+   "OrderEntry",
+   "CartType",
+   "CartModification",
+   "CART_BASE_CORE_FEATURE",
+   "ActiveCartFacade"
+  ]
+ },
+ {
+  "n": 16,
+  "files": 143,
+  "rule_name": "administration / organization / feature",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/organization/administration/components/user",
+   "feature-libs/organization/administration/components/unit/links/users",
+   "feature-libs/organization/administration/components/unit/links/addresses",
+   "feature-libs/organization/administration/components/unit/links/children",
+   "feature-libs/organization/administration/components/unit/links/cost-centers",
+   "feature-libs/organization/administration/components/unit/links/approvers",
+   "feature-libs/organization/administration/components/unit/services",
+   "feature-libs/organization/administration/components/shared/sub-list"
+  ],
+  "key_names": [
+   "SubListComponent",
+   "CurrentUnitService",
+   "SubListService",
+   "SubListModule",
+   "UserItemService",
+   "UnitItemService"
+  ]
+ },
+ {
+  "n": 17,
+  "files": 137,
+  "rule_name": "administration / organization / feature",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/organization/administration/core/store",
+   "feature-libs/organization/administration/occ",
+   "feature-libs/organization/administration/core/connectors",
+   "feature-libs/organization/administration/assets",
+   "feature-libs/organization/administration/core/services",
+   "feature-libs/organization/administration/core/model",
+   "feature-libs/organization/administration/core/*",
+   "feature-libs/organization/administration/root"
+  ],
+  "key_names": [
+   "Permission",
+   "Budget",
+   "UserGroup",
+   "B2BUnitNode",
+   "StateWithOrganization",
+   "OrganizationState"
+  ]
+ },
+ {
+  "n": 18,
+  "files": 132,
+  "rule_name": "asm / feature / core",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/asm/core",
+   "feature-libs/asm/components",
+   "feature-libs/asm/root",
+   "feature-libs/asm/assets",
+   "feature-libs/asm/occ"
+  ],
+  "key_names": [
+   "CustomerSearchPage",
+   "CustomerSearchOptions",
+   "AsmConfig",
+   "AsmUi",
+   "Comparator",
+   "CustomerListsPage"
+  ]
+ },
+ {
+  "n": 19,
+  "files": 128,
+  "rule_name": "core / occ / adapters",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/core/src/occ/adapters",
+   "core-libs/core/src/user/connectors",
+   "core-libs/core/src/product/connectors",
+   "core-libs/core/src/model",
+   "core-libs/core/src/occ/utils",
+   "core-libs/core/src/occ/services"
+  ],
+  "key_names": [
+   "OccEndpointsService",
+   "Product",
+   "Address",
+   "EntitiesModel",
+   "CostCenter",
+   "ProductReference"
+  ]
+ },
+ {
+  "n": 20,
+  "files": 128,
+  "rule_name": "core / storefront / cms",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/storefront/cms-structure/page",
+   "core-libs/storefront/cms-structure/seo",
+   "core-libs/storefront/*",
+   "projects/storefrontapp/src/test-outlets",
+   "core-libs/storefront/cms-structure/services",
+   "core-libs/storefront/cms-structure/pwa",
+   "core-libs/storefront/cms-structure/outlet",
+   "core-libs/storefront/cms-structure/routing"
+  ],
+  "key_names": [
+   "PageLayoutComponent",
+   "CmsComponentsService",
+   "OutletRefDirective",
+   "OutletDirective",
+   "OutletPosition",
+   "CmsComponentData"
+  ]
+ },
+ {
+  "n": 21,
+  "files": 124,
+  "rule_name": "components / shared / core",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/storefront/shared/components/form",
+   "core-libs/storefront/shared/components/list-navigation",
+   "core-libs/storefront/shared/components/table",
+   "core-libs/storefront/shared/components/split-view",
+   "core-libs/storefront/shared/components/captcha",
+   "core-libs/storefront/shared/components/chat-messaging",
+   "core-libs/storefront/shared/components/popover",
+   "core-libs/storefront/shared/components/media"
+  ],
+  "key_names": [
+   "TableStructure",
+   "FormErrorsComponent",
+   "PopoverDirective",
+   "TableHeaderOutletContext",
+   "FormErrorsModule",
+   "PaginationComponent"
+  ]
+ },
+ {
+  "n": 22,
+  "files": 118,
+  "rule_name": "feature / quote / components",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/quote/assets",
+   "feature-libs/quote/core",
+   "feature-libs/quote/components/summary",
+   "feature-libs/quote/components/*",
+   "feature-libs/quote/root",
+   "feature-libs/quote/occ",
+   "feature-libs/quote/components/header",
+   "feature-libs/quote/components/list"
+  ],
+  "key_names": [
+   "Quote",
+   "QuoteFacade",
+   "QuoteActionType",
+   "QuoteComment",
+   "QuoteMetadata",
+   "QuoteDiscount"
+  ]
+ },
+ {
+  "n": 23,
+  "files": 116,
+  "rule_name": "feature / user / profile",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/user/profile/assets",
+   "feature-libs/user/profile/root",
+   "feature-libs/user/profile/core",
+   "feature-libs/user/profile/components/address-book",
+   "feature-libs/user/profile/components/update-profile",
+   "feature-libs/user/profile/components/update-password",
+   "feature-libs/user/profile/components/update-email",
+   "feature-libs/user/profile/components/*"
+  ],
+  "key_names": [
+   "Title",
+   "UserSignUp",
+   "UserProfileFacade",
+   "UserPasswordFacade",
+   "UserRegisterFacade",
+   "UserProfileConnector"
+  ]
+ },
+ {
+  "n": 24,
+  "files": 114,
+  "rule_name": "customer / feature / asm",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/asm/customer-360/components/sections",
+   "feature-libs/asm/customer-360/components/*",
+   "feature-libs/asm/customer-360/assets",
+   "feature-libs/asm/customer-360/root",
+   "feature-libs/asm/customer-360/core",
+   "feature-libs/asm/customer-360/occ"
+  ],
+  "key_names": [
+   "AsmCustomer360SectionContext",
+   "AsmCustomer360Response",
+   "AsmCustomer360ProductListingComponent",
+   "AsmCustomer360PromotionListingComponent",
+   "AsmCustomer360TableComponent",
+   "AsmCustomer360Facade"
+  ]
+ },
+ {
+  "n": 25,
+  "files": 108,
+  "rule_name": "integration / cdc / root",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "integration-libs/cdc/root",
+   "integration-libs/cdc/core",
+   "integration-libs/cdc/assets",
+   "integration-libs/cdc/user-profile",
+   "integration-libs/cdc/user-account",
+   "integration-libs/cdc/organization",
+   "integration-libs/cdc/components"
+  ],
+  "key_names": [
+   "CdcJsService",
+   "CdcConsent",
+   "CdcConsentsLocalStorageService",
+   "CdcAuthFacade",
+   "CdcConfig",
+   "LoadCdcUserToken"
+  ]
+ },
+ {
+  "n": 26,
+  "files": 107,
+  "rule_name": "visualization / epd / integration",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "integration-libs/epd-visualization/components",
+   "integration-libs/epd-visualization/assets",
+   "integration-libs/epd-visualization/core",
+   "integration-libs/epd-visualization/root"
+  ],
+  "key_names": [
+   "EpdVisualizationConfig",
+   "EpdVisualizationInnerConfig",
+   "UsageId",
+   "NodesResponse",
+   "LookupVisualizationsResponse",
+   "ContentType"
+  ]
+ },
+ {
+  "n": 27,
+  "files": 106,
+  "rule_name": "core / site / context",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/core/src/site-context",
+   "core-libs/core/src/i18n",
+   "core-libs/core/src/config",
+   "projects/ssr-tests"
+  ],
+  "key_names": [
+   "SiteContextConfig",
+   "Config",
+   "I18nConfig",
+   "StateWithSiteContext",
+   "ConfigInitializerService",
+   "ConfigInitializer"
+  ]
+ },
+ {
+  "n": 28,
+  "files": 106,
+  "rule_name": "integration / cds / merchandising",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "integration-libs/cds/src/merchandising",
+   "integration-libs/cds/src/profiletag",
+   "integration-libs/cds/assets",
+   "integration-libs/cds/src/*",
+   "integration-libs/cds/src/trending-searches",
+   "integration-libs/cds/src/recent-searches"
+  ],
+  "key_names": [
+   "CdsConfig",
+   "ProfileTagEventService",
+   "StrategyProducts",
+   "StrategyRequest",
+   "MerchandisingMetadata",
+   "MerchandisingProduct"
+  ]
+ },
+ {
+  "n": 29,
+  "files": 106,
+  "rule_name": "s4 / service / integration",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "integration-libs/s4-service/order",
+   "integration-libs/s4-service/checkout",
+   "integration-libs/s4-service/root",
+   "integration-libs/s4-service/assets"
+  ],
+  "key_names": [
+   "ServiceDateTime",
+   "CheckoutServiceDetailsFacade",
+   "CheckoutServiceSchedulePickerService",
+   "S4ServiceDeliveryModeConfig",
+   "ServiceDetails",
+   "CancellationDetails"
+  ]
+ },
+ {
+  "n": 30,
+  "files": 102,
+  "rule_name": "storefinder / feature / core",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/storefinder/core",
+   "feature-libs/storefinder/components",
+   "feature-libs/storefinder/assets",
+   "feature-libs/storefinder/root",
+   "feature-libs/storefinder/occ"
+  ],
+  "key_names": [
+   "StoreFinderService",
+   "StoreFinderMapComponent",
+   "StoreFinderListItemComponent",
+   "StoreFinderStoreDescriptionComponent",
+   "StoresState",
+   "StoreFinderConfig"
+  ]
+ },
+ {
+  "n": 31,
+  "files": 100,
+  "rule_name": "core / cms / routing",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/core/src/routing",
+   "core-libs/core/src/cms/store",
+   "core-libs/core/src/cms/*",
+   "core-libs/core/src/cms/connectors"
+  ],
+  "key_names": [
+   "PageContext",
+   "Page",
+   "StateWithCms",
+   "RoutingConfig",
+   "ContentSlotData",
+   "CmsStructureModel"
+  ]
+ },
+ {
+  "n": 32,
+  "files": 100,
+  "rule_name": "ticketing / feature / customer",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/customer-ticketing/components",
+   "feature-libs/customer-ticketing/assets",
+   "feature-libs/customer-ticketing/root",
+   "feature-libs/customer-ticketing/core",
+   "feature-libs/customer-ticketing/occ"
+  ],
+  "key_names": [
+   "CustomerTicketingFacade",
+   "TicketDetails",
+   "TicketEvent",
+   "STATUS",
+   "TicketList",
+   "Category"
+  ]
+ },
+ {
+  "n": 33,
+  "files": 99,
+  "rule_name": "checkout / feature / base",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/checkout/scheduled-replenishment",
+   "feature-libs/checkout/base/components/*",
+   "feature-libs/checkout/base/components/checkout-progress",
+   "feature-libs/checkout/base/components/checkout-review",
+   "feature-libs/checkout/base/components/guards",
+   "feature-libs/checkout/base/components/checkout-payment-method",
+   "feature-libs/checkout/base/components/services",
+   "feature-libs/checkout/base/components/checkout-billing-address"
+  ],
+  "key_names": [
+   "CheckoutAuthGuard",
+   "CartNotEmptyGuard",
+   "CheckoutStepService",
+   "CheckoutConfigService",
+   "CheckoutBillingAddressFormComponent",
+   "CheckoutBillingAddressFormService"
+  ]
+ },
+ {
+  "n": 34,
+  "files": 88,
+  "rule_name": "checkout / base / feature",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/checkout/base/core",
+   "feature-libs/checkout/base/root",
+   "feature-libs/checkout/base/assets",
+   "feature-libs/checkout/base/occ"
+  ],
+  "key_names": [
+   "CheckoutQueryResetEvent",
+   "CheckoutQueryFacade",
+   "CheckoutState",
+   "CHECKOUT_CORE_FEATURE",
+   "CheckoutDeliveryAddressFacade",
+   "CheckoutStepType"
+  ]
+ },
+ {
+  "n": 35,
+  "files": 82,
+  "rule_name": "saved / feature / cart",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/cart/saved-cart/components",
+   "feature-libs/cart/saved-cart/assets",
+   "feature-libs/cart/saved-cart/core",
+   "feature-libs/cart/saved-cart/root",
+   "feature-libs/cart/saved-cart/occ"
+  ],
+  "key_names": [
+   "SavedCartFacade",
+   "SaveCart",
+   "EditSavedCart",
+   "SavedCartDetailsService",
+   "LoadSavedCart",
+   "LoadSavedCarts"
+  ]
+ },
+ {
+  "n": 36,
+  "files": 79,
+  "rule_name": "core / user / store",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/core/src/user/store",
+   "core-libs/core/src/process",
+   "core-libs/core/src/user/facade"
+  ],
+  "key_names": [
+   "StateWithUser",
+   "UserState",
+   "getUserState",
+   "PROCESS_FEATURE",
+   "StateWithProcess",
+   "ClearUserMiscsData"
+  ]
+ },
+ {
+  "n": 37,
+  "files": 77,
+  "rule_name": "components / base / feature",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/cart/base/components/*",
+   "feature-libs/cart/base/components/cart-shared",
+   "feature-libs/cart/base/components/validation",
+   "feature-libs/cart/base/components/clear-cart",
+   "feature-libs/cart/base/components/cart-coupon",
+   "feature-libs/cart/base/components/mini-cart",
+   "feature-libs/cart/base/components/added-to-cart-dialog",
+   "feature-libs/cart/base/components/abstract-order-context"
+  ],
+  "key_names": [
+   "AppliedCouponsComponent",
+   "CartItemListComponent",
+   "CartItemValidationWarningComponent",
+   "CartSharedModule",
+   "CartItemComponent",
+   "OrderSummaryComponent"
+  ]
+ },
+ {
+  "n": 38,
+  "files": 77,
+  "rule_name": "organization / feature / order",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/organization/unit-order/core",
+   "feature-libs/organization/unit-order/assets",
+   "feature-libs/organization/unit-order/components",
+   "feature-libs/organization/unit-order/root",
+   "feature-libs/organization/unit-order/occ"
+  ],
+  "key_names": [
+   "UnitOrderFacade",
+   "UnitOrderState",
+   "LoadUnitOrders",
+   "ClearUnitOrders",
+   "LoadOrderDetails",
+   "UnitLevelOrderDetailService"
+  ]
+ },
+ {
+  "n": 39,
+  "files": 77,
+  "rule_name": "subscription / feature / billing",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/subscription-billing/components",
+   "feature-libs/subscription-billing/root",
+   "feature-libs/subscription-billing/core",
+   "feature-libs/subscription-billing/occ"
+  ],
+  "key_names": [
+   "SubscriptionBill",
+   "SubscriptionDetail",
+   "SubscriptionBillsList",
+   "SubscriptionList",
+   "SubscriptionCancellationDetails",
+   "SubscriptionExtensionEffectiveDate"
+  ]
+ },
+ {
+  "n": 40,
+  "files": 77,
+  "rule_name": "layout / storefront / core",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/storefront/layout/a11y",
+   "core-libs/storefront/layout/launch-dialog",
+   "core-libs/storefront/layout/main",
+   "core-libs/storefront/layout/header"
+  ],
+  "key_names": [
+   "LAUNCH_CALLER",
+   "LaunchRenderStrategy",
+   "FocusDirective",
+   "FocusConfig",
+   "MOVE_FOCUS",
+   "PersistFocusConfig"
+  ]
+ },
+ {
+  "n": 41,
+  "files": 76,
+  "rule_name": "checkout / b2b / feature",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/checkout/b2b/assets",
+   "feature-libs/checkout/b2b/components",
+   "feature-libs/checkout/b2b/root",
+   "feature-libs/checkout/b2b/core",
+   "feature-libs/checkout/b2b/occ"
+  ],
+  "key_names": [
+   "CheckoutPaymentTypeFacade",
+   "CheckoutCostCenterFacade",
+   "CheckoutCostCenterAdapter",
+   "CheckoutPaymentTypeAdapter",
+   "B2BPaymentTypeEnum",
+   "CheckoutPaymentTypeSetEvent"
+  ]
+ },
+ {
+  "n": 42,
+  "files": 75,
+  "rule_name": "punchout / integration / root",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "integration-libs/punchout/root",
+   "integration-libs/punchout/assets",
+   "integration-libs/punchout/components",
+   "integration-libs/punchout/core",
+   "integration-libs/punchout/occ"
+  ],
+  "key_names": [
+   "PunchoutFacade",
+   "PunchoutSession",
+   "PunchoutRequisition",
+   "PunchoutStoreService",
+   "PunchOutOperation",
+   "PunchoutDetectionService"
+  ]
+ },
+ {
+  "n": 43,
+  "files": 72,
+  "rule_name": "quick / integration / opf",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "integration-libs/opf/quick-buy/components",
+   "integration-libs/opf/quick-buy/core",
+   "integration-libs/opf/quick-buy/root",
+   "integration-libs/opf/quick-buy/occ",
+   "integration-libs/opf/quick-buy/opf-api",
+   "integration-libs/opf/quick-buy/*"
+  ],
+  "key_names": [
+   "ApplePaySessionVerificationResponse",
+   "OpfQuickBuyProviderType",
+   "ApplePaySessionVerificationRequest",
+   "OpfQuickBuyDeliveryType",
+   "OpfQuickBuySingleProductCartOptionsFacade",
+   "OpfQuickBuyDeliveryInfo"
+  ]
+ },
+ {
+  "n": 44,
+  "files": 71,
+  "rule_name": "organization / feature / order",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/organization/order-approval/core",
+   "feature-libs/organization/order-approval/assets",
+   "feature-libs/organization/order-approval/components",
+   "feature-libs/organization/order-approval/occ",
+   "feature-libs/organization/order-approval/*"
+  ],
+  "key_names": [
+   "OrderApproval",
+   "OrderApprovalDecision",
+   "ORDER_APPROVAL_FEATURE",
+   "OrderApprovalService",
+   "LoadOrderApproval",
+   "LoadOrderApprovals"
+  ]
+ },
+ {
+  "n": 45,
+  "files": 69,
+  "rule_name": "organization / feature / account",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/organization/account-summary/components",
+   "feature-libs/organization/account-summary/assets",
+   "feature-libs/organization/account-summary/root",
+   "feature-libs/organization/account-summary/core",
+   "feature-libs/organization/account-summary/occ"
+  ],
+  "key_names": [
+   "AccountSummaryList",
+   "AccountSummaryDetails",
+   "DocumentQueryParams",
+   "AccountSummaryFacade",
+   "DocumentStatus",
+   "FilterByOptions"
+  ]
+ },
+ {
+  "n": 46,
+  "files": 69,
+  "rule_name": "gift / integration / card",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "integration-libs/opf/gift-card/root",
+   "integration-libs/opf/gift-card/occ",
+   "integration-libs/opf/gift-card/core"
+  ],
+  "key_names": [
+   "OpfGiftCardOrderSummaryComponent",
+   "OpfGiftCardBalanceRequest",
+   "OpfGiftCardResponse",
+   "OpfGiftCardFacade",
+   "OpfGiftCards",
+   "OpfGiftCardAppliedComponent"
+  ]
+ },
+ {
+  "n": 47,
+  "files": 68,
+  "rule_name": "core / product / store",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/core/src/product/store",
+   "core-libs/core/src/cms/page",
+   "core-libs/core/src/product/facade",
+   "core-libs/core/src/product/*",
+   "core-libs/core/src/product/services"
+  ],
+  "key_names": [
+   "StateWithProduct",
+   "ProductsState",
+   "PageMetaResolver",
+   "PageTitleResolver",
+   "getProductsState",
+   "ProductSearchService"
+  ]
+ },
+ {
+  "n": 48,
+  "files": 61,
+  "rule_name": "user / organization / feature",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "feature-libs/organization/user-registration/assets",
+   "feature-libs/organization/user-registration/components",
+   "feature-libs/organization/user-registration/core",
+   "feature-libs/organization/user-registration/root",
+   "feature-libs/organization/user-registration/occ"
+  ],
+  "key_names": [
+   "OrganizationUserRegistration",
+   "UserRegistrationFacade",
+   "UserRegistrationFormService",
+   "UserRegistrationAdapter",
+   "UserRegistrationConnector",
+   "RegisterVerificationTokenFormComponentService"
+  ]
+ },
+ {
+  "n": 49,
+  "files": 57,
+  "rule_name": "storefront / core / layout",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/storefront/layout/*",
+   "core-libs/storefront/events",
+   "core-libs/storefront/shared/*",
+   "core-libs/storefront/cms-pages",
+   "core-libs/storefront/router"
+  ],
+  "key_names": [
+   "LayoutConfig",
+   "NavigationEvent",
+   "IntersectionOptions",
+   "OnNavigateConfig",
+   "BREAKPOINT",
+   "DirectionMode"
+  ]
+ },
+ {
+  "n": 50,
+  "files": 45,
+  "rule_name": "state / core",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/core/src/state"
+  ],
+  "key_names": [
+   "LoaderState",
+   "EntityState",
+   "EntityLoaderState",
+   "initialLoaderState",
+   "ProcessesLoaderState",
+   "LoaderAction"
+  ]
+ },
+ {
+  "n": 51,
+  "files": 42,
+  "rule_name": "tools",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "tools"
+  ],
+  "key_names": [
+   "readBreakingChangeFile",
+   "chalk",
+   "MIGRATION_SCHEMATICS_HOME",
+   "writeSchematicsDataOutput",
+   "success",
+   "error"
+  ]
+ },
+ {
+  "n": 52,
+  "files": 36,
+  "rule_name": "util / core",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/core/src/util"
+  ],
+  "key_names": [
+   "processGlobPatterns",
+   "Converter",
+   "QueryState",
+   "isNotUndefined",
+   "Command",
+   "Priority"
+  ]
+ },
+ {
+  "n": 53,
+  "files": 25,
+  "rule_name": "core / occ / config",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "core-libs/core/src/*",
+   "core-libs/core/src/occ/*",
+   "core-libs/core/src/occ/config"
+  ],
+  "key_names": [
+   "OccConfig",
+   "CxEvent",
+   "BaseOccModule",
+   "MetaTagConfigModule",
+   "LoggerService",
+   "EventService"
+  ]
+ },
+ {
+  "n": 54,
+  "files": 6,
+  "rule_name": "github",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   ".github"
+  ],
+  "key_names": [
+   "EntryPoints",
+   "BASE_BRANCH_DIR",
+   "Status",
+   "FailedStatus",
+   "EntryPointStatus",
+   "BUILD_DIR"
+  ]
+ },
+ {
+  "n": 55,
+  "files": 5,
+  "rule_name": "ci / scripts",
+  "model_name": null,
+  "model_does": null,
+  "folders": [
+   "ci-scripts"
+  ],
+  "key_names": [
+   "loadAllowedDomains",
+   "scanContent",
+   "findMarkdown",
+   "INJECTION_PATTERNS",
+   "DEFAULT_TARGET",
+   "EXCLUDED_DIRS"
+  ]
+ }
+]

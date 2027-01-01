@@ -1,0 +1,574 @@
+{
+ "model": "Qwen 3.5 9B Q4_K_M, llama.cpp on 4 CPU cores, thinking off, 8k window setting",
+ "repository": "spartacus",
+ "intelligraph": "2.2.0",
+ "areas": {
+  "code_files": 6993,
+  "folders": 371,
+  "areas": 55,
+  "build_seconds_no_model": 31.1
+ },
+ "arms": {
+  "A": {
+   "what": "today's chat",
+   "evidence_holds_the_right_place": 10,
+   "of": 17,
+   "evidence_tokens_avg": 865,
+   "answers_right_automatic_check": 6,
+   "answers_right_read_by_hand": 6,
+   "prompt_tokens_avg": 1047,
+   "seconds_avg": 49
+  },
+  "G": {
+   "what": "+ areas picked by the model from the list (names by rule, no model at index time)",
+   "evidence_holds_the_right_place": 17,
+   "of": 17,
+   "evidence_tokens_avg": 1191,
+   "answers_right_automatic_check": 16,
+   "answers_right_read_by_hand": 16,
+   "prompt_tokens_avg": 1294,
+   "seconds_avg": 72
+  },
+  "F": {
+   "what": "+ areas picked by the model from a list of rule-made names only (no folders in the list)",
+   "evidence_holds_the_right_place": 13,
+   "of": 17,
+   "evidence_tokens_avg": 1181
+  },
+  "B": {
+   "what": "+ areas found by word matching (names by rule)",
+   "evidence_holds_the_right_place": 10,
+   "of": 17,
+   "evidence_tokens_avg": 1147
+  }
+ },
+ "questions": [
+  {
+   "q": "Where is the code for a store employee helping a shopper by acting on their behalf?",
+   "accept": [
+    "feature-libs/asm",
+    "/asm/"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain code for a store employee helping a shopper by acting on their behalf. The closest relevant item is the `STORE` constant defined in `core-libs/schematics/src/shared/constants.ts:50`, which simply exports the string `'Store'`."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The code for a store employee helping a shopper is located in the `feature-libs/asm` folders, specifically within the `customer-360` subdirectory which contains components like `AsmCustomer360ProductListingComponent` and `AsmCustomer360PromotionListingComponent`.\n\nThe relevant paths are:\n- `feature-libs/asm/customer-360/components/sections`\n- `feature-libs/asm/customer-360/components`\n- `feature-libs/asm/customer-360/core`\n\nThese areas contain the logic for \"Assisted Shopping\" (ASM) where employees act on behalf of shoppers."
+    }
+   },
+   "picked": {
+    "model_names": [
+     12,
+     30,
+     27
+    ],
+    "rule_names": [
+     24,
+     32,
+     18
+    ]
+   }
+  },
+  {
+   "q": "Where can a shopper keep a basket for later and come back to it?",
+   "accept": [
+    "saved-cart"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "A shopper can keep a basket for later using the `SaveForLaterComponent` located at `feature-libs/cart/base/components/save-for-later/save-for-later.component.ts:29-65`. This component is implemented via the `SaveForLaterModule` and includes a `saveForLater` method in `CartDetailsComponent` to handle saving items."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "A shopper can keep a basket for later using the \"Save For Later\" functionality, which is implemented in `feature-libs/cart/base/components/save-for-later/save-for-later.component.ts` via the `SaveForLaterComponent` class. This feature allows items to be moved from the active cart to a saved state for future retrieval.\n\nThe relevant code paths include:\n- `SaveForLaterComponent` class definition at `feature-libs/cart/base/components/save-for-later/save-for-later.component.ts:29-65`.\n- The `saveForLater` method in `CartDetailsComponent` at `feature-libs/cart/base/components/cart-details/cart-details.component.ts:110-120`.\n- The `SavedCartFacade` and related services in the `feature-libs/cart/saved-cart` folder for managing saved carts."
+    }
+   },
+   "picked": {
+    "model_names": [
+     5,
+     15,
+     35
+    ],
+    "rule_names": [
+     5,
+     35,
+     15
+    ]
+   }
+  },
+  {
+   "q": "Where is the list of products a shopper likes and wants to remember?",
+   "accept": [
+    "wish-list"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain a list of products a shopper likes or wants to remember, as the term \"shopper\" does not appear in the repository. The closest matches found are feature modules related to product variants, images, and multi-dimensional selectors, but none explicitly define a \"liked products\" list."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The list of products a shopper likes and wants to remember is located in the `feature-libs/cart/wish-list` folder. This directory contains the implementation for the wish list functionality, which is the standard term for a list of desired products in this codebase."
+    }
+   },
+   "picked": {
+    "model_names": [
+     13,
+     35,
+     23
+    ],
+    "rule_names": [
+     5,
+     35,
+     23
+    ]
+   }
+  },
+  {
+   "q": "Where is the page that helps a shopper find the nearest physical shop?",
+   "accept": [
+    "storefinder"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain a page that helps a shopper find the nearest physical shop. The search results for \"nearest shop\" primarily identify a method `getFocusIdOfNearestValue` related to product configuration values and several test constants, none of which describe a user-facing location finder."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The page that helps a shopper find the nearest physical shop is located in the `feature-libs/storefinder` folder, specifically within the `core` subfolder.\n\nThe relevant components and services identified are:\n- `StoreFinderService`\n- `StoreFinderMapComponent`\n- `StoreFinderListItemComponent`\n- `StoreFinderStoreDescriptionComponent`\n- `StoresState`\n\nThese are found in the path `feature-libs/storefinder/core`."
+    }
+   },
+   "picked": {
+    "model_names": [
+     30,
+     12,
+     40
+    ],
+    "rule_names": [
+     30,
+     20,
+     11
+    ]
+   }
+  },
+  {
+   "q": "Where is the feature for collecting an online order at a shop instead of having it delivered?",
+   "accept": [
+    "pickup-in-store"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The codebase does not contain a specific feature named for collecting an online order at a shop. The closest related concept found is the `DeliveryOrderEntryGroup` interface, which defines order entry groups with delivery addresses.\n\nThe relevant interface is:\n- `DeliveryOrderEntryGroup` in `feature-libs/cart/base/root/models/cart.model.ts:46-51`, which includes `deliveryAddress` and `entries`."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The feature for collecting an online order at a shop is located in the `feature-libs/pickup-in-store` directory, which includes core logic, components, and assets for pickup functionality.\n\nKey locations include:\n- `feature-libs/pickup-in-store/core`\n- `feature-libs/pickup-in-store/components/container`\n- `feature-libs/pickup-in-store/components/presentational`\n\nThis area contains specific keys like `PickupOption` and `PickupLocationsSearchFacade` that handle the pickup logic."
+    }
+   },
+   "picked": {
+    "model_names": [
+     3,
+     4,
+     5
+    ],
+    "rule_names": [
+     12,
+     30,
+     41
+    ]
+   }
+  },
+  {
+   "q": "Where can a business buyer add many products at once by typing their codes?",
+   "accept": [
+    "quick-order"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "_Note: \"many products\" was read as ProductScrollComponent.maxProducts._\n\nThe codebase does not contain a feature for a business buyer to add many products at once by typing their codes. The evidence indicates that \"many products\" was misinterpreted as the `maxProducts` property of `ProductScrollComponent`, which controls the number of products displayed in a scrollable list rather than a bulk entry mechanism.\n\nThe closest related functionality found is the `AddLocation` action, which is used to add a proposed pickup location for a product code, not the product itself.\n- `feature-libs/pickup-in-store/core/store/actions/pickup-location.action.ts:49-52` defines `AddLocation` for adding a pickup location.\n- `core-libs/storefront/cms-components/product/product-list/container/product-scroll/product-scroll.component.ts:69` defines `maxProducts` as a property to limit the number of products shown."
+    },
+    "G": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "_Note: \"many products\" was read as ProductScrollComponent.maxProducts._\n\nThe codebase does not contain a feature for business buyers to add many products at once by typing their codes. The evidence indicates that `ProductScrollComponent.maxProducts` (line 69) is a property used to limit the number of products displayed in a scrollable list, not to facilitate bulk product entry via code typing."
+    }
+   },
+   "picked": {
+    "model_names": [
+     2,
+     4,
+     5
+    ],
+    "rule_names": [
+     5,
+     35,
+     37
+    ]
+   }
+  },
+  {
+   "q": "Where does a manager approve or reject purchases made by their staff?",
+   "accept": [
+    "order-approval"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain information about where a manager approves or rejects purchases made by staff. The repository search found no matches for \"purchases\", \"staff\", or \"manager\" in the context of approval workflows; the only results are unrelated technical classes like `RenderingCacheSizeManager` and `ViewManager`."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The repository does not contain any code related to \"purchases\" or \"staff,\" so there is no specific location where a manager approves or rejects purchases made by their staff. The closest relevant functionality found is the \"OrderApproval\" feature located in `feature-libs/organization/order-approval`, which handles order approvals rather than general purchases."
+    }
+   },
+   "picked": {
+    "model_names": [
+     8,
+     38,
+     45
+    ],
+    "rule_names": [
+     44,
+     38,
+     16
+    ]
+   }
+  },
+  {
+   "q": "Where is the code that lets a customer build a product from options, with rules about which options go together?",
+   "accept": [
+    "product-configurator"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The code for building a product from options with rules is located in the `product-configurator` module, specifically within the `rulebased` section. The evidence shows a `CreateConfigurationSuccess` action at `feature-libs/product-configurator/rulebased/core/state/actions/configurator.action.ts:121` that handles the result of this configuration process. While the `Product` interface at `core-libs/core/src/model/product.model.ts:167` defines the data structure including `baseOptions`, the logic for assembling these options according to rules resides in the configurator's state and action files."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The code for building a product from options with rules is located in the `feature-libs/product-configurator/rulebased` folder, specifically within `components`, `common`, `attribute/types`, `textfield`, and `core`.\n\nKey areas include:\n- `feature-libs/product-configurator/rulebased/components` for UI components.\n- `feature-libs/product-configurator/rulebased/core` for state management and logic (e.g., `Configurator` state).\n- `feature-libs/product-configurator/rulebased/components/attribute/types` for defining option types.\n- `feature-libs/product-configurator/common` for shared utilities."
+    }
+   },
+   "picked": {
+    "model_names": [
+     1,
+     4,
+     9
+    ],
+    "rule_names": [
+     1,
+     2,
+     3
+    ]
+   }
+  },
+  {
+   "q": "Where is the code that lets a shopper ask the seller for a special price offer before ordering?",
+   "accept": [
+    "feature-libs/quote"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain the specific code for a shopper asking a seller for a special price offer. The closest relevant information found is the `Price` interface definition in `core-libs/core/src/model/product.model.ts:68-75`, which defines the data structure for prices but does not include logic for requesting special offers."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The code for a shopper asking a seller for a special price offer is located in the `feature-libs/quote` folder, which contains components and models related to quotes. Specifically, the `feature-libs/quote` directory includes assets, core logic, and summary components that handle quote-related functionality.\n\nThe closest evidence found is the `feature-libs/quote` folder structure, which includes:\n- `feature-libs/quote/assets`\n- `feature-libs/quote/core`\n- `feature-libs/quote/components/summary`\n- `feature-libs/quote/components`\n- `feature-libs/quote/root`\n\nThese areas likely contain the logic for requesting special price offers, as indicated by the presence of `QuoteFacade`, `QuoteActionType`, and `QuoteComment` keys."
+    }
+   },
+   "picked": {
+    "model_names": [
+     22,
+     39,
+     13
+    ],
+    "rule_names": [
+     22,
+     32,
+     28
+    ]
+   }
+  },
+  {
+   "q": "Where is the code that renders pages on the server before sending them to the browser?",
+   "accept": [
+    "setup/ssr",
+    "/ssr/"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain the specific code that renders pages on the server. It identifies related infrastructure such as the `ExpressServerLogger` interface and the `sendRequestToSsrServer` utility function, but does not show the actual rendering logic. The closest relevant finding is the `sendRequestToSsrServer` function in `projects/ssr-tests/src/utils/http.utils.ts:42-73`, which sends HTTP requests to the SSR server."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The code that handles server-side rendering is located in the `core-libs/setup/ssr` folder, specifically within the `optimized-engine` and `logger` subdirectories. Key components include the `OptimizedSsrEngine` which manages the rendering logic and the `ExpressServerLogger` interface used for logging during the SSR process.\n\nThe primary rendering logic resides in:\n- `core-libs/setup/ssr/optimized-engine/optimized-ssr-engine.ts` (contains the `shouldRender` method)\n- `core-libs/setup/ssr/logger/loggers/express-server-logger.ts` (defines logging interfaces for SSR)\n\nSupporting infrastructure includes:\n- `core-libs/setup/ssr/logger/loggers/default-express-server-logger.ts` (implementation of the logger)\n- `projects/ssr-tests/src/utils/http.utils.ts` (utility for testing SSR requests)"
+    }
+   },
+   "picked": {
+    "model_names": [
+     20,
+     40,
+     49
+    ],
+    "rule_names": [
+     20,
+     31,
+     49
+    ]
+   }
+  },
+  {
+   "q": "Where do shoppers open a support request and follow its replies?",
+   "accept": [
+    "customer-ticketing"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain information about where shoppers open support requests or follow replies. The text describes technical implementation details for server-side rendering tokens, Cypress test utilities for order placement, and event classes for checkout delivery modes.\n\nThe closest relevant item found is the `waitForOrderToBePlacedRequest` function in `projects/storefrontapp-e2e-cypress/cypress/support/utils/order-placed.ts`, which handles waiting for order data in a testing context, not shopper support interactions."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "Shoppers open support requests and follow replies in the `feature-libs/customer-ticketing` folder structure. This area contains components, assets, and core logic for ticketing, including keys like `CustomerTicketingFacade` and `TicketDetails`."
+    }
+   },
+   "picked": {
+    "model_names": [
+     23,
+     13,
+     32
+    ],
+    "rule_names": [
+     32,
+     24,
+     18
+    ]
+   }
+  },
+  {
+   "q": "Where can a shopper enlarge a product picture to see details?",
+   "accept": [
+    "image-zoom"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "A shopper can enlarge a product picture using the `ProductImageZoomTriggerComponent` located at `feature-libs/product/image-zoom/components/product-image-zoom/product-image-zoom-trigger/product-image-zoom-trigger.component.ts:40`. This component triggers the zoom functionality via its `triggerZoom` method at line 63. The actual zoomed view is rendered by the `ProductImageZoomViewComponent` found at `feature-libs/product/image-zoom/components/product-image-zoom/product-image-zoom-view/product-image-zoom-view.component.ts:73`."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "A shopper can enlarge a product picture using the `ProductImageZoomTriggerComponent` located at `feature-libs/product/image-zoom/components/product-image-zoom/product-image-zoom-trigger/product-image-zoom-trigger.component.ts:40`. This component triggers the zoom functionality, which is handled by `ProductImageZoomViewComponent` at `feature-libs/product/image-zoom/components/product-image-zoom/product-image-zoom-view/product-image-zoom-view.component.ts:73`."
+    }
+   },
+   "picked": {
+    "model_names": [
+     20,
+     47,
+     49
+    ],
+    "rule_names": [
+     9,
+     21,
+     20
+    ]
+   }
+  },
+  {
+   "q": "Where is the code that shows cheaper prices when buying larger quantities?",
+   "accept": [
+    "bulk-pricing"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The code for cheaper prices when buying larger quantities is located in the bulk pricing logic, specifically within the `BulkPricingService.calculateDiscount` method at `feature-libs/product/bulk-pricing/core/services/bulk-pricing.service.ts:64-80`. This method calculates the discount applied to bulk purchases.\n\nThe relevant model properties are `BulkPrice.discount` and `BulkPrice.formattedDiscount` found in `feature-libs/product/bulk-pricing/core/model/bulk-price.model.ts:15` and `14`. Test data defining quantities for discounts can be found in `projects/storefrontapp-e2e-cypress/cypress/sample-data/b2b-bulk-pricing.ts`."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The code for cheaper prices when buying larger quantities is located in the bulk pricing logic, specifically within `feature-libs/product/bulk-pricing/core/services/bulk-pricing.service.ts` at line 64, where the `calculateDiscount` method is defined.\n\nThe relevant code path is:\n- `feature-libs/product/bulk-pricing/core/services/bulk-pricing.service.ts:64-80` containing the `calculateDiscount` method.\n- `feature-libs/product/bulk-pricing/core/model/bulk-price.model.ts` which defines the `BulkPrice` model with discount properties."
+    }
+   },
+   "picked": {
+    "model_names": [
+     4,
+     38,
+     15
+    ],
+    "rule_names": [
+     15,
+     35,
+     37
+    ]
+   }
+  },
+  {
+   "q": "Where is an order set up to repeat automatically every week or month?",
+   "accept": [
+    "replenishment"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "An order is set up to repeat automatically every week or month in the `CheckoutScheduleReplenishmentOrderComponent` within `feature-libs/checkout/scheduled-replenishment/components/checkout-schedule-replenishment-order/checkout-schedule-replenishment-order.component.ts`. The component uses properties `isWeekly` and `isMonthly` to define the frequency, with methods like `changeRepeatDays` and `changeDayOfTheMonth` managing the specific schedule details."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "An order is set up to repeat automatically every week or month in the `CheckoutScheduleReplenishmentOrderComponent` within the `feature-libs/checkout/scheduled-replenishment` folder. The component uses the `recurrencePeriod.WEEKLY` and `recurrencePeriod.MONTHLY` constants defined in `feature-libs/order/root/model/scheduled-replenishment.model.ts` to configure these schedules."
+    }
+   },
+   "picked": {
+    "model_names": [
+     38,
+     44,
+     39
+    ],
+    "rule_names": [
+     33,
+     39,
+     41
+    ]
+   }
+  },
+  {
+   "q": "Where can a shopper upload a file with a list of products to fill the basket, or download the basket as a file?",
+   "accept": [
+    "import-export"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "A shopper can upload a file to fill the basket using the `FileUploadComponent` located in `feature-libs/cart/import-export/components/import-to-cart/import-entries-dialog/import-entries-form/import-entries-form.component.ts` at line 50. The evidence shows this component is used in the import-to-cart functionality, which allows importing entries (products) into a cart. There is no specific mention of downloading the basket as a file in the provided evidence.\n\nAlso in the usage list: `core-libs/storefront/shared/components/chat-messaging/messaging/messaging.component.ts:56`, `core-libs/storefront/shared/components/form/file-upload/file-upload.module.ts:22`, `core-libs/storefront/shared/components/chat-messaging/messaging/messaging.component.html:208`, `core-libs/storefront/shared/components/form/file-upload/file-upload.component.ts:31`, `feature-libs/cart/import-export/components/import-to-cart/import-entries-dialog/import-entries-form/import-entries-form.component.html:22`, `feature-libs/cart/import-export/components/import-to-cart/import-entries-dialog/import-to-new-saved-cart-form/import-to-new-saved-cart-form.component.html:24`, `feature-libs/cart/import-export/components/import-to-cart/import-entries-dialog/import-to-new-saved-cart-form/import-to-new-saved-cart-form.component.ts:57`, `feature-libs/customer-ticketing/components/details/customer-ticketing-reopen/customer-ticketing-reopen-dialog/customer-ticketing-reopen-dialog.component.html:58`, `feature-libs/customer-ticketing/components/details/customer-ticketing-reopen/customer-ticketing-reopen-dialog/customer-ticketing-reopen-dialog.component.ts:36`, `feature-libs/customer-ticketing/components/list/customer-ticketing-create/customer-ticketing-create-dialog/customer-ticketing-create-dialog.component.html:152`, `feature-libs/customer-ticketing/components/list/customer-ticketing-create/customer-ticketing-create-dialog/customer-ticketing-create-dialog.component.ts:63`."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "A shopper can upload a file to fill the basket via the `FileUploadComponent` located at `core-libs/storefront/shared/components/form/file-upload/file-upload.component.ts:37-104`. This component is specifically used in the import-to-cart functionality found in `feature-libs/cart/import-export/components/import-to-cart/import-entries-dialog/import-entries-form/import-entries-form.component.html:22` and `feature-libs/cart/import-to-cart/import-entries-dialog/import-to-new-saved-cart-form/import-to-new-saved-cart-form.component.html:24`. The evidence does not contain specific code for downloading the basket as a file.\n\nAlso in the usage list: `core-libs/storefront/shared/components/chat-messaging/messaging/messaging.component.ts:56`, `core-libs/storefront/shared/components/form/file-upload/file-upload.module.ts:22`, `core-libs/storefront/shared/components/chat-messaging/messaging/messaging.component.html:208`, `feature-libs/cart/import-export/components/import-to-cart/import-entries-dialog/import-entries-form/import-entries-form.component.ts:50`, `feature-libs/cart/import-export/components/import-to-cart/import-entries-dialog/import-to-new-saved-cart-form/import-to-new-saved-cart-form.component.ts:57`, `feature-libs/customer-ticketing/components/details/customer-ticketing-reopen/customer-ticketing-reopen-dialog/customer-ticketing-reopen-dialog.component.html:58`, `feature-libs/customer-ticketing/components/details/customer-ticketing-reopen/customer-ticketing-reopen-dialog/customer-ticketing-reopen-dialog.component.ts:36`, `feature-libs/customer-ticketing/components/list/customer-ticketing-create/customer-ticketing-create-dialog/customer-ticketing-create-dialog.component.html:152`, `feature-libs/customer-ticketing/components/list/customer-ticketing-create/customer-ticketing-create-dialog/customer-ticketing-create-dialog.component.ts:63`."
+    }
+   },
+   "picked": {
+    "model_names": [
+     5,
+     33,
+     34
+    ],
+    "rule_names": [
+     5,
+     35,
+     37
+    ]
+   }
+  },
+  {
+   "q": "Where is the code that adds the library to an existing project with a command and updates projects to new versions?",
+   "accept": [
+    "schematics"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "_Note: \"new versions\" was read as NEW_VERSION._\n\nThe code that adds a library to an existing project via a command is located in `core-libs/schematics/src/shared/utils/lib-utils.ts:763-777`, specifically the function `addPackageJsonDependenciesForLibrary`. The constant `NEW_VERSION` is defined in `tools/breaking-changes/common.ts:12` and is used within the breaking changes tooling scripts."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "_Note: \"new versions\" was read as NEW_VERSION._\n\nThe code that adds a library to an existing project is the `addPackageJsonDependenciesForLibrary` function located at `core-libs/schematics/src/shared/utils/lib-utils.ts:763`. The constant `NEW_VERSION` is defined at `tools/breaking-changes/common.ts:12` and is used in the breaking changes tools, but there is no evidence of code that updates projects to this new version via a command."
+    }
+   },
+   "picked": {
+    "model_names": [
+     51,
+     55,
+     54
+    ],
+    "rule_names": [
+     51,
+     55,
+     14
+    ]
+   }
+  },
+  {
+   "q": "Where does a company manage its departments, budgets and spending limits for its buyers?",
+   "accept": [
+    "organization/administration"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain information about where a company manages departments, budgets, or spending limits for buyers. The closest related items found are components handling buyer editing and limit cells, but no specific management location is identified."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "A company manages its departments, budgets, and spending limits for its buyers through the `feature-libs/organization/administration` folder, which contains components for cost centers, budgets, and permissions. Specifically, the `Budget` component and `LimitCellComponent` handle budget and limit logic, while the `UserGroup` and `Unit` components manage organizational departments.\n\nThe relevant code paths are:\n- `feature-libs/organization/administration/components/budget` for budget management.\n- `feature-libs/organization/administration/components/cost-center` for department-like cost centers.\n- `feature-libs/organization/administration/components/permission` for access controls.\n- `feature-libs/organization/administration/components/unit/links/cost-centers` for linking units to cost centers.\n- `feature-libs/organization/administration/components/shared/table/limit/limit-cell.component.ts` for limit display logic."
+    }
+   },
+   "picked": {
+    "model_names": [
+     8,
+     16,
+     17
+    ],
+    "rule_names": [
+     8,
+     16,
+     17
+    ]
+   }
+  }
+ ],
+ "picking": {
+  "list with names by rule only (no folders)": {
+   "picked_areas_name_the_right_place": 9,
+   "of": 17,
+   "prompt_tokens_avg": 618,
+   "seconds_avg": 20
+  },
+  "list with names by rule + 3 folders each": {
+   "picked_areas_name_the_right_place": 15,
+   "of": 17,
+   "prompt_tokens_avg": 1919,
+   "seconds_avg": 55
+  }
+ },
+ "note": "No model named anything on this repository."
+}

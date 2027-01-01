@@ -1,0 +1,191 @@
+{
+ "model": "Qwen 3.5 9B, Q4_K_M GGUF, llama.cpp server, thinking off, 4 CPU cores",
+ "context_tokens": 8192,
+ "repo": "https://github.com/bitwarden/clients @ a9d6ae8c7e4a",
+ "questions_file": "bench/questions/bitwarden-templates.json",
+ "intelligraph": "2.2.0",
+ "note": "Uses of Angular components in templates; expected answers read from the files with a text search. With the Angular template source.",
+ "right": 8,
+ "of": 8,
+ "questions": [
+  {
+   "id": "class-importer-controls",
+   "question": "which components use ImportControlsComponent in their template?",
+   "correct": true,
+   "missing": [],
+   "wrong": [],
+   "focus": [
+    "ImportControlsComponent"
+   ],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 35,
+   "evidence_tokens": 895,
+   "prompt_tokens": 1064,
+   "completion_tokens": 97,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 76.5,
+   "answer": "Three components use `ImportControlsComponent` in their templates:\n\n1. `apps/browser/src/tools/popup/settings/import/import-controls-browser.component.html:1`\n2. `apps/desktop/src/app/tools/import/import-controls-desktop.component.html:1`\n3. `apps/web/src/app/tools/import/import-controls-web.component.html:1`\n\nEach template includes the component via `<importer-controls>` with `importType`, `back`, and `continue` bindings.\n\nAlso in the usage list: `libs/importer/src/components/import-controls/index.ts:1`, `apps/browser/src/tools/popup/settings/import/import-controls-browser.component.ts:26`, `apps/desktop/src/app/tools/import/import-controls-desktop.component.ts:25`, `apps/web/src/app/tools/import/import-controls-web.component.ts:23`."
+  },
+  {
+   "id": "sel-bit-filter-section",
+   "question": "where is <bit-filter-section> used",
+   "correct": true,
+   "missing": [],
+   "wrong": [],
+   "focus": [
+    "FilterSectionComponent"
+   ],
+   "assumed": [
+    "\"bit-filter-section\" is the name of FilterSectionComponent in templates"
+   ],
+   "model_read_it": false,
+   "answer_words": 47,
+   "evidence_tokens": 701,
+   "prompt_tokens": 846,
+   "completion_tokens": 110,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 77.7,
+   "answer": "_Note: \"bit-filter-section\" is the name of FilterSectionComponent in templates._\n\nThe `<bit-filter-section>` is used in 4 Angular templates across 9 files, including `apps/web/src/app/admin-console/organizations/members/members-v2/members-v2.component.html` at lines 126 and 135, `apps/browser/src/vault/popup/components/vault/vault-popup-list-table/vault-popup-list-table.component.html` at line 76, and `libs/vault/src/components/vault-items-table/vault-items-table.component.html` at line 92.\n\nAlso in the usage list: `libs/components/src/filter-menu/filter-menu.component.ts:288`, `libs/components/src/filter-menu/filter-menu.module.ts:14`, `libs/components/src/filter-menu/filter-section.component.ts:30`, `libs/components/src/filter-menu/filter-tokens.ts:290`, `libs/components/src/filter-menu/filter-tree.component.ts:410`, `libs/components/src/filter-menu/index.ts:8`."
+  },
+  {
+   "id": "class-sm-subscribe",
+   "question": "who uses SecretsManagerSubscribeComponent",
+   "correct": true,
+   "missing": [],
+   "wrong": [],
+   "focus": [
+    "SecretsManagerSubscribeComponent"
+   ],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 26,
+   "evidence_tokens": 606,
+   "prompt_tokens": 758,
+   "completion_tokens": 116,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 71.8,
+   "answer": "SecretsManagerSubscribeComponent is used in three files:\n1. apps/web/src/app/billing/shared/billing-shared.module.ts:44 and :57 (module declarations)\n2. apps/web/src/app/billing/organizations/organization-plans.component.html:413 (template usage)\n3. apps/web/src/app/billing/organizations/sm-subscribe-standalone.component.html:2 (template usage)\n\nIt is also tested in apps/web/src/app/billing/organizations/organization-plans.component.spec.ts:517."
+  },
+  {
+   "id": "sel-app-org-badge",
+   "question": "i want to delete app-org-badge, which templates still have it",
+   "correct": true,
+   "missing": [],
+   "wrong": [],
+   "focus": [
+    "OrganizationNameBadgeComponent",
+    "BadgeStatePriority"
+   ],
+   "assumed": [
+    "\"app-org-badge\" is the name of OrganizationNameBadgeComponent in templates"
+   ],
+   "model_read_it": true,
+   "answer_words": 45,
+   "evidence_tokens": 706,
+   "prompt_tokens": 833,
+   "completion_tokens": 109,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 97.7,
+   "answer": "_Note: \"app-org-badge\" is the name of OrganizationNameBadgeComponent in templates._\n\nThe templates that still use `app-org-badge` are:\n- `apps/web/src/app/vault/components/vault-items/vault-cipher-row.component.html:67`\n- `apps/web/src/app/vault/components/vault-items/vault-collection-row.component.html:54`\n\nThese are the only two Angular template files referencing the component. The module file `apps/web/src/app/vault/individual-vault/organization-badge/organization-badge.module.ts` imports and exports the component but is not a template."
+  },
+  {
+   "id": "class-tools-passphrase-settings",
+   "question": "PassphraseSettingsComponent usages?",
+   "correct": true,
+   "missing": [],
+   "wrong": [],
+   "focus": [
+    "PassphraseSettingsComponent"
+   ],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 40,
+   "evidence_tokens": 660,
+   "prompt_tokens": 751,
+   "completion_tokens": 134,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 70.2,
+   "answer": "PassphraseSettingsComponent is used in four files: two Angular templates (`credential-generator.component.html` and `password-generator.component.html`) and two TypeScript files (`credential-generator.component.ts` and `password-generator.component.ts`).\n\nThe component is instantiated and referenced at:\n- `libs/tools/generator/components/src/credential-generator.component.ts:109`\n- `libs/tools/generator/components/src/password-generator.component.ts:87`\n\nIt is included in templates at:\n- `libs/tools/generator/components/src/credential-generator.component.html:61`\n- `libs/tools/generator/components/src/password-generator.component.html:57`"
+  },
+  {
+   "id": "sel-bit-truncated-filename",
+   "question": "which templates use bit-truncated-filename",
+   "correct": true,
+   "missing": [],
+   "wrong": [],
+   "focus": [
+    "TruncatedFilenameComponent"
+   ],
+   "assumed": [
+    "\"bit-truncated-filename\" is the name of TruncatedFilenameComponent in templates"
+   ],
+   "model_read_it": false,
+   "answer_words": 40,
+   "evidence_tokens": 733,
+   "prompt_tokens": 839,
+   "completion_tokens": 82,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 55.5,
+   "answer": "_Note: \"bit-truncated-filename\" is the name of TruncatedFilenameComponent in templates._\n\nThe templates using `bit-truncated-filename` are:\n\n1. `libs/vault/src/cipher-form/components/attachments/cipher-attachments.component.html:10`\n2. `libs/vault/src/cipher-view/attachments/attachments-v2-view.component.html:9`\n\nThese are the only two Angular templates that use the `<bit-truncated-filename>` component.\n\nAlso in the usage list: `libs/vault/src/components/truncated-filename/truncated-filename.component.ts:95`, `libs/vault/src/cipher-form/components/attachments/cipher-attachments.component.ts:79`, `libs/vault/src/cipher-view/attachments/attachments-v2-view.component.ts:39`, `libs/vault/src/components/truncated-filename/index.ts:1`, `libs/vault/src/index.ts:37`."
+  },
+  {
+   "id": "sel-vault-tour-callout",
+   "question": "vault-tour-callout is used where",
+   "correct": true,
+   "missing": [],
+   "wrong": [],
+   "focus": [
+    "VaultTourCalloutComponent",
+    "Vfo1TourCalloutService"
+   ],
+   "assumed": [
+    "\"vault-tour-callout\" is the name of VaultTourCalloutComponent in templates"
+   ],
+   "model_read_it": true,
+   "answer_words": 41,
+   "evidence_tokens": 952,
+   "prompt_tokens": 1142,
+   "completion_tokens": 96,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 107.2,
+   "answer": "_Note: \"vault-tour-callout\" is the name of VaultTourCalloutComponent in templates._\n\nThe `vault-tour-callout` component is used in two Angular templates:\n1. `apps/desktop/src/app/layout/desktop-side-nav.component.html:8`\n2. `apps/web/src/app/layouts/web-side-nav.component.html:17`\n\nIt is also imported in the corresponding TypeScript files at `apps/desktop/src/app/layout/desktop-side-nav.component.ts:12` and `apps/web/src/app/layouts/web-side-nav.component.ts:31`.\n\nAlso in the usage list: `libs/vault/src/index.ts:219`."
+  },
+  {
+   "id": "class-bit-file-name",
+   "question": "what uses FileNameComponent, need to change its inputs",
+   "correct": true,
+   "missing": [],
+   "wrong": [],
+   "focus": [
+    "FileNameComponent",
+    "InputPasswordFlow"
+   ],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 42,
+   "evidence_tokens": 791,
+   "prompt_tokens": 936,
+   "completion_tokens": 146,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 73.9,
+   "answer": "FileNameComponent is used in four files:\n1. `libs/components/src/file-upload/file-list.component.html:8` via `<bit-file-name [name]=\"file.name\" />`\n2. `libs/components/src/file-upload/file-list.component.ts:28` imports the component\n3. `libs/components/src/file-upload/file-upload.component.html:26` via `<bit-file-name [name]=\"name\" class=\"tw-text-sm\" />`\n4. `libs/components/src/file-upload/file-upload.component.ts:45` imports the component\n\nThe component accepts a required `name` input of type `string` defined at `libs/components/src/file-upload/file-name.component.ts:38`."
+  }
+ ]
+}

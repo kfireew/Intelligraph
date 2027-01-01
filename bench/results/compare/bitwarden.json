@@ -1,0 +1,50 @@
+{
+  "repository": "bitwarden/clients (8,217 files read by Intelligraph, about 1.1 M lines of TypeScript)",
+  "machine": "4 CPU cores, 16 GB, no GPU",
+  "questions": {"symbols": 288, "files_that_use_them": 1891, "template_uses": 3257,
+                "truth": "whole-word text search with comments and strings removed (usages); selectors read from the files (templates)"},
+  "tools": {
+    "intelligraph 2.2.0": {
+      "using_files_found": 0.9704, "template_uses_found": 0.9954,
+      "index_seconds": 42, "index_seconds_all_sources": 54, "peak_memory_mb": 205, "peak_memory_mb_all_sources": 303, "index_mb": 98,
+      "mcp_tools": 5, "tool_description_tokens": 889,
+      "answer_tokens": {"median": 207, "average": 269, "p90": 504, "max": 1420}, "answer_seconds_median": 0.01, "server_memory_mb": 52,
+      "needs": "Python 3.8+, nothing else"},
+    "scip-typescript 0.6.2, repository's own tsconfig": {
+      "using_files_found": 0.7811, "template_uses_found": 0.42, "index_seconds": 34, "peak_memory_mb": 1488, "index_mb": 120,
+      "note": "the tsconfig leaves test files out; packages (node_modules) were not installed"},
+    "scip-typescript 0.6.2, every file included": {
+      "using_files_found": 0.9751, "template_uses_found": 0.4351, "index_seconds": 55, "peak_memory_mb": 2466, "index_mb": 180,
+      "note": "an index file, not a server: there is nothing for an agent to call without more software",
+      "needs": "Node.js and its npm packages (26, TypeScript included)"},
+    "serena 2.1.0 (TypeScript language server), as installed": {
+      "using_files_found": 0.4849, "template_uses_found_first_120_components": 0.777,
+      "same_120_components": {"intelligraph": 1.0, "scip-typescript every file": 0.91},
+      "index_seconds": null, "first_answer_seconds": 5, "answer_seconds_median": 1.7, "answer_seconds_max": 5.8, "server_memory_mb": 4523,
+      "mcp_tools": 29, "tool_description_tokens": 11962,
+      "answer_tokens": {"median": 635, "average": 1012, "p90": 2277, "max": 15138},
+      "note": "no index: the language server loads projects as files are asked about, and finds references only in the projects it has loaded; not tuned",
+      "needs": "Python with 32 packages, Node.js, a language server it installs from npm on first use; GPL-3.0-or-later; sends a usage ping to its maker on start (blocked here)"},
+    "codebase-memory-mcp 0.13.0": {
+      "using_files_found": 0.2856, "using_files_found_counting_file_imports": 0.4368, "wrong_files_counting_file_imports": 809,
+      "template_uses_found": 0.0015, "template_uses_found_counting_file_imports": 0.0135,
+      "index_seconds": 51, "peak_memory_mb": 3002, "index_mb": 2117,
+      "mcp_tools": 17, "tool_description_tokens": 7085,
+      "answer_tokens_trace_path_first_60": {"median": 139, "average": 231, "max": 3374},
+      "note": "scored through a graph query over every edge that points at the symbol; trace_path lists callers only",
+      "needs": "one 351 MB binary; MIT"},
+    "code-review-graph 2.4.0.1 (measured earlier, 300 symbols, 1,785 using files)": {"using_files_found": 0.927, "index_seconds": 77, "index_mb": 1500},
+    "graphify 0.8.38 without a model (measured earlier, same sample)": {"using_files_found": 0.58, "index_seconds": 128}
+  },
+  "against_the_typescript_compiler": {
+    "note": "every reported line, precision / recall; the truth is the TypeScript language service, i.e. the same compiler scip-typescript uses",
+    "excalidraw, 200 exported symbols": {"intelligraph": [0.984, 0.999], "scip-typescript": [0.999, 0.991]},
+    "excalidraw, 150 class methods": {"intelligraph": [0.893, 0.953], "scip-typescript": [0.998, 0.959]},
+    "trpc, 200 exported symbols": {"intelligraph": [0.964, 0.997], "scip-typescript every folder": [0.997, 0.941],
+                                    "scip-typescript root tsconfig": [1.0, 0.77], "definitions_outside_root_tsconfig": 87},
+    "trpc, 92 class methods": {"intelligraph": [0.793, 0.764], "scip-typescript every folder": [1.0, 0.858]}
+  },
+  "not_tested": ["packages installed (node_modules) for scip-typescript and the language server", "Serena tuned for a monorepo",
+                 "the Angular Language Service, the one tool that reads templates with the compiler", "GitNexus", "any tool on a second large repository",
+                 "any of these tools driven by a Qwen model"]
+}

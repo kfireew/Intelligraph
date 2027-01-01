@@ -1,0 +1,29 @@
+{
+  "repo": "https://github.com/excalidraw/excalidraw",
+  "note": "Same checkout as bench/tasks/excalidraw.json. Expected facts were checked by hand against the source.",
+  "questions": [
+    {"id": "where-defined", "question": "Where is isInvisiblySmallElement defined and what does it check?",
+     "must_contain": ["sizeHelpers.ts", ["width", "height", "size", "small"]]},
+    {"id": "parameters", "question": "What parameters does bindBindingElement take?",
+     "must_contain": ["arrow", "hoveredElement", "mode", "startOrEnd", "scene"]},
+    {"id": "read-code", "question": "What does getBoundTextMaxWidth return when the container is an arrow?",
+     "must_contain": ["ARROW_LABEL_WIDTH_FRACTION"]},
+    {"id": "who-uses", "question": "Which files use encryptData?",
+     "must_contain": ["Portal.tsx", "ExportToExcalidrawPlus.tsx", "firebase.ts", "encode.ts"]},
+    {"id": "impact", "question": "What would break if I change the signature of getBoundTextMaxWidth?",
+     "must_contain": ["newElement.ts", "renderElement.ts", "resizeElements.ts", "textWysiwyg.tsx"]},
+    {"id": "follow-up", "question": "and where is it used?",
+     "history": [{"role": "user", "content": "What does deconstructRectanguloidElement do?"},
+                 {"role": "assistant", "content": "It splits a rectangle-like element into its sides and corners."}],
+     "must_contain": [["interactiveScene.ts", "collision.ts", "distance.ts", "bounds.ts", "binding.ts"]]},
+    {"id": "plain-words", "question": "How is data encrypted before it is sent to the collaboration server?",
+     "must_contain": [["encryptData", "encryption.ts"]]},
+    {"id": "overview", "question": "Give me an overview of how this repository is organised.",
+     "must_contain": [["packages/excalidraw", "packages/element", "excalidraw-app"]]},
+    {"id": "not-in-code", "question": "How does this project connect to PostgreSQL?",
+     "must_match": ["(does not|doesn't|no |not |cannot|can't|n't)"],
+     "must_not_contain": ["pg.connect", "psycopg", "DATABASE_URL"]},
+    {"id": "wrong-name", "question": "What does the function renderQuantumFlux do?",
+     "must_match": ["(does not|doesn't|no |not |cannot|can't|n't)"]}
+  ]
+}

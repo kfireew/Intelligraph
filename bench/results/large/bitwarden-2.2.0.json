@@ -1,0 +1,1357 @@
+{
+ "repo": "bitwarden",
+ "commit": "a9d6ae8",
+ "code_files": 7970,
+ "html_files": 899,
+ "scale": {
+  "files": 8217,
+  "symbols": 73312,
+  "references": 273628,
+  "first_index_seconds": 33.38,
+  "peak_memory_mb": 205,
+  "index_mb": 98,
+  "recheck_seconds": 0.1
+ },
+ "sample": {
+  "symbols": 300,
+  "of": 4283,
+  "seed": 11,
+  "same_as_baseline": false,
+  "names": [
+   [
+    "libs/importer/src/importers/dashlane/dashlane-json-importer.ts",
+    "DashlaneJsonImporter"
+   ],
+   [
+    "libs/importer/src/importers/psono/psono-json-types.ts",
+    "EnvironmentVariablesEntry"
+   ],
+   [
+    "libs/importer/src/importers/chrome-csv-importer.ts",
+    "ChromeCsvImporter"
+   ],
+   [
+    "libs/vault/src/components/truncated-filename/truncate-filename.ts",
+    "truncateFilename"
+   ],
+   [
+    "bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/domain/risk-insights-application.ts",
+    "RiskInsightsApplication"
+   ],
+   [
+    "bitwarden_license/bit-common/src/dirt/reports/risk-insights/helpers/type-guards/basic-type-guards.ts",
+    "isBoundedStringOrNull"
+   ],
+   [
+    "libs/vault/src/models/vault-icon-tile.ts",
+    "personalIconTile"
+   ],
+   [
+    "libs/key-management-ui/src/trust/emergency-access-trust.component.ts",
+    "EmergencyAccessTrustComponent"
+   ],
+   [
+    "bitwarden_license/bit-common/src/dirt/reports/risk-insights/helpers/type-guards/risk-insights-type-guards.ts",
+    "validateApplicationHealthReportDetailArray"
+   ],
+   [
+    "apps/web/src/app/admin-console/organizations/collections/group-badge/group-name-badge.component.ts",
+    "GroupNameBadgeComponent"
+   ],
+   [
+    "libs/importer/src/components/lastpass/import-lastpass.component.ts",
+    "ImportLastPassComponent"
+   ],
+   [
+    "libs/common/src/admin-console/models/collections/collection-access-selection.view.ts",
+    "CollectionAccessSelectionView"
+   ],
+   [
+    "apps/web/src/app/billing/trial-initiation/complete-trial-initiation/complete-trial-initiation.component.ts",
+    "CompleteTrialInitiationComponent"
+   ],
+   [
+    "apps/desktop/src/platform/utils/native-messaging-host.ts",
+    "nativeMessagingHost"
+   ],
+   [
+    "apps/browser/src/key-management/lock/services/extension-lock.service.ts",
+    "ExtensionLockService"
+   ],
+   [
+    "libs/components/src/banner/banner.module.ts",
+    "BannerModule"
+   ],
+   [
+    "libs/importer/src/importers/delinea-csv-importer.ts",
+    "DelineaCsvImporter"
+   ],
+   [
+    "apps/web/src/app/vault/individual-vault/pipes/pipes.module.ts",
+    "PipesModule"
+   ],
+   [
+    "apps/browser/src/autofill/lifecycle/tab/types.ts",
+    "MachineContext"
+   ],
+   [
+    "apps/cli/src/auth/logout/deferred-logout.service.ts",
+    "DeferredLogoutService"
+   ],
+   [
+    "apps/browser/src/vault/popup/services/vault-popup-list-table.service.ts",
+    "VaultRowActions"
+   ],
+   [
+    "apps/browser/src/autofill/webmapper/draft.ts",
+    "addSelector"
+   ],
+   [
+    "bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/domain/risk-insights-summary.ts",
+    "RiskInsightsSummary"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/pam/collection-access-rule-callout/access-rule-summary.ts",
+    "accessRuleSummaryKeys"
+   ],
+   [
+    "apps/browser/src/autofill/utils/http-authentication-popout.ts",
+    "isHttpAuthenticationPopoutSender"
+   ],
+   [
+    "libs/importer/src/importers/passwordagent-csv-importer.ts",
+    "PasswordAgentCsvImporter"
+   ],
+   [
+    "libs/common/src/auth/sso-jit-provision-finish/sso-jit-provision-finish-password.params.ts",
+    "SsoJitProvisionFinishPasswordParams"
+   ],
+   [
+    "libs/importer/src/components/import-controls/kdbx-failure.ts",
+    "kdbxSizeFailure"
+   ],
+   [
+    "bitwarden_license/bit-pam-components/src/date/calendar-date.pipe.ts",
+    "CalendarDatePipe"
+   ],
+   [
+    "libs/vault/src/services/vault-nav.service.ts",
+    "VaultNavService"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/pam/access-audit/access-audit-row.ts",
+    "withinAuditHistory"
+   ],
+   [
+    "libs/auth/src/common/abstractions/user-decryption-options.service.abstraction.ts",
+    "InternalUserDecryptionOptionsServiceAbstraction"
+   ],
+   [
+    "libs/vault/src/cipher-view/passport-sections/passport-view.component.ts",
+    "PassportViewComponent"
+   ],
+   [
+    "apps/browser/src/autofill/content/components/buttons/close-button.ts",
+    "CloseButton"
+   ],
+   [
+    "apps/desktop/src/main/platform-utils.main.ts",
+    "isSnapStore"
+   ],
+   [
+    "libs/importer/src/importers/keeper/access/services/keys.ts",
+    "getKeeperRsaKeyBytes"
+   ],
+   [
+    "libs/angular/src/auth/password-management/set-initial-password/set-initial-password.service.abstraction.ts",
+    "InitializeJitPasswordCredentials"
+   ],
+   [
+    "libs/components/src/form-control/label.component.ts",
+    "BitLabelComponent"
+   ],
+   [
+    "apps/desktop/src/key-management/biometrics/os-biometrics-mac.service.ts",
+    "OsBiometricsServiceMac"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/providers/clients/create-client-dialog.component.ts",
+    "openCreateClientDialog"
+   ],
+   [
+    "libs/common/src/auth/models/request/secret-verification.request.ts",
+    "SecretVerificationRequest"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/dirt/organization-integrations/integration-dialog/connect-dialog/connect-dialog-hec.component.ts",
+    "HecConnectDialogResult"
+   ],
+   [
+    "libs/vault/src/models/vault-scope.ts",
+    "isPersonalOnly"
+   ],
+   [
+    "libs/auth/src/angular/login/login-component.service.ts",
+    "PasswordPolicies"
+   ],
+   [
+    "apps/browser/src/autofill/utils/cancellation/cancellation-token.ts",
+    "anyCancellation"
+   ],
+   [
+    "apps/desktop/src/app/accounts/settings/definitions/setting-definition.ts",
+    "settingsSection"
+   ],
+   [
+    "apps/web/src/app/admin-console/organizations/policies/policy-drawer-story.helper.ts",
+    "policyDrawerMeta"
+   ],
+   [
+    "libs/components/src/dialog/dialog.service.ts",
+    "CenterPositionStrategy"
+   ],
+   [
+    "apps/web/src/app/admin-console/organizations/policies/policies.component.ts",
+    "PoliciesComponent"
+   ],
+   [
+    "libs/auth/src/angular/two-factor-auth/child-components/two-factor-auth-email/two-factor-auth-email-component-cache.service.ts",
+    "TwoFactorAuthEmailComponentCache"
+   ],
+   [
+    "libs/common/src/vault/models/request/password-history.request.ts",
+    "PasswordHistoryRequest"
+   ],
+   [
+    "apps/cli/src/platform/commands/config.command.ts",
+    "ConfigCommand"
+   ],
+   [
+    "apps/browser/src/autofill/lifecycle/transition-buffer/utils.ts",
+    "registerTransition"
+   ],
+   [
+    "apps/browser/src/auth/popup/change-password/extension-change-password.service.ts",
+    "ExtensionChangePasswordService"
+   ],
+   [
+    "bitwarden_license/bit-sm/src/service-accounts/models/requests/access-token.request.ts",
+    "AccessTokenRequest"
+   ],
+   [
+    "bitwarden_license/bit-sm/src/models/view/access-policies/potential-grantee.view.ts",
+    "PotentialGranteeView"
+   ],
+   [
+    "apps/browser/src/platform/utils/valid-vault-referrer.ts",
+    "isValidVaultReferrer"
+   ],
+   [
+    "libs/importer/src/sdk/sdk-import-target.ts",
+    "resolveSdkImportTargets"
+   ],
+   [
+    "libs/common/src/platform/services/sdk/wasm-simd.ts",
+    "importSdkWasm"
+   ],
+   [
+    "libs/components/src/bulk-actions-bar/bulk-additional-action.component.ts",
+    "BulkAdditionalActionComponent"
+   ],
+   [
+    "libs/components/src/radio-button/radio-input.component.ts",
+    "RadioInputComponent"
+   ],
+   [
+    "apps/desktop/src/app/accounts/settings/security/unlock-settings.ts",
+    "showUnlockWithBiometrics"
+   ],
+   [
+    "bitwarden_license/bit-pam/src/abstractions/access-rule.ts",
+    "isIpAllowlist"
+   ],
+   [
+    "libs/admin-console/src/common/collections/models/collection.request.ts",
+    "CreateCollectionRequest"
+   ],
+   [
+    "libs/common/src/billing/models/request/organization-subscription-update.request.ts",
+    "OrganizationSubscriptionUpdateRequest"
+   ],
+   [
+    "apps/desktop/src/platform/main/main-sdk.service.ts",
+    "MainSdkService"
+   ],
+   [
+    "libs/common/src/auth/abstractions/webauthn/webauthn-login-prf-key.service.abstraction.ts",
+    "WebAuthnLoginPrfKeyServiceAbstraction"
+   ],
+   [
+    "libs/common/src/autofill/services/autofill-settings.service.ts",
+    "AutofillSettingsServiceAbstraction"
+   ],
+   [
+    "apps/browser/src/autofill/lifecycle/transition-buffer/actions.ts",
+    "retirePageTransition"
+   ],
+   [
+    "libs/components/src/input/input.directive.ts",
+    "inputBorderClasses"
+   ],
+   [
+    "apps/web/src/app/auth/emergency-access/request/emergency-access-confirm.request.ts",
+    "EmergencyAccessConfirmRequest"
+   ],
+   [
+    "apps/web/src/app/billing/payment/components/change-payment-method-dialog.component.ts",
+    "ChangePaymentMethodDialogComponent"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/pam/rotation/managed-credentials/rotation-config-row.ts",
+    "buildRotationConfigRow"
+   ],
+   [
+    "apps/web/src/app/admin-console/organizations/members/components/invite-link-callout-dialog/invite-link-callout-dialog.component.ts",
+    "InviteLinkCalloutDialogComponent"
+   ],
+   [
+    "apps/browser/src/autofill/default-password-manager-session.util.ts",
+    "applyDefaultPasswordManagerOverride"
+   ],
+   [
+    "apps/browser/src/vault/popup/services/vault-popup-scroll-position.service.ts",
+    "VaultPopupScrollPositionService"
+   ],
+   [
+    "libs/importer/src/importers/psono/psono-json-types.ts",
+    "PsonoJsonExport"
+   ],
+   [
+    "libs/state-internal/src/default-state-event-registrar.service.ts",
+    "DefaultStateEventRegistrarService"
+   ],
+   [
+    "bitwarden_license/bit-common/src/dirt/access-intelligence/services/abstractions/drawer-state.service.ts",
+    "DrawerStateService"
+   ],
+   [
+    "bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/api-models.types.ts",
+    "UpdateRiskInsightsApplicationDataResponse"
+   ],
+   [
+    "libs/importer/src/components/onepassword/dialog/onepassword-credentials-prompt.component.ts",
+    "OnePasswordSecretKeyAndPassword"
+   ],
+   [
+    "libs/vault/src/components/vault-items-table/vault-items-table-search.ts",
+    "cipherSearchMatches"
+   ],
+   [
+    "bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/report-models.ts",
+    "ReportState"
+   ],
+   [
+    "apps/web/src/app/billing/organizations/billing-sync-key.component.ts",
+    "BillingSyncKeyComponent"
+   ],
+   [
+    "libs/components/src/progress/progress-bar.component.ts",
+    "ProgressBarComponent"
+   ],
+   [
+    "libs/common/src/vault/models/api/login-uri.api.ts",
+    "LoginUriApi"
+   ],
+   [
+    "apps/web/src/app/auth/core/services/webauthn-login/webauthn-login-admin-api.service.ts",
+    "WebAuthnLoginAdminApiService"
+   ],
+   [
+    "libs/components/src/async-actions/dirty-form.service.ts",
+    "DirtyFormService"
+   ],
+   [
+    "libs/components/src/shared/base-button.directive.ts",
+    "BaseButtonDirective"
+   ],
+   [
+    "bitwarden_license/bit-sm/src/secrets/responses/secret.response.ts",
+    "SecretResponse"
+   ],
+   [
+    "apps/browser/src/auth/popup/account-switching/current-account.component.ts",
+    "CurrentAccountComponent"
+   ],
+   [
+    "libs/common/src/admin-console/models/data/policy.data.ts",
+    "PolicyData"
+   ],
+   [
+    "apps/browser/src/autofill/orchestration/workflow/fill-workflow.ts",
+    "fillWorkflow"
+   ],
+   [
+    "bitwarden_license/bit-sm/src/models/view/project.view.ts",
+    "ProjectView"
+   ],
+   [
+    "bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/api-models.types.ts",
+    "SaveRiskInsightsReportRequest"
+   ],
+   [
+    "libs/components/src/anon-layout/anon-layout.component.ts",
+    "AnonLayoutComponent"
+   ],
+   [
+    "apps/web/src/app/admin-console/organizations/members/components/bulk/bulk-reinvite-failure-dialog.component.ts",
+    "BulkReinviteFailureDialogParams"
+   ],
+   [
+    "apps/browser/src/key-management/session-timeout/services/browser-session-timeout-settings-component.service.ts",
+    "BrowserSessionTimeoutSettingsComponentService"
+   ],
+   [
+    "apps/web/src/app/dirt/reports/pages/cipher-report.component.ts",
+    "CipherReportComponent"
+   ],
+   [
+    "bitwarden_license/bit-sm/src/secrets/secret.service.ts",
+    "SecretService"
+   ],
+   [
+    "libs/importer/src/components/import-return-destination.ts",
+    "ImportReturnDestination"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/secrets-manager/projects/dialog/project-delete-dialog.component.ts",
+    "ProjectDeleteOperation"
+   ],
+   [
+    "apps/browser/src/autofill/content/components/option-selection/option-item.ts",
+    "OptionItem"
+   ],
+   [
+    "libs/common/src/auth/two-factor/request/two-factor-yubikey-delete.request.ts",
+    "TwoFactorYubiKeyDeleteRequest"
+   ],
+   [
+    "libs/auth/src/common/models/domain/login-credentials.ts",
+    "WebAuthnLoginCredentials"
+   ],
+   [
+    "libs/common/src/vault/models/request/folder-bulk-delete.request.ts",
+    "FolderBulkDeleteRequest"
+   ],
+   [
+    "apps/desktop/src/app/accounts/settings/security/unlock-settings.ts",
+    "biometricUnlockLabelKey"
+   ],
+   [
+    "apps/desktop/src/app/accounts/settings/settings-story.ts",
+    "UnlockStoryState"
+   ],
+   [
+    "apps/desktop/src/platform/services/server-communication-config/server-communication-config.repository.ts",
+    "ServerCommunicationConfigRepository"
+   ],
+   [
+    "bitwarden_license/bit-pam/src/services/default-access-refresh.service.ts",
+    "DefaultAccessRefreshService"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/pam/rotation/access-connectors/access-connector-label.ts",
+    "accessConnectorStatusLabelKey"
+   ],
+   [
+    "apps/browser/src/autofill/lifecycle/transition-buffer/actions.ts",
+    "resolvePageTransition"
+   ],
+   [
+    "libs/common/src/platform/models/response/server-config.response.ts",
+    "PushSettingsConfigResponse"
+   ],
+   [
+    "libs/common/src/platform/services/default-environment.service.ts",
+    "CloudEnvironment"
+   ],
+   [
+    "libs/importer/src/importers/encryptr-csv-importer.ts",
+    "EncryptrCsvImporter"
+   ],
+   [
+    "apps/web/src/app/billing/individual/payment-details/account-payment-details.component.ts",
+    "AccountPaymentDetailsComponent"
+   ],
+   [
+    "libs/organization-invite-link/src/services/default-organization-invite-link.service.ts",
+    "DefaultOrganizationInviteLinkService"
+   ],
+   [
+    "apps/web/src/app/billing/payment/components/enter-billing-address.component.ts",
+    "EnterBillingAddressComponent"
+   ],
+   [
+    "libs/common/src/vault/models/request/cipher.request.ts",
+    "CipherRequest"
+   ],
+   [
+    "bitwarden_license/bit-common/src/dirt/organization-integrations/services/organization-integration-api.service.ts",
+    "OrganizationIntegrationApiService"
+   ],
+   [
+    "apps/web/src/app/secrets-manager/secrets-manager-landing/sm-landing.component.ts",
+    "SMLandingComponent"
+   ],
+   [
+    "libs/common/src/auth/abstractions/sso-login.service.abstraction.ts",
+    "SsoLoginServiceAbstraction"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/dirt/access-intelligence/v2/models/drawer-content-data.types.ts",
+    "CriticalAtRiskAppsData"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/pam/rotation/rotation-schedule-input/rotation-schedule.ts",
+    "composeIntervalCron"
+   ],
+   [
+    "bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/data/risk-insights-summary.data.ts",
+    "RiskInsightsSummaryData"
+   ],
+   [
+    "apps/web/src/app/vault/individual-vault/vault-gated-collection-banner.token.ts",
+    "VaultGatedCollectionBanner"
+   ],
+   [
+    "bitwarden_license/bit-pam-components/src/helpers/access-rule-deactivate-confirm.ts",
+    "accessRuleDeactivateConfirmOptions"
+   ],
+   [
+    "libs/common/src/vault/notifications/models/notification-view.data.ts",
+    "NotificationViewData"
+   ],
+   [
+    "libs/messaging/src/types.ts",
+    "CommandDefinition"
+   ],
+   [
+    "apps/desktop/src/autofill/modal/credentials/fido2-modal-header.component.ts",
+    "Fido2ModalHeaderComponent"
+   ],
+   [
+    "libs/components/src/shared/variable-height-virtual-scroll.strategy.ts",
+    "VariableHeightVirtualScrollStrategy"
+   ],
+   [
+    "apps/browser/src/platform/popup/shell/popup-theme.service.ts",
+    "PopupThemeService"
+   ],
+   [
+    "apps/web/src/app/admin-console/organizations/members/members-v2/members-filter.ts",
+    "matchesProduct"
+   ],
+   [
+    "apps/web/src/app/admin-console/organizations/policies/policy-edit-definitions/organization-data-ownership.component.ts",
+    "OrganizationDataOwnershipPolicy"
+   ],
+   [
+    "apps/browser/src/dirt/health/popup/components/health-exclude-at-risk-item-dialog/health-exclude-at-risk-item-dialog.component.ts",
+    "HealthExcludeAtRiskItemDialogData"
+   ],
+   [
+    "libs/vault/src/models/vault-nav-view-model.ts",
+    "VaultsNavViewModel"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/providers/manage/accept-provider.component.ts",
+    "AcceptProviderComponent"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/pam/access-rules/access-rule-edit/ip-allowlist/cidr.validator.ts",
+    "duplicateCidrValues"
+   ],
+   [
+    "libs/common/src/vault/utils/folder-utils.ts",
+    "getNestedFolderTree"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/secrets-manager/integrations/integrations.component.ts",
+    "IntegrationsComponent"
+   ],
+   [
+    "libs/components/src/shared/button-like.abstraction.ts",
+    "ButtonLikeAbstraction"
+   ],
+   [
+    "libs/storybook/src/addons/feature-flags/config.ts",
+    "featureFlagDecorator"
+   ],
+   [
+    "libs/auth/src/common/abstractions/login-email.service.ts",
+    "LoginEmailServiceAbstraction"
+   ],
+   [
+    "libs/vault/src/tokens/bulk-delete-dialog.token.ts",
+    "BulkDeleteDialogRef"
+   ],
+   [
+    "bitwarden_license/bit-common/src/dirt/access-intelligence/models/domain/access-report.ts",
+    "AccessReport"
+   ],
+   [
+    "apps/cli/src/vault/archive.command.ts",
+    "ArchiveCommand"
+   ],
+   [
+    "apps/web/src/app/billing/guards/can-access-sponsored-families.guard.ts",
+    "canAccessSponsoredFamilies"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/dirt/access-intelligence/v2/services/abstractions/access-security-tasks.service.ts",
+    "AccessSecurityTasksService"
+   ],
+   [
+    "libs/legacy-crypto/src/services/encrypt.service.implementation.ts",
+    "EncryptServiceImplementation"
+   ],
+   [
+    "apps/desktop/src/app/accounts/settings/settings-pages.ts",
+    "getSettingsPage"
+   ],
+   [
+    "libs/angular/src/billing/components/premium.component.ts",
+    "PremiumComponent"
+   ],
+   [
+    "bitwarden_license/bit-sm/src/secrets/responses/secret-project.response.ts",
+    "SecretProjectResponse"
+   ],
+   [
+    "bitwarden_license/bit-pam/src/helpers/find-human-decision.ts",
+    "humanApprover"
+   ],
+   [
+    "apps/browser/src/autofill/lifecycle/transition-buffer/resolved-transitions.rx.ts",
+    "resolvedTransitions"
+   ],
+   [
+    "apps/cli/src/vault/services/cli-restricted-item-types.service.ts",
+    "CliRestrictedItemTypesService"
+   ],
+   [
+    "libs/admin-console/src/common/collections/abstractions/collection-encryption.service.ts",
+    "CollectionEncryptionService"
+   ],
+   [
+    "libs/components/src/landing-layout/landing-footer.component.ts",
+    "LandingFooterComponent"
+   ],
+   [
+    "libs/importer/src/components/keeper/keeper-validation-error.ts",
+    "keeperValidationErrorI18nKey"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/pam/rotation/rotation-relative-time.ts",
+    "lastSeenText"
+   ],
+   [
+    "apps/browser/src/vault/popup/settings/download-bitwarden.component.ts",
+    "DownloadBitwardenComponent"
+   ],
+   [
+    "apps/browser/src/platform/popup/layout/popup-header.component.ts",
+    "PopupHeaderComponent"
+   ],
+   [
+    "bitwarden_license/bit-common/src/dirt/access-intelligence/models/view/application-health.view.ts",
+    "ApplicationHealthView"
+   ],
+   [
+    "libs/angular/src/directives/cipherListVirtualScroll.directive.ts",
+    "CipherListVirtualScrollStrategy"
+   ],
+   [
+    "libs/common/src/platform/models/response/server-config.response.ts",
+    "EnvironmentServerConfigResponse"
+   ],
+   [
+    "apps/web/src/app/billing/organizations/organization-billing-history-view.component.ts",
+    "OrgBillingHistoryViewComponent"
+   ],
+   [
+    "apps/desktop/src/vault/app/vault-v3/vault-list-ciphers.ts",
+    "vaultListCiphers$"
+   ],
+   [
+    "libs/common/src/platform/abstractions/fido2/fido2-authenticator.service.abstraction.ts",
+    "Fido2AuthenticatorMakeCredentialResult"
+   ],
+   [
+    "apps/web/src/app/billing/services/stripe.service.ts",
+    "StripeService"
+   ],
+   [
+    "libs/importer/src/importers/avira-csv-importer.ts",
+    "AviraCsvImporter"
+   ],
+   [
+    "libs/common/src/auth/two-factor/response/two-factor-web-authn-details.response.ts",
+    "TwoFactorWebAuthnDetailsResponse"
+   ],
+   [
+    "libs/vault/src/utils/vault-filter-predicates.ts",
+    "matchesVault"
+   ],
+   [
+    "apps/web/src/app/billing/shared/self-hosting-license-uploader/abstract-self-hosting-license-uploader.component.ts",
+    "AbstractSelfHostingLicenseUploaderComponent"
+   ],
+   [
+    "apps/browser/src/autofill/webmapper/draft.ts",
+    "SelectorEntry"
+   ],
+   [
+    "apps/browser/src/autofill/models/watched-form.ts",
+    "WatchedForm"
+   ],
+   [
+    "libs/key-management-ui/src/lock/services/default-webauthn-prf-unlock.service.ts",
+    "DefaultWebAuthnPrfUnlockService"
+   ],
+   [
+    "libs/common/src/models/request/update-avatar.request.ts",
+    "UpdateAvatarRequest"
+   ],
+   [
+    "libs/common/src/auth/deep-link-redirect/services/deep-link-redirect.service.ts",
+    "DeepLinkRedirectService"
+   ],
+   [
+    "apps/browser/src/autofill/utils/index.ts",
+    "currentlyInSandboxedIframe"
+   ],
+   [
+    "apps/browser/src/autofill/orchestration/workflow/phases/target.ts",
+    "targetPhase"
+   ],
+   [
+    "apps/desktop/src/app/accounts/settings/shared/settings-select-card.component.ts",
+    "SettingsSelectCardComponent"
+   ],
+   [
+    "libs/messaging/src/message.sender.ts",
+    "MessageSender"
+   ],
+   [
+    "apps/cli/src/platform/services/cli-desktop-proxy-path.ts",
+    "resolveDesktopProxyPath"
+   ],
+   [
+    "libs/common/src/auth/abstractions/webauthn/webauthn-login-api.service.abstraction.ts",
+    "WebAuthnLoginApiServiceAbstraction"
+   ],
+   [
+    "libs/common/src/auth/models/view/webauthn-login/webauthn-login-credential-assertion.view.ts",
+    "WebAuthnLoginCredentialAssertionView"
+   ],
+   [
+    "apps/web/src/app/billing/payment/types/masked-payment-method.ts",
+    "MaskedPaymentMethodResponse"
+   ],
+   [
+    "apps/desktop/src/app/accounts/settings/security/session-timeout-settings-section.component.ts",
+    "SessionTimeoutSettingsSectionComponent"
+   ],
+   [
+    "apps/desktop/src/app/components/verify-native-messaging-dialog.component.ts",
+    "VerifyNativeMessagingDialogComponent"
+   ],
+   [
+    "libs/importer/src/importers/delinea-xml-importer.ts",
+    "DelineaXmlImporter"
+   ],
+   [
+    "libs/common/src/platform/misc/using-required.ts",
+    "UsingRequired"
+   ],
+   [
+    "apps/browser/src/platform/browser/zoned-message-listener.service.ts",
+    "ZonedMessageListenerService"
+   ],
+   [
+    "apps/web/src/app/billing/individual/upgrade/upgrade-payment/services/upgrade-payment.service.ts",
+    "UpgradePaymentService"
+   ],
+   [
+    "libs/common/src/billing/models/response/tax-info.response.ts",
+    "TaxInfoResponse"
+   ],
+   [
+    "libs/common/src/key-management/shared-unlock/shared-unlock-settings.service.ts",
+    "SharedUnlockSettingsService"
+   ],
+   [
+    "apps/desktop/src/main/platform-utils.main.ts",
+    "isAppImage"
+   ],
+   [
+    "libs/importer/src/services/organization-import-destination.service.ts",
+    "OrganizationImportDestinationService"
+   ],
+   [
+    "apps/desktop/src/autofill/main/main-desktop-autofill.service.ts",
+    "DesktopAutofillMain"
+   ],
+   [
+    "libs/components/src/overflow-list/pack.ts",
+    "PackedItems"
+   ],
+   [
+    "apps/browser/src/autofill/utils/http-authentication-popout.ts",
+    "isHttpAuthenticationSelectionResponse"
+   ],
+   [
+    "libs/vault/src/cipher-view/read-only-cipher-card/read-only-cipher-card.component.ts",
+    "ReadOnlyCipherCardComponent"
+   ],
+   [
+    "apps/browser/src/autofill/lifecycle/tab/reducer.ts",
+    "TabSignalReducer"
+   ],
+   [
+    "libs/common/src/vault/enums/secure-note-type.enum.ts",
+    "normalizeSecureNoteTypeForSdk"
+   ],
+   [
+    "libs/common/src/provider/models/response/provider-user-bulk-public-key.response.ts",
+    "ProviderUserBulkPublicKeyResponse"
+   ],
+   [
+    "apps/browser/src/autofill/fido2/background/permissions-policy/permissions-policy-semantics.ts",
+    "allowlistMatches"
+   ],
+   [
+    "apps/desktop/src/app/accounts/settings/search/settings-search.component.ts",
+    "SettingsSearchSelection"
+   ],
+   [
+    "apps/desktop/src/autofill/services/desktop-autofill-settings.service.ts",
+    "DesktopAutofillSettingsService"
+   ],
+   [
+    "apps/web/src/app/auth/core/services/registration/web-registration-finish.service.ts",
+    "WebRegistrationFinishService"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/secrets-manager/integrations/secrets-integrations.state.ts",
+    "SecretsIntegrationsState"
+   ],
+   [
+    "libs/components/src/navigation/side-nav.component.ts",
+    "SideNavComponent"
+   ],
+   [
+    "libs/common/src/auth/two-factor/response/two-factor-email.response.ts",
+    "TwoFactorEmailResponse"
+   ],
+   [
+    "libs/common/src/vault/notifications/models/notification-view.ts",
+    "NotificationView"
+   ],
+   [
+    "libs/importer/src/importers/keeper/access/services/socket.ts",
+    "connectPushSocket"
+   ],
+   [
+    "libs/importer/src/importers/onepassword/types/onepassword-1pux-importer-types.ts",
+    "DocumentAttributes"
+   ],
+   [
+    "apps/desktop/src/main/menu/menu.account.ts",
+    "AccountMenu"
+   ],
+   [
+    "libs/vault/src/services/vault-batch-bar.service.ts",
+    "VaultBatchBarConfig"
+   ],
+   [
+    "libs/vault/src/models/vault-scope.ts",
+    "organizationInScope"
+   ],
+   [
+    "apps/browser/src/autofill/utils/credential-history-utils.ts",
+    "trackGeneratedCredential"
+   ],
+   [
+    "libs/common/src/auth/abstractions/auth-request-answering/auth-request-answering.service.abstraction.ts",
+    "AuthRequestAnsweringService"
+   ],
+   [
+    "apps/desktop/src/platform/main/version.main.ts",
+    "VersionMain"
+   ],
+   [
+    "libs/logging/src/safe-stringify.ts",
+    "safeStringify"
+   ],
+   [
+    "apps/browser/src/autofill/overlay/inline-menu/iframe-content/autofill-inline-menu-list-iframe.ts",
+    "AutofillInlineMenuListIframe"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/dirt/organization-integrations/integration-dialog/connect-dialog/connect-via-hec-token-dialog.component.ts",
+    "ConnectViaHecTokenDialogComponent"
+   ],
+   [
+    "apps/web/src/app/admin-console/organizations/shared/components/access-selector/access-selector.module.ts",
+    "AccessSelectorModule"
+   ],
+   [
+    "libs/vault/src/cipher-form/components/new-item-nudge/new-item-nudge.component.ts",
+    "NewItemNudgeComponent"
+   ],
+   [
+    "libs/state-internal/src/default-derived-state.ts",
+    "DefaultDerivedState"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/providers/providers.component.ts",
+    "ProvidersComponent"
+   ],
+   [
+    "apps/browser/src/autofill/fido2/background/permissions-policy/frame-policy-resolver.ts",
+    "isWebAuthnFeatureAllowedForFrame"
+   ],
+   [
+    "libs/common/src/platform/models/data/server-config.data.ts",
+    "PushSettingsConfigData"
+   ],
+   [
+    "libs/common/src/admin-console/abstractions/organization/organization.service.abstraction.ts",
+    "canAccessVaultTab"
+   ],
+   [
+    "apps/web/src/app/billing/trial-initiation/vertical-stepper/vertical-stepper.module.ts",
+    "VerticalStepperModule"
+   ],
+   [
+    "bitwarden_license/bit-pam/src/helpers/actionable-requests.ts",
+    "isActionableRequest"
+   ],
+   [
+    "libs/vault/src/services/routed-vault-filter.service.ts",
+    "RoutedVaultFilterService"
+   ],
+   [
+    "bitwarden_license/bit-cli/src/secrets-manager/secrets/secret-list.command.ts",
+    "SecretListCommand"
+   ],
+   [
+    "libs/common/src/billing/services/organization/organization-billing-api.service.ts",
+    "OrganizationBillingApiService"
+   ],
+   [
+    "libs/importer/src/components/import-route-params.ts",
+    "importScopeFromQuery"
+   ],
+   [
+    "libs/vault/src/cipher-view/attachments/attachments-v2.component.ts",
+    "AttachmentsDialogParams"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/pam/approvals/managed-lease-row.ts",
+    "isUnstartedApproval"
+   ],
+   [
+    "libs/common/src/auth/two-factor/abstractions/two-factor-api.service.ts",
+    "TwoFactorApiService"
+   ],
+   [
+    "libs/components/src/filter-menu/filter-tokens.ts",
+    "FilterOptionRow"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/pam/rotation/schedule-label.ts",
+    "resolveScheduleLabel"
+   ],
+   [
+    "libs/components/src/typography/typography.module.ts",
+    "TypographyModule"
+   ],
+   [
+    "bitwarden_license/bit-pam/src/date/format-duration.ts",
+    "formatCompoundDuration"
+   ],
+   [
+    "bitwarden_license/bit-sm/src/service-accounts/models/responses/service-account.response.ts",
+    "ServiceAccountResponse"
+   ],
+   [
+    "libs/common/src/vault/models/data/local.data.ts",
+    "fromSdkLocalData"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/admin-console/organizations/manage/scim-api-key-dialog.component.ts",
+    "ScimApiKeyDialogData"
+   ],
+   [
+    "libs/common/src/auth/models/response/identity-device-verification.response.ts",
+    "IdentityDeviceVerificationResponse"
+   ],
+   [
+    "bitwarden_license/bit-sm/src/models/view/access-policies/project-people-access-policies.view.ts",
+    "ProjectPeopleAccessPoliciesView"
+   ],
+   [
+    "apps/web/src/app/billing/payment/components/submit-payment-method-dialog.component.ts",
+    "SubmitPaymentMethodDialogComponent"
+   ],
+   [
+    "libs/vault/src/cipher-form/components/date-field-group/date-field-group.component.ts",
+    "DateFieldGroupComponent"
+   ],
+   [
+    "libs/common/src/key-management/security-state/response/security-state.response.ts",
+    "SecurityStateResponse"
+   ],
+   [
+    "apps/browser/src/dirt/phishing-detection/phishing-manifest.types.ts",
+    "PhishingManifest"
+   ],
+   [
+    "apps/cli/src/commands/serve.command.ts",
+    "buildServeAllowedHosts"
+   ],
+   [
+    "libs/angular/src/auth/organization-invite/get-open-org-invite-status-error-ui.func.ts",
+    "getOpenOrgInviteStatusErrorUi"
+   ],
+   [
+    "bitwarden_license/bit-cli/src/secrets-manager/secrets/secret-create.command.ts",
+    "SecretCreateCommand"
+   ],
+   [
+    "libs/importer/src/importers/bitwarden-upgrade/upgrade-bitwarden-encrypted-json-importer.ts",
+    "UpgradeBitwardenEncryptedJsonImporter"
+   ],
+   [
+    "libs/importer/src/services/import-api.service.ts",
+    "ImportApiService"
+   ],
+   [
+    "libs/angular/src/auth/guards/active-auth.guard.ts",
+    "activeAuthGuard"
+   ],
+   [
+    "bitwarden_license/bit-sm/src/service-accounts/models/responses/access-tokens.response.ts",
+    "AccessTokenResponse"
+   ],
+   [
+    "libs/components/src/menu/menu.module.ts",
+    "MenuModule"
+   ],
+   [
+    "libs/common/src/vault/icon/build-cipher-icon.ts",
+    "CipherIconDetails"
+   ],
+   [
+    "libs/vault/src/tokens/assign-collections-dialog.token.ts",
+    "AssignCollectionsDialogRef"
+   ],
+   [
+    "libs/user-crypto-management/src/user-key-rotation.service.ts",
+    "DefaultUserKeyRotationService"
+   ],
+   [
+    "libs/common/src/auth/models/request/set-password.request.ts",
+    "SetPasswordRequest"
+   ],
+   [
+    "libs/importer/src/importers/dashlane/types/dashlane-csv-types.ts",
+    "CredentialsRecord"
+   ],
+   [
+    "libs/common/src/auth/password-prelogin/password-prelogin-api.service.ts",
+    "PasswordPreloginApiService"
+   ],
+   [
+    "apps/desktop/src/app/accounts/settings/shared/setting-text.ts",
+    "SettingText"
+   ],
+   [
+    "apps/browser/src/autofill/utils/index.ts",
+    "elementIsFillableFormField"
+   ],
+   [
+    "apps/browser/src/key-management/biometrics/background-browser-biometrics.service.ts",
+    "BackgroundBrowserBiometricsService"
+   ],
+   [
+    "libs/angular/src/components/modal/dynamic-modal.component.ts",
+    "DynamicModalComponent"
+   ],
+   [
+    "libs/common/src/models/export/fido2-credential.export.ts",
+    "Fido2CredentialExport"
+   ],
+   [
+    "libs/common/src/admin-console/services/organization-management-preferences/default-organization-management-preferences.service.ts",
+    "DefaultOrganizationManagementPreferencesService"
+   ],
+   [
+    "apps/browser/src/autofill/orchestration/utils.ts",
+    "isFillResult"
+   ],
+   [
+    "apps/web/src/app/billing/payment/components/payment-label.component.ts",
+    "PaymentLabelComponent"
+   ],
+   [
+    "libs/components/src/filter-menu/filter-tokens.ts",
+    "buildDataEntries"
+   ],
+   [
+    "libs/importer/src/importers/keeper/access/models/http-response.ts",
+    "HttpResponse"
+   ],
+   [
+    "apps/browser/src/autofill/popup/settings/fill-assist-popover/fill-assist-popover.component.ts",
+    "FillAssistPopoverComponent"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/secrets-manager/shared/access-policies/access-policy-selector/models/enums/ap-permission.enum.ts",
+    "ApPermissionEnumUtil"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/pam/access-requests/my-access.service.ts",
+    "MyAccessService"
+   ],
+   [
+    "apps/web/src/app/billing/shared/sm-subscribe.component.ts",
+    "secretsManagerSubscribeFormFactory"
+   ],
+   [
+    "apps/browser/src/platform/popup/layout/popup-tab-navigation.component.ts",
+    "PopupTabNavigationComponent"
+   ],
+   [
+    "apps/web/src/app/auth/core/services/login/web-sso-component.service.ts",
+    "WebSsoComponentService"
+   ],
+   [
+    "libs/importer/src/components/lastpass/dialog/lastpass-password-prompt.component.ts",
+    "LastPassPasswordPromptComponent"
+   ],
+   [
+    "apps/desktop/src/autofill/main/main-desktop-autotype.service.ts",
+    "MainDesktopAutotypeService"
+   ],
+   [
+    "bitwarden_license/bit-pam/src/abstractions/access-request-sdk.service.ts",
+    "AccessRequestSdkService"
+   ],
+   [
+    "bitwarden_license/bit-pam/src/access-state-badge/access-badge-state.ts",
+    "cipherAccessBadgeState"
+   ],
+   [
+    "libs/key-management-ui/src/session-timeout/components/session-timeout-input.component.ts",
+    "SessionTimeoutInputComponent"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/providers/services/web-provider.service.ts",
+    "WebProviderService"
+   ],
+   [
+    "bitwarden_license/bit-common/src/dirt/access-intelligence/services/abstractions/versioning.service.ts",
+    "VersionEnvelope"
+   ],
+   [
+    "apps/browser/src/autofill/default-password-manager-session.util.ts",
+    "setDefaultPasswordManagerSessionState"
+   ],
+   [
+    "libs/importer/src/services/import-staging.service.abstraction.ts",
+    "FileStepReturn"
+   ],
+   [
+    "apps/browser/src/autofill/webmapper/draft.ts",
+    "setPendingContainer"
+   ],
+   [
+    "bitwarden_license/bit-common/src/dirt/access-intelligence/services/implementations/api/default-access-intelligence-api.service.ts",
+    "DefaultAccessIntelligenceApiService"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/dirt/access-intelligence/v2/access-intelligence-page/access-intelligence-page.component.ts",
+    "AccessIntelligencePageComponent"
+   ],
+   [
+    "libs/admin-console/src/common/organization-user/models/responses/organization-user-pending-auto-confirm.response.ts",
+    "OrganizationUserPendingAutoConfirmResponse"
+   ],
+   [
+    "libs/common/src/dirt/vault-health/models/view/vault-health-report.view.ts",
+    "VaultHealthReportView"
+   ],
+   [
+    "libs/vault/src/tokens/cipher-share-access.token.ts",
+    "CipherShareAccess"
+   ],
+   [
+    "libs/vault/src/components/add-item-dialog/add-item-dialog.component.ts",
+    "AddItemDialogComponent"
+   ],
+   [
+    "apps/web/src/app/vault/services/web-cipher-form-generation.service.ts",
+    "WebCipherFormGenerationService"
+   ],
+   [
+    "libs/components/src/a11y/set-a11y-title-and-aria-label.ts",
+    "setA11yTitleAndAriaLabel"
+   ],
+   [
+    "bitwarden_license/bit-web/src/app/dirt/access-intelligence/activity/trend-widget/trend-widget.component.ts",
+    "TrendWidgetComponent"
+   ],
+   [
+    "apps/desktop/src/platform/main/storage/cached-backend.ts",
+    "CachedBackend"
+   ]
+  ]
+ },
+ "usages": {
+  "reader_only": {
+   "symbols": 288,
+   "using_files": 1891,
+   "found": 1835,
+   "share": 0.9704,
+   "symbols_with_every_file": 278,
+   "reported_but_not_in_text_search": 114,
+   "missed_examples": [
+    "RiskInsightsApplication <- bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/api/risk-insights-application.api.ts",
+    "RiskInsightsApplication <- bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/data/risk-insights-application.data.ts",
+    "RiskInsightsSummary <- bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/api/risk-insights-summary.api.ts",
+    "RiskInsightsSummary <- bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/data/risk-insights-summary.data.ts",
+    "InternalUserDecryptionOptionsServiceAbstraction <- apps/desktop/src/app/services/set-initial-password/desktop-set-initial-password.service.spec.ts",
+    "InternalUserDecryptionOptionsServiceAbstraction <- apps/web/src/app/auth/core/services/password-management/set-initial-password/web-set-initial-password.service.spec.ts",
+    "isSnapStore <- apps/desktop/src/app/accounts/settings-dialog.component.spec.ts",
+    "isSnapStore <- apps/desktop/src/auth/login/desktop-login-component.service.spec.ts",
+    "isSnapStore <- apps/desktop/src/key-management/biometrics/native-v2/os-biometrics-linux.service.spec.ts",
+    "RiskInsightsSummaryData <- bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/api/risk-insights-summary.api.ts",
+    "RiskInsightsSummaryData <- bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/view/risk-insights-summary.view.ts",
+    "AccessReport <- bitwarden_license/bit-common/src/dirt/access-intelligence/models/api/access-report.api.ts",
+    "AccessReport <- bitwarden_license/bit-common/src/dirt/access-intelligence/models/data/access-report.data.ts",
+    "ApplicationHealthView <- bitwarden_license/bit-common/src/dirt/access-intelligence/models/api/application-health.api.ts",
+    "ApplicationHealthView <- bitwarden_license/bit-common/src/dirt/access-intelligence/models/data/application-health.data.ts",
+    "ApplicationHealthView <- bitwarden_license/bit-common/src/dirt/access-intelligence/models/domain/application-health.ts",
+    "currentlyInSandboxedIframe <- apps/browser/src/autofill/fido2/content/fido2-content-script.spec.ts",
+    "currentlyInSandboxedIframe <- apps/browser/src/autofill/fido2/content/fido2-page-script.webauthn-supported.spec.ts",
+    "MessageSender <- apps/browser/src/autofill/background/abstractions/auto-submit-login.background.ts",
+    "MessageSender <- apps/browser/src/autofill/background/abstractions/notification.background.ts",
+    "MessageSender <- apps/browser/src/autofill/background/abstractions/overlay-notifications.background.ts",
+    "isAppImage <- apps/desktop/src/auth/login/desktop-login-component.service.spec.ts",
+    "isAppImage <- apps/desktop/src/auth/login/desktop-login-component.service.ts",
+    "isAppImage <- apps/desktop/src/platform/preload.spec.ts"
+   ]
+  },
+  "all_sources": {
+   "symbols": 288,
+   "using_files": 1891,
+   "found": 1835,
+   "share": 0.9704,
+   "symbols_with_every_file": 278,
+   "reported_but_not_in_text_search": 464,
+   "missed_examples": [
+    "RiskInsightsApplication <- bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/api/risk-insights-application.api.ts",
+    "RiskInsightsApplication <- bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/data/risk-insights-application.data.ts",
+    "RiskInsightsSummary <- bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/api/risk-insights-summary.api.ts",
+    "RiskInsightsSummary <- bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/data/risk-insights-summary.data.ts",
+    "InternalUserDecryptionOptionsServiceAbstraction <- apps/desktop/src/app/services/set-initial-password/desktop-set-initial-password.service.spec.ts",
+    "InternalUserDecryptionOptionsServiceAbstraction <- apps/web/src/app/auth/core/services/password-management/set-initial-password/web-set-initial-password.service.spec.ts",
+    "isSnapStore <- apps/desktop/src/app/accounts/settings-dialog.component.spec.ts",
+    "isSnapStore <- apps/desktop/src/auth/login/desktop-login-component.service.spec.ts",
+    "isSnapStore <- apps/desktop/src/key-management/biometrics/native-v2/os-biometrics-linux.service.spec.ts",
+    "RiskInsightsSummaryData <- bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/api/risk-insights-summary.api.ts",
+    "RiskInsightsSummaryData <- bitwarden_license/bit-common/src/dirt/reports/risk-insights/models/view/risk-insights-summary.view.ts",
+    "AccessReport <- bitwarden_license/bit-common/src/dirt/access-intelligence/models/api/access-report.api.ts",
+    "AccessReport <- bitwarden_license/bit-common/src/dirt/access-intelligence/models/data/access-report.data.ts",
+    "ApplicationHealthView <- bitwarden_license/bit-common/src/dirt/access-intelligence/models/api/application-health.api.ts",
+    "ApplicationHealthView <- bitwarden_license/bit-common/src/dirt/access-intelligence/models/data/application-health.data.ts",
+    "ApplicationHealthView <- bitwarden_license/bit-common/src/dirt/access-intelligence/models/domain/application-health.ts",
+    "currentlyInSandboxedIframe <- apps/browser/src/autofill/fido2/content/fido2-content-script.spec.ts",
+    "currentlyInSandboxedIframe <- apps/browser/src/autofill/fido2/content/fido2-page-script.webauthn-supported.spec.ts",
+    "MessageSender <- apps/browser/src/autofill/background/abstractions/auto-submit-login.background.ts",
+    "MessageSender <- apps/browser/src/autofill/background/abstractions/notification.background.ts",
+    "MessageSender <- apps/browser/src/autofill/background/abstractions/overlay-notifications.background.ts",
+    "isAppImage <- apps/desktop/src/auth/login/desktop-login-component.service.spec.ts",
+    "isAppImage <- apps/desktop/src/auth/login/desktop-login-component.service.ts",
+    "isAppImage <- apps/desktop/src/platform/preload.spec.ts"
+   ]
+  }
+ },
+ "sources": {
+  "present": "scan+crg+graphify+ng",
+  "index_seconds_with_sources": 39.79
+ },
+ "templates": {
+  "components": 744,
+  "template_uses": 3257,
+  "listed": 3242,
+  "share": 0.9954,
+  "missed_examples": [
+   "<bit-banner> (BannerComponent) in apps/browser/src/vault/popup/components/vault/blocked-injection-banner/blocked-injection-banner.component.html",
+   "<bit-callout> (CalloutComponent) in apps/web/src/app/admin-console/organizations/policies/policy-edit-definitions/disable-send.component.html",
+   "<bit-callout> (CalloutComponent) in apps/web/src/app/admin-console/organizations/policies/policy-edit-definitions/send-options.component.html",
+   "<bit-callout> (CalloutComponent) in apps/web/src/app/auth/settings/emergency-access/takeover/emergency-access-takeover-dialog.component.html",
+   "<bit-form-control> (FormControlComponent) in apps/web/src/app/admin-console/organizations/policies/policy-edit-definitions/disable-send.component.html",
+   "<bit-form-control> (FormControlComponent) in apps/web/src/app/admin-console/organizations/policies/policy-edit-definitions/send-options.component.html",
+   "<bit-form-control> (FormControlComponent) in apps/web/src/app/billing/organizations/adjust-subscription.component.html",
+   "<bit-form-field> (BitFormFieldComponent) in apps/web/src/app/billing/organizations/adjust-subscription.component.html",
+   "<bit-icon> (IconComponent) in libs/angular/src/auth/device-management/device-management-item-group.component.html",
+   "<bit-label> (BitLabelComponent) in apps/web/src/app/admin-console/organizations/policies/policy-edit-definitions/disable-send.component.html",
+   "<bit-label> (BitLabelComponent) in apps/web/src/app/admin-console/organizations/policies/policy-edit-definitions/send-options.component.html",
+   "<bit-label> (BitLabelComponent) in apps/web/src/app/billing/organizations/adjust-subscription.component.html",
+   "<bit-menu> (MenuComponent) in apps/web/src/app/tools/send/new-send/new-send-dropdown.component.html",
+   "<bit-menu> (MenuComponent) in libs/angular/src/auth/device-management/device-management-item-group.component.html",
+   "<bit-table-toolbar> (BitTableToolbarComponent) in libs/components/src/table/v2/table-v2.component.html"
+  ]
+ },
+ "typo": {
+  "names": 300,
+  "first": 0.5367,
+  "top8": 0.7733
+ },
+ "answers": {
+  "usages": {
+   "calls": 50,
+   "max_tokens": 1420,
+   "max_ms": 165,
+   "avg_tokens": 556
+  },
+  "show": {
+   "calls": 50,
+   "max_tokens": 947,
+   "max_ms": 4,
+   "avg_tokens": 373
+  },
+  "find": {
+   "calls": 25,
+   "max_tokens": 1143,
+   "max_ms": 76,
+   "avg_tokens": 617
+  },
+  "trace": {
+   "calls": 25,
+   "max_tokens": 981,
+   "max_ms": 4,
+   "avg_tokens": 207
+  },
+  "map": {
+   "calls": 4,
+   "max_tokens": 929,
+   "max_ms": 138,
+   "avg_tokens": 476
+  }
+ }
+}

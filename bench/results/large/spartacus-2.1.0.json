@@ -1,0 +1,126 @@
+{
+ "repo": "spartacus",
+ "commit": "2db8cb9",
+ "code_files": 9136,
+ "html_files": 537,
+ "scale": {
+  "files": 9256,
+  "symbols": 52961,
+  "references": 178294,
+  "first_index_seconds": 32.25,
+  "peak_memory_mb": 167,
+  "index_mb": 70,
+  "recheck_seconds": 0.19
+ },
+ "sample": {
+  "symbols": 300,
+  "of": 4629,
+  "seed": 11
+ },
+ "usages": {
+  "reader_only": {
+   "symbols": 283,
+   "using_files": 2127,
+   "found": 2110,
+   "share": 0.992,
+   "symbols_with_every_file": 267,
+   "reported_but_not_in_text_search": 8,
+   "missed_examples": [
+    "OrderWrapperModule <- projects/storefrontapp/src/app/spartacus/features/order/order-feature.module.ts",
+    "StoreCount <- core-libs/core/src/occ/occ-models/occ.models.ts",
+    "OpfActiveConfiguration <- integration-libs/opf/quick-buy/root/model/augmented-opf-quick-buy.model.ts",
+    "OpfTokenisationModule <- projects/storefrontapp/src/app/spartacus/features/opf/opf-feature.module.ts",
+    "PriceRange <- core-libs/core/src/occ/occ-models/occ.models.ts",
+    "ConfigInitializer <- core-libs/core/src/config/config-initializer/index.ts",
+    "ProductReference <- core-libs/core/src/occ/adapters/product/converters/product-reference-normalizer.ts",
+    "ProductReference <- core-libs/core/src/occ/occ-models/occ.models.ts",
+    "B2BApprovalProcess <- core-libs/core/src/occ/occ-models/occ.models.ts",
+    "AddressValidation <- core-libs/core/src/occ/occ-models/occ.models.ts",
+    "I18nModule <- core-libs/core/src/i18n/index.ts",
+    "RoutingResolveBreadcrumbsOptions <- core-libs/core/src/cms/page/routing/index.ts",
+    "SiteContextModule <- core-libs/core/src/site-context/index.ts",
+    "ReplenishmentOrderList <- core-libs/core/src/occ/occ-models/occ.models.ts",
+    "AsmCustomer360ActivityComponent <- feature-libs/asm/customer-360/components/sections/index.ts",
+    "Suggestion <- core-libs/core/src/occ/occ-models/occ.models.ts",
+    "VariantValueCategory <- core-libs/core/src/occ/occ-models/occ.models.ts"
+   ]
+  },
+  "all_sources": {
+   "symbols": 283,
+   "using_files": 2127,
+   "found": 2110,
+   "share": 0.992,
+   "symbols_with_every_file": 267,
+   "reported_but_not_in_text_search": 8,
+   "missed_examples": [
+    "OrderWrapperModule <- projects/storefrontapp/src/app/spartacus/features/order/order-feature.module.ts",
+    "StoreCount <- core-libs/core/src/occ/occ-models/occ.models.ts",
+    "OpfActiveConfiguration <- integration-libs/opf/quick-buy/root/model/augmented-opf-quick-buy.model.ts",
+    "OpfTokenisationModule <- projects/storefrontapp/src/app/spartacus/features/opf/opf-feature.module.ts",
+    "PriceRange <- core-libs/core/src/occ/occ-models/occ.models.ts",
+    "ConfigInitializer <- core-libs/core/src/config/config-initializer/index.ts",
+    "ProductReference <- core-libs/core/src/occ/adapters/product/converters/product-reference-normalizer.ts",
+    "ProductReference <- core-libs/core/src/occ/occ-models/occ.models.ts",
+    "B2BApprovalProcess <- core-libs/core/src/occ/occ-models/occ.models.ts",
+    "AddressValidation <- core-libs/core/src/occ/occ-models/occ.models.ts",
+    "I18nModule <- core-libs/core/src/i18n/index.ts",
+    "RoutingResolveBreadcrumbsOptions <- core-libs/core/src/cms/page/routing/index.ts",
+    "SiteContextModule <- core-libs/core/src/site-context/index.ts",
+    "ReplenishmentOrderList <- core-libs/core/src/occ/occ-models/occ.models.ts",
+    "AsmCustomer360ActivityComponent <- feature-libs/asm/customer-360/components/sections/index.ts",
+    "Suggestion <- core-libs/core/src/occ/occ-models/occ.models.ts",
+    "VariantValueCategory <- core-libs/core/src/occ/occ-models/occ.models.ts"
+   ]
+  }
+ },
+ "sources": {
+  "present": "scan",
+  "index_seconds_with_sources": 32.75
+ },
+ "templates": {
+  "components": 542,
+  "template_uses": 604,
+  "listed": 603,
+  "share": 0.9983,
+  "missed_examples": [
+   "<cx-spinner> (SpinnerComponent) in feature-libs/subscription-billing/components/actions-modal/subscription-actions-modal.component.html"
+  ]
+ },
+ "typo": {
+  "names": 300,
+  "first": 0.3833,
+  "top8": 0.71
+ },
+ "answers": {
+  "usages": {
+   "calls": 50,
+   "max_tokens": 1420,
+   "max_ms": 230,
+   "avg_tokens": 514
+  },
+  "show": {
+   "calls": 50,
+   "max_tokens": 1008,
+   "max_ms": 1,
+   "avg_tokens": 300
+  },
+  "find": {
+   "calls": 25,
+   "max_tokens": 1191,
+   "max_ms": 108,
+   "avg_tokens": 532
+  },
+  "trace": {
+   "calls": 25,
+   "max_tokens": 870,
+   "max_ms": 220,
+   "avg_tokens": 156
+  },
+  "map": {
+   "calls": 4,
+   "max_tokens": 869,
+   "max_ms": 138,
+   "avg_tokens": 552
+  }
+ }
+}

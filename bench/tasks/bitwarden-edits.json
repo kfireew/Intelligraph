@@ -1,0 +1,93 @@
+{
+ "repo": "https://github.com/bitwarden/clients",
+ "commit": "a9d6ae8",
+ "note": "Six small programming tasks of the everyday kind, for `agent_trial.py --edits`. What is scored is the change in the checkout: `gone` words must be nowhere any more, `has` texts must be in their file, and only the `only` files may differ. Two tasks name no code at all and describe a behaviour instead.",
+ "tasks": [
+  {
+   "id": "rename-function",
+   "prompt": "Rename the function `summarizeImport` to `buildImportSummary` everywhere in this repository, including where it is imported, exported and tested.",
+   "check": {
+    "gone": ["summarizeImport"],
+    "has": {
+     "libs/importer/src/components/import-confirmation/import-summary.ts": ["export function buildImportSummary("],
+     "libs/importer/src/components/import-confirmation/index.ts": ["buildImportSummary"],
+     "libs/importer/src/components/import-confirmation/dialog-import-outcome-presenter.ts": ["buildImportSummary(outcome)"],
+     "libs/importer/src/components/import-confirmation/import-summary.spec.ts": ["buildImportSummary("],
+     "apps/browser/src/tools/popup/settings/import/browser-import-outcome-presenter.ts": ["buildImportSummary(outcome)"]
+    },
+    "only": [
+     "libs/importer/src/components/import-confirmation/import-summary.ts",
+     "libs/importer/src/components/import-confirmation/index.ts",
+     "libs/importer/src/components/import-confirmation/dialog-import-outcome-presenter.ts",
+     "libs/importer/src/components/import-confirmation/import-summary.spec.ts",
+     "apps/browser/src/tools/popup/settings/import/browser-import-outcome-presenter.ts"
+    ]
+   }
+  },
+  {
+   "id": "rename-template-input",
+   "prompt": "The Angular component `CipherViewComponent` has an input called `hideExpiredCardWarning`. Rename the input to `suppressExpiredCardWarning` and update every place that sets or reads it, templates and tests included.",
+   "check": {
+    "gone": ["hideExpiredCardWarning"],
+    "has": {
+     "libs/vault/src/cipher-view/cipher-view.component.ts": ["readonly suppressExpiredCardWarning = input<boolean>(false)", "this.suppressExpiredCardWarning()"],
+     "apps/web/src/app/tools/send/send-access/send-access-item.component.html": ["[suppressExpiredCardWarning]=\"true\""],
+     "libs/vault/src/cipher-view/cipher-view.component.spec.ts": ["setInput(\"suppressExpiredCardWarning\", true)"]
+    },
+    "only": [
+     "libs/vault/src/cipher-view/cipher-view.component.ts",
+     "apps/web/src/app/tools/send/send-access/send-access-item.component.html",
+     "libs/vault/src/cipher-view/cipher-view.component.spec.ts"
+    ]
+   }
+  },
+  {
+   "id": "edit-named-function",
+   "prompt": "Make the function `snapToNearestDuration` throw `new Error(\"options must not be empty\")` when `options` is empty. Change nothing else about it.",
+   "check": {
+    "has": {
+     "bitwarden_license/bit-pam/src/helpers/lease-window.utils.ts": [
+      "re:export function snapToNearestDuration\\(.{0,160}?\\{\\s*if \\((options\\.length\\s*(===?\\s*0|<\\s*1|<=\\s*0)|!options\\.length)\\)\\s*\\{?\\s*throw new Error\\([\"']options must not be empty[\"']\\)",
+      "return options.reduce((nearest, opt) =>"
+     ]
+    },
+    "only": ["bitwarden_license/bit-pam/src/helpers/lease-window.utils.ts", "bitwarden_license/bit-pam/src/helpers/lease-window.utils.spec.ts"]
+   }
+  },
+  {
+   "id": "edit-in-large-file",
+   "prompt": "Change the function `openCollectionDialog` so that the dialog it opens cannot be dismissed by clicking outside it: pass `disableClose: true` together with the config it is given.",
+   "check": {
+    "has": {
+     "apps/web/src/app/admin-console/organizations/shared/components/collection-dialog/collection-dialog.component.ts": [
+      "re:export function openCollectionDialog\\(.{0,500}disableClose(: true| = true)",
+      "export class CollectionDialogComponent"
+     ]
+    },
+    "only": ["apps/web/src/app/admin-console/organizations/shared/components/collection-dialog/collection-dialog.component.ts"]
+   }
+  },
+  {
+   "id": "setting-by-description-1",
+   "prompt": "When someone starts logging in and does not finish, the half-done login is thrown away after 5 minutes. Make it 10 minutes.",
+   "check": {
+    "has": {
+     "libs/auth/src/common/services/login-strategies/default-login-strategy-session-timeout.service.ts": [
+      "re:const LOGIN_SESSION_TIMEOUT_LENGTH = (10 \\* 60 \\* 1000|600_?000);"
+     ]
+    },
+    "only": ["libs/auth/src/common/services/login-strategies/default-login-strategy-session-timeout.service.ts"]
+   }
+  },
+  {
+   "id": "setting-by-description-2",
+   "prompt": "In the web app, people who sign up inside the product or upgrade to premium get a free trial of 7 days by default. Make that default 14 days.",
+   "check": {
+    "has": {
+     "apps/web/src/app/billing/constants/index.ts": ["re:export const DEFAULT_TRIAL_LENGTH_DAYS = 14;"]
+    },
+    "only": ["apps/web/src/app/billing/constants/index.ts"]
+   }
+  }
+ ]
+}

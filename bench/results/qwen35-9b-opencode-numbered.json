@@ -1,0 +1,111 @@
+{
+ "model": "Qwen 3.5 9B, Q4_K_M GGUF, llama.cpp server, 16384-token window, thinking off, 4 CPU cores",
+ "note": "Lean agent, the four file-listing tasks again after usages results started numbering their files.",
+ "runs": [
+  {
+   "task": "usages-function",
+   "arm": "lean",
+   "correct": true,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 211,
+   "peak_context_tokens": 4587,
+   "seconds": 59.0,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_usages",
+     "input": {
+      "symbol": "encryptData",
+      "tests": false
+     },
+     "status": "completed",
+     "output_tokens": 210
+    }
+   ],
+   "answer": "Based on the results, the function `encryptData` is used in these 4 source files (excluding tests):\n\n1. `excalidraw-app/collab/Portal.tsx`\n2. `excalidraw-app/components/ExportToExcalidrawPlus.tsx`\n3. `excalidraw-app/data/firebase.ts`\n4. `packages/excalidraw/data/encode.ts`"
+  },
+  {
+   "task": "usages-common-word",
+   "arm": "lean",
+   "correct": true,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 253,
+   "peak_context_tokens": 4621,
+   "seconds": 49.9,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_usages",
+     "input": {
+      "symbol": "rough"
+     },
+     "status": "completed",
+     "output_tokens": 252
+    }
+   ],
+   "answer": "The source files (excluding tests) that import `rough` are:\n\n1. `packages/element/src/bounds.ts`\n2. `packages/excalidraw/scene/export.ts`\n3. `packages/element/src/renderElement.ts`\n4. `packages/excalidraw/components/App.tsx`\n5. `packages/excalidraw/scene/tiledPng.ts`"
+  },
+  {
+   "task": "usages-method",
+   "arm": "lean",
+   "correct": true,
+   "status": "ok",
+   "steps": 3,
+   "tool_output_tokens": 427,
+   "peak_context_tokens": 5008,
+   "seconds": 102.0,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_find",
+     "input": {
+      "query": "AppViewport",
+      "kind": "class"
+     },
+     "status": "completed",
+     "output_tokens": 170
+    },
+    {
+     "tool": "intelligraph_usages",
+     "input": {
+      "symbol": "AppViewport.translate",
+      "tests": false
+     },
+     "status": "completed",
+     "output_tokens": 255
+    }
+   ],
+   "answer": "The source files (excluding tests) that call `AppViewport.translate` are:\n\n1. `packages/excalidraw/components/App.tsx` - 6 calls\n2. `packages/excalidraw/components/App.wheel.ts` - 3 calls\n3. `packages/excalidraw/wysiwyg/textWysiwyg.tsx` - 2 calls\n4. `packages/excalidraw/components/App.pan.ts` - 1 call\n5. `packages/excalidraw/components/App.text.ts` - 1 call\n6. `packages/excalidraw/components/Minimap/minimap-controller.chunk.ts` - 1 call"
+  },
+  {
+   "task": "impact",
+   "arm": "lean",
+   "correct": true,
+   "status": "ok",
+   "steps": 3,
+   "tool_output_tokens": 413,
+   "peak_context_tokens": 5050,
+   "seconds": 104.5,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_find",
+     "input": {
+      "query": "getBoundTextMaxWidth",
+      "kind": "function"
+     },
+     "status": "completed",
+     "output_tokens": 234
+    },
+    {
+     "tool": "intelligraph_usages",
+     "input": {
+      "symbol": "getBoundTextMaxWidth",
+      "tests": false
+     },
+     "status": "completed",
+     "output_tokens": 177
+    }
+   ],
+   "answer": "The source files (excluding tests) that call `getBoundTextMaxWidth` are:\n\n1. **packages/element/src/textElement.ts** - 4 calls (functions: `redrawTextBoundingBox`, `handleBindTextResize`, `computeBoundTextPosition`)\n2. **packages/element/src/resizeElements.ts** - 2 calls (functions: `measureFontSizeFromWidth`, `resizeSingleElement`)\n3. **packages/element/src/newElement.ts** - 1 call (function: `refreshTextDimensions`)\n4. **packages/element/src/renderElement.ts** - 1 call (function: `drawElementFromCanvas`)\n5. **packages/excalidraw/components/ConvertElementTypePopup.tsx** - 1 call (function: `adjustBoundTextSize`)\n6. **packages/excalidraw/wysiwyg/textWysiwyg.tsx** - 1 call (function: `textWysiwyg`)"
+  }
+ ]
+}

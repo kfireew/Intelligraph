@@ -1,0 +1,205 @@
+{
+ "model": "Qwen 3.5 9B, Q4_K_M GGUF, llama.cpp server, thinking off, 4 CPU cores",
+ "context_tokens": 8192,
+ "repo": "https://github.com/bitwarden/clients @ a9d6ae8c7e4a",
+ "questions_file": "bench/questions/bitwarden-templates.json",
+ "intelligraph": "2.1.0",
+ "note": "Uses of Angular components in templates; expected answers read from the files with a text search. Before the Angular template source.",
+ "right": 4,
+ "of": 8,
+ "questions": [
+  {
+   "id": "class-importer-controls",
+   "question": "which components use ImportControlsComponent in their template?",
+   "correct": true,
+   "missing": [],
+   "wrong": [],
+   "focus": [
+    "ImportControlsComponent"
+   ],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 53,
+   "evidence_tokens": 644,
+   "prompt_tokens": 875,
+   "completion_tokens": 122,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 85.0,
+   "answer": "The evidence shows that `ImportControlsComponent` is imported in three component files, but it does not show which components use it in their templates. The evidence only lists imports in TypeScript files:\n\n1. `apps/browser/src/tools/popup/settings/import/import-controls-browser.component.ts:26`\n2. `apps/desktop/src/app/tools/import/import-controls-desktop.component.ts:25`\n3. `apps/web/src/app/tools/import/import-controls-web.component.ts:23`\n\nThe evidence does not contain template information to determine which components use `ImportControlsComponent` in their templates."
+  },
+  {
+   "id": "sel-bit-filter-section",
+   "question": "where is <bit-filter-section> used",
+   "correct": false,
+   "missing": [
+    "vault-popup-list-table",
+    "members-v2",
+    "vault-items-table"
+   ],
+   "wrong": [],
+   "focus": [
+    "FilterSelection",
+    "FilterRow"
+   ],
+   "assumed": [
+    "\"filter-section\" was read as FilterSelection"
+   ],
+   "model_read_it": false,
+   "answer_words": 60,
+   "evidence_tokens": 644,
+   "prompt_tokens": 776,
+   "completion_tokens": 143,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 85.7,
+   "answer": "_Note: \"filter-section\" was read as FilterSelection._\n\nThe term `<bit-filter-section>` is not found in the provided evidence. The closest related element is `FilterRow`, which is described as \"The uniform face a `bit-filter-option` and a `bit-filter-section` present to the chip that draws them\" (libs/components/src/filter-menu/filter-tokens.ts:129-137).\n\n`FilterRow` is used in:\n- libs/components/src/filter-menu/filter-menu.component.ts:563\n- libs/components/src/filter-menu/filter-tokens.ts:145\n- libs/components/src/filter-menu/filter-tree.component.ts:379\n- libs/components/src/filter-menu/filter-section.component.ts:32\n\nAlso in the usage list: `libs/components/src/filter-menu/filter-toggle.component.ts:105`."
+  },
+  {
+   "id": "class-sm-subscribe",
+   "question": "who uses SecretsManagerSubscribeComponent",
+   "correct": false,
+   "missing": [
+    "sm-subscribe-standalone"
+   ],
+   "wrong": [],
+   "focus": [
+    "SecretsManagerSubscribeComponent"
+   ],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 36,
+   "evidence_tokens": 457,
+   "prompt_tokens": 639,
+   "completion_tokens": 106,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 67.6,
+   "answer": "SecretsManagerSubscribeComponent is used in two places:\n1. apps/web/src/app/billing/shared/billing-shared.module.ts:44 and apps/web/src/app/billing/shared/billing-shared.module.ts:57\n2. apps/web/src/app/billing/organizations/organization-plans.component.spec.ts:517 (test file)\n\nThe component is referenced in the billing-shared.module.ts file at lines 44 and 57, and used in a test file for organization plans."
+  },
+  {
+   "id": "sel-app-org-badge",
+   "question": "i want to delete app-org-badge, which templates still have it",
+   "correct": false,
+   "missing": [
+    "vault-cipher-row",
+    "vault-collection-row"
+   ],
+   "wrong": [],
+   "focus": [
+    "Badge",
+    "Template",
+    "AccessRequestDialogComponent.badge",
+    "VaultRowLeaseBadgeComponent.badge"
+   ],
+   "assumed": [],
+   "model_read_it": true,
+   "answer_words": 63,
+   "evidence_tokens": 1040,
+   "prompt_tokens": 1154,
+   "completion_tokens": 113,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 136.3,
+   "answer": "The search results show 18+ files containing \"app-org-badge\", but the provided evidence only lists 6 matches. The closest relevant items are `BadgeStatePriority`, `BadgeService`, `BadgeIcon`, `GroupNameBadgeComponent`, `RawBadgeState`, and `CollectionNameBadgeComponent`.\n\nTo find which templates still have `app-org-badge`, you need to search the full 18+ files mentioned in the search results. The evidence shows these components use badge-related types but doesn't explicitly list templates containing `app-org-badge`."
+  },
+  {
+   "id": "class-tools-passphrase-settings",
+   "question": "PassphraseSettingsComponent usages?",
+   "correct": true,
+   "missing": [],
+   "wrong": [],
+   "focus": [
+    "PassphraseSettingsComponent"
+   ],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 19,
+   "evidence_tokens": 513,
+   "prompt_tokens": 649,
+   "completion_tokens": 58,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 51.3,
+   "answer": "PassphraseSettingsComponent is used in two files: `libs/tools/generator/components/src/credential-generator.component.ts:109` and `libs/tools/generator/components/src/password-generator.component.ts:87`.\n\nIt is referenced at those specific lines in both files."
+  },
+  {
+   "id": "sel-bit-truncated-filename",
+   "question": "which templates use bit-truncated-filename",
+   "correct": false,
+   "missing": [
+    "cipher-attachments",
+    "attachments-v2-view"
+   ],
+   "wrong": [],
+   "focus": [
+    "truncateFilename",
+    "Truncated"
+   ],
+   "assumed": [
+    "\"truncated-filename\" was read as truncateFilename"
+   ],
+   "model_read_it": false,
+   "answer_words": 28,
+   "evidence_tokens": 743,
+   "prompt_tokens": 939,
+   "completion_tokens": 97,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 87.1,
+   "answer": "_Note: \"truncated-filename\" was read as truncateFilename._\n\nThe `truncateFilename` function is used in:\n- `libs/vault/src/components/truncated-filename/truncated-filename.component.ts:113`\n- `libs/vault/src/components/truncated-filename/truncated-filename.component.ts:117`\n- `libs/vault/src/components/truncated-filename/truncate-filename.pipe.ts:18`\n\nThese are the only templates/components that use the `truncateFilename` function."
+  },
+  {
+   "id": "sel-vault-tour-callout",
+   "question": "vault-tour-callout is used where",
+   "correct": true,
+   "missing": [],
+   "wrong": [],
+   "focus": [
+    "Vfo1TourCalloutService",
+    "VaultTourCalloutComponent",
+    "Callout",
+    "CoachmarkTour"
+   ],
+   "assumed": [],
+   "model_read_it": true,
+   "answer_words": 29,
+   "evidence_tokens": 1567,
+   "prompt_tokens": 1738,
+   "completion_tokens": 91,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 138.9,
+   "answer": "The `VaultTourCalloutComponent` is used in 4 files, including `apps/desktop/src/app/layout/desktop-side-nav.component.ts:12` and `apps/web/src/app/layouts/web-side-nav.component.ts:31`. It is also referenced in test files like `apps/desktop/src/app/layout/desktop-layout.component.spec.ts:205` and `apps/desktop/src/app/layout/desktop-side-nav.component.spec.ts:59`.\n\nAlso in the usage list: `libs/vault/src/components/vault-tour-callout/vault-tour-callout.component.ts:20`, `libs/vault/src/services/new-experience-dialog.service.ts:30`."
+  },
+  {
+   "id": "class-bit-file-name",
+   "question": "what uses FileNameComponent, need to change its inputs",
+   "correct": true,
+   "missing": [],
+   "wrong": [],
+   "focus": [
+    "FileNameComponent",
+    "InputPasswordFlow"
+   ],
+   "assumed": [],
+   "model_read_it": false,
+   "answer_words": 27,
+   "evidence_tokens": 655,
+   "prompt_tokens": 826,
+   "completion_tokens": 74,
+   "intent": "usages",
+   "notes": [],
+   "error": "",
+   "seconds": 65.9,
+   "answer": "FileNameComponent is used in two files:\n- `libs/components/src/file-upload/file-list.component.ts:28`\n- `libs/components/src/file-upload/file-upload.component.ts:45`\n\nIt accepts a required string input named `name` (line 38) which is processed by `splitFilename` (line 39)."
+  }
+ ]
+}

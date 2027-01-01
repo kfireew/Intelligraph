@@ -1,0 +1,19 @@
+[
+ {"q": "Where is the code for a store employee helping a shopper by acting on their behalf?", "accept": ["feature-libs/asm", "/asm/"]},
+ {"q": "Where can a shopper keep a basket for later and come back to it?", "accept": ["saved-cart"]},
+ {"q": "Where is the list of products a shopper likes and wants to remember?", "accept": ["wish-list"]},
+ {"q": "Where is the page that helps a shopper find the nearest physical shop?", "accept": ["storefinder"]},
+ {"q": "Where is the feature for collecting an online order at a shop instead of having it delivered?", "accept": ["pickup-in-store"]},
+ {"q": "Where can a business buyer add many products at once by typing their codes?", "accept": ["quick-order"]},
+ {"q": "Where does a manager approve or reject purchases made by their staff?", "accept": ["order-approval"]},
+ {"q": "Where is the code that lets a customer build a product from options, with rules about which options go together?", "accept": ["product-configurator"]},
+ {"q": "Where is the code that lets a shopper ask the seller for a special price offer before ordering?", "accept": ["feature-libs/quote"]},
+ {"q": "Where is the code that renders pages on the server before sending them to the browser?", "accept": ["setup/ssr", "/ssr/"]},
+ {"q": "Where do shoppers open a support request and follow its replies?", "accept": ["customer-ticketing"]},
+ {"q": "Where can a shopper enlarge a product picture to see details?", "accept": ["image-zoom"]},
+ {"q": "Where is the code that shows cheaper prices when buying larger quantities?", "accept": ["bulk-pricing"]},
+ {"q": "Where is an order set up to repeat automatically every week or month?", "accept": ["replenishment"]},
+ {"q": "Where can a shopper upload a file with a list of products to fill the basket, or download the basket as a file?", "accept": ["import-export"]},
+ {"q": "Where is the code that adds the library to an existing project with a command and updates projects to new versions?", "accept": ["schematics"]},
+ {"q": "Where does a company manage its departments, budgets and spending limits for its buyers?", "accept": ["organization/administration"]}
+]

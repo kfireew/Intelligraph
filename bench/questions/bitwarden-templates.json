@@ -1,0 +1,160 @@
+{
+ "repo": "https://github.com/bitwarden/clients",
+ "note": "Uses of Angular components in templates. Each component is used in two or three templates and nowhere else; the expected answer is those templates (by file name or by the class that owns the template), read from the files with a text search. Half of the questions name the class, half the selector, as people do.",
+ "questions": [
+  {
+   "id": "class-importer-controls",
+   "question": "which components use ImportControlsComponent in their template?",
+   "must_contain": [
+    [
+     "import-controls-browser",
+     "ImportControlsBrowserComponent"
+    ],
+    [
+     "import-controls-desktop",
+     "ImportControlsDesktopComponent"
+    ],
+    [
+     "import-controls-web",
+     "ImportControlsWebComponent"
+    ]
+   ],
+   "truth": [
+    "apps/browser/src/tools/popup/settings/import/import-controls-browser.component.html",
+    "apps/desktop/src/app/tools/import/import-controls-desktop.component.html",
+    "apps/web/src/app/tools/import/import-controls-web.component.html"
+   ]
+  },
+  {
+   "id": "sel-bit-filter-section",
+   "question": "where is <bit-filter-section> used",
+   "must_contain": [
+    [
+     "vault-popup-list-table",
+     "VaultPopupListTableComponent"
+    ],
+    [
+     "members-v2",
+     "MembersV2Component"
+    ],
+    [
+     "vault-items-table",
+     "VaultItemsTableComponent"
+    ]
+   ],
+   "truth": [
+    "apps/browser/src/vault/popup/components/vault/vault-popup-list-table/vault-popup-list-table.component.html",
+    "apps/web/src/app/admin-console/organizations/members/members-v2/members-v2.component.html",
+    "libs/vault/src/components/vault-items-table/vault-items-table.component.html"
+   ]
+  },
+  {
+   "id": "class-sm-subscribe",
+   "question": "who uses SecretsManagerSubscribeComponent",
+   "must_contain": [
+    [
+     "organization-plans",
+     "OrganizationPlansComponent"
+    ],
+    [
+     "sm-subscribe-standalone",
+     "SecretsManagerSubscribeStandaloneComponent"
+    ]
+   ],
+   "truth": [
+    "apps/web/src/app/billing/organizations/organization-plans.component.html",
+    "apps/web/src/app/billing/organizations/sm-subscribe-standalone.component.html"
+   ]
+  },
+  {
+   "id": "sel-app-org-badge",
+   "question": "i want to delete app-org-badge, which templates still have it",
+   "must_contain": [
+    [
+     "vault-cipher-row",
+     "VaultCipherRowComponent"
+    ],
+    [
+     "vault-collection-row",
+     "VaultCollectionRowComponent"
+    ]
+   ],
+   "truth": [
+    "apps/web/src/app/vault/components/vault-items/vault-cipher-row.component.html",
+    "apps/web/src/app/vault/components/vault-items/vault-collection-row.component.html"
+   ]
+  },
+  {
+   "id": "class-tools-passphrase-settings",
+   "question": "PassphraseSettingsComponent usages?",
+   "must_contain": [
+    [
+     "credential-generator",
+     "CredentialGeneratorComponent"
+    ],
+    [
+     "password-generator",
+     "PasswordGeneratorComponent"
+    ]
+   ],
+   "truth": [
+    "libs/tools/generator/components/src/credential-generator.component.html",
+    "libs/tools/generator/components/src/password-generator.component.html"
+   ]
+  },
+  {
+   "id": "sel-bit-truncated-filename",
+   "question": "which templates use bit-truncated-filename",
+   "must_contain": [
+    [
+     "cipher-attachments",
+     "CipherAttachmentsComponent"
+    ],
+    [
+     "attachments-v2-view",
+     "AttachmentsV2ViewComponent"
+    ]
+   ],
+   "truth": [
+    "libs/vault/src/cipher-form/components/attachments/cipher-attachments.component.html",
+    "libs/vault/src/cipher-view/attachments/attachments-v2-view.component.html"
+   ]
+  },
+  {
+   "id": "sel-vault-tour-callout",
+   "question": "vault-tour-callout is used where",
+   "must_contain": [
+    [
+     "desktop-side-nav",
+     "DesktopSideNavComponent"
+    ],
+    [
+     "web-side-nav",
+     "WebSideNavComponent"
+    ]
+   ],
+   "truth": [
+    "apps/desktop/src/app/layout/desktop-side-nav.component.html",
+    "apps/web/src/app/layouts/web-side-nav.component.html"
+   ]
+  },
+  {
+   "id": "class-bit-file-name",
+   "question": "what uses FileNameComponent, need to change its inputs",
+   "must_contain": [
+    [
+     "file-list",
+     "FileListComponent"
+    ],
+    [
+     "file-upload",
+     "FileUploadComponent"
+    ]
+   ],
+   "truth": [
+    "libs/components/src/file-upload/file-list.component.html",
+    "libs/components/src/file-upload/file-upload.component.html"
+   ]
+  }
+ ]
+}

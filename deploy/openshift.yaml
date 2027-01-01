@@ -1,0 +1,180 @@
+# Intelligraph pod on OpenShift 4 (also works on plain Kubernetes without the Route).
+#
+#   1. Push the image to a registry the cluster can pull from, and put its full name below
+#      (two places are marked REPLACE: the image and the host names).
+#   2. Create the secret ONCE. It is deliberately not in this file: applying the file again
+#      must never replace the key, because stored git tokens are encrypted with it.
+#
+#        oc create secret generic intelligraph-secrets \
+#          --from-literal=secret-key="$(openssl rand -hex 32)" \
+#          --from-literal=llm-token=""
+#
+#   3. oc apply -f deploy/openshift.yaml
+#
+# What is kept: everything the pod knows - projects, their indexes and graphs, conversations,
+# tokens - lives under /app/backend/data, which is the volume claimed at the bottom of this
+# file. Deleting the pod, a new image, or a node failure do not touch it; deleting the claim
+# does. Back up that one directory (and the secret) and you have the whole installation.
+#
+# Keep replicas at 1: the data is one SQLite database on one volume.
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: intelligraph-data
+  labels:
+    app: intelligraph
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi          # an index is roughly 1-3x the size of the source it covers
+  # storageClassName: ...    # leave out to use the cluster's default class
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: intelligraph
+  labels:
+    app: intelligraph
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate           # stop the old pod before starting the new one: one writer on the volume
+  selector:
+    matchLabels:
+      app: intelligraph
+  template:
+    metadata:
+      labels:
+        app: intelligraph
+    spec:
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: intelligraph
+          image: image-registry.openshift-image-registry.svc:5000/REPLACE-namespace/intelligraph:latest   # REPLACE
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 5050
+              protocol: TCP
+          env:
+            # ── Core ──
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: intelligraph-secrets
+                  key: secret-key
+            - name: INTELLIGRAPH_REQUIRE_SSO
+              value: "true"
+            # ── Network (closed) ──
+            - name: INTELLIGRAPH_NETWORK_MODE
+              value: "closed"
+            - name: LLM_SSL_VERIFY
+              value: "false"
+            - name: INTELLIGRAPH_GIT_SSL_VERIFY
+              value: "false"
+            - name: LLM_ALLOWED_HOSTS
+              value: "llm.internal.example"                                  # REPLACE
+            # ── LLM ──
+            - name: INTELLIGRAPH_LLM_URL
+              value: "https://llm.internal.example/v1/chat/completions"      # REPLACE
+            - name: INTELLIGRAPH_LLM_MODEL
+              value: "Qwen/Qwen3.6-27B-FP8"
+            - name: INTELLIGRAPH_LLM_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: intelligraph-secrets
+                  key: llm-token
+            - name: INTELLIGRAPH_LLM_TIMEOUT
+              value: "120"
+            # The model's context window in tokens; evidence and answers are sized from it.
+            - name: INTELLIGRAPH_CONTEXT
+              value: "8192"
+            # Optional: JSON merged into every model request. For thinking models on vLLM this
+            # turns reasoning off, which makes answers faster and stops empty replies:
+            # - name: INTELLIGRAPH_LLM_EXTRA_BODY
+            #   value: '{"chat_template_kwargs": {"enable_thinking": false}}'
+            # ── Site URL (the Route's address) ──
+            - name: INTELLIGRAPH_SITE_URL
+              value: "https://intelligraph.apps.your-cluster.domain"         # REPLACE
+            # ── SSO / OIDC (PKCE - no client secret needed) ──
+            - name: SSO_ISSUER
+              value: "https://sso.your-domain.com/auth/realms/your-realm"    # REPLACE
+            - name: SSO_CLIENT_ID
+              value: "intelligraph"
+            # ── Performance ──
+            - name: GRAPHIFY_MAX_WORKERS
+              value: "4"
+            - name: CRG_PARSE_WORKERS
+              value: "4"
+            - name: INTELLIGRAPH_VIZ_NODE_LIMIT
+              value: "5000"
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "4"
+              memory: 4Gi        # building the graphs of a large repository is what needs the memory
+          volumeMounts:
+            - name: data
+              mountPath: /app/backend/data
+          readinessProbe:
+            httpGet:
+              path: /status
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /status
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: intelligraph-data
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: intelligraph
+  labels:
+    app: intelligraph
+spec:
+  selector:
+    app: intelligraph
+  ports:
+    - name: http
+      port: 5050
+      targetPort: http
+      protocol: TCP
+
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: intelligraph
+  labels:
+    app: intelligraph
+  annotations:
+    # The router drops a connection that is silent for 30 seconds by default. Chat and
+    # documentation requests send a line every few seconds while the model works, so they
+    # survive that; this is headroom for cloning and pulling large repositories.
+    haproxy.router.openshift.io/timeout: 5m
+spec:
+  to:
+    kind: Service
+    name: intelligraph
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

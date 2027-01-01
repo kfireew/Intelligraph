@@ -1,0 +1,1248 @@
+[
+ {
+  "n": 1,
+  "files": 331,
+  "rule_name": "importer / components / importers",
+  "model_name": "Importer Core and Configuration",
+  "model_does": "This part lets users bring data from different sources into the app by defining how each format is read and handled.",
+  "folders": [
+   "libs/importer/src/importers/*",
+   "libs/importer/src/importers/keeper",
+   "libs/importer/src/components/import-controls",
+   "apps/desktop/src/app/tools",
+   "libs/importer/src/components/*",
+   "libs/importer/src/services",
+   "libs/importer/src/components/keeper",
+   "libs/importer/src/components/onepassword"
+  ],
+  "key_names": [
+   "ImportResult",
+   "Importer",
+   "BaseImporter",
+   "ImportType",
+   "UpgradeImportType",
+   "ImportOption"
+  ]
+ },
+ {
+  "n": 2,
+  "files": 270,
+  "rule_name": "management / key / admin",
+  "model_name": "Core Security and Management Utilities",
+  "model_does": "This part helps users securely manage encryption keys, organize their accounts, and communicate messages safely within the application.",
+  "folders": [
+   "libs/admin-console",
+   "libs/key-management-ui",
+   "libs/legacy-crypto",
+   "libs/eslint",
+   "libs/pricing",
+   "libs/organization-invite-link",
+   "libs/automation-driver",
+   "libs/key-management"
+  ],
+  "key_names": [
+   "I18nPipe",
+   "LogService",
+   "AutomationCapability",
+   "EncString",
+   "SymmetricCryptoKey",
+   "PerfTrackGroup"
+  ]
+ },
+ {
+  "n": 3,
+  "files": 264,
+  "rule_name": "vault / components / cipher",
+  "model_name": "Vault Navigation and Scope Manager",
+  "model_does": "It helps users quickly find and switch between different parts of their secure storage while managing bulk actions and notifications.",
+  "folders": [
+   "libs/vault/src/components/*",
+   "libs/vault/src/cipher-view",
+   "apps/web/src/app/vault/individual-vault",
+   "libs/vault/src/services",
+   "apps/desktop/src/vault",
+   "libs/vault/src/tokens",
+   "libs/vault/src/*",
+   "libs/vault/src/routing"
+  ],
+  "key_names": [
+   "VaultScopeType",
+   "VaultScope",
+   "vaultScopeCommands",
+   "VaultOrganizationUserNotificationsComponent",
+   "CopyCipherFieldDirective",
+   "VaultNavService"
+  ]
+ },
+ {
+  "n": 4,
+  "files": 244,
+  "rule_name": "license / bitwarden / bit",
+  "model_name": "Secrets Manager Backend Services",
+  "model_does": "This part lets users securely store, manage, and access their organization's secrets through organized projects and service accounts.",
+  "folders": [
+   "bitwarden_license/bit-cli/src/secrets-manager",
+   "bitwarden_license/bit-web/src/app/secrets-manager/service-accounts",
+   "bitwarden_license/bit-web/src/app/secrets-manager/shared",
+   "bitwarden_license/bit-sm/src/shared",
+   "bitwarden_license/bit-web/src/app/secrets-manager/projects",
+   "bitwarden_license/bit-sm/src/models",
+   "bitwarden_license/bit-web/src/app/secrets-manager/secrets",
+   "bitwarden_license/bit-sm/src/settings"
+  ],
+  "key_names": [
+   "SmOrganization",
+   "smErrorResponse",
+   "SecretService",
+   "ProjectService",
+   "ServiceAccountService",
+   "smNotFoundResponse"
+  ]
+ },
+ {
+  "n": 5,
+  "files": 221,
+  "rule_name": "browser / autofill / lifecycle",
+  "model_name": "Autofill Core Logic",
+  "model_does": "It scans web pages to find forms and automatically fills in your saved personal details like names and addresses.",
+  "folders": [
+   "apps/browser/src/autofill/lifecycle",
+   "apps/browser/src/autofill/services",
+   "apps/browser/src/autofill/orchestration",
+   "apps/browser/src/autofill/fido2",
+   "apps/browser/src/autofill/overlay",
+   "apps/browser/src/autofill/content/*",
+   "apps/browser/src/autofill/*",
+   "apps/browser/src/autofill/background"
+  ],
+  "key_names": [
+   "AutofillPageDetails",
+   "AutofillField",
+   "FillResult",
+   "FillCipherPolicy",
+   "sendExtensionMessage",
+   "FillRequestKind"
+  ]
+ },
+ {
+  "n": 6,
+  "files": 211,
+  "rule_name": "bit / bitwarden / license",
+  "model_name": "Bitwarden PAM Access Management",
+  "model_does": "This part lets organizations securely manage who can access specific vaults and automatically revokes access when permissions change.",
+  "folders": [
+   "bitwarden_license/bit-pam",
+   "bitwarden_license/bit-pam-components",
+   "bitwarden_license/bit-web/src/app/pam/access-requests",
+   "bitwarden_license/bit-web/src/app/pam/*",
+   "bitwarden_license/bit-browser",
+   "bitwarden_license/bit-web/src/app/pam/access-rules",
+   "bitwarden_license/bit-web/src/app/pam/approvals",
+   "bitwarden_license/bit-web/src/app/pam/access-audit"
+  ],
+  "key_names": [
+   "AccessRefreshService",
+   "AccessBadgeTickerService",
+   "TimestampPipe",
+   "AccessRequestSdkService",
+   "AccessBadgeState",
+   "BannerCardHeaderComponent"
+  ]
+ },
+ {
+  "n": 7,
+  "files": 207,
+  "rule_name": "billing / web / organizations",
+  "model_name": "Billing Management Module",
+  "model_does": "This part handles all billing tasks for both organizations and individuals, including setting up payment methods, managing trial periods, and generating invoices.",
+  "folders": [
+   "apps/web/src/app/billing/organizations",
+   "apps/web/src/app/billing/individual",
+   "apps/web/src/app/billing/shared",
+   "apps/web/src/app/billing/payment",
+   "apps/web/src/app/billing/*",
+   "apps/web/src/app/billing/trial-initiation",
+   "apps/web/src/app/billing/services",
+   "libs/common/src/billing/enums"
+  ],
+  "key_names": [
+   "EnterPaymentMethodComponent",
+   "BitwardenSubscriber",
+   "SubscriberBillingClient",
+   "EnterBillingAddressComponent",
+   "BillingAddress",
+   "MaskedPaymentMethod"
+  ]
+ },
+ {
+  "n": 8,
+  "files": 205,
+  "rule_name": "importers / importer / data",
+  "model_name": "Password Importer Data Models",
+  "model_does": "This part lets users bring their passwords from other apps into the vault by defining how to read and show different password file formats.",
+  "folders": [
+   "libs/importer/src/importers/spec-data/*",
+   "libs/importer/src/importers/lastpass",
+   "libs/importer/src/importers/spec-data/onepassword-1pux",
+   "libs/importer/src/importers/spec-data/password-depot-xml",
+   "libs/common/src/vault/models/view",
+   "libs/importer/src/importers/spec-data/psono-json",
+   "libs/importer/src/importers/spec-data/enpass-csv",
+   "libs/importer/src/importers/onepassword"
+  ],
+  "key_names": [
+   "ExportData",
+   "CardView",
+   "CipherView",
+   "ItemView",
+   "IdentityView",
+   "SecureNoteView"
+  ]
+ },
+ {
+  "n": 9,
+  "files": 201,
+  "rule_name": "license / bitwarden / bit",
+  "model_name": "Access Intelligence Reports and Security Tasks",
+  "model_does": "This part helps users see how secure their applications are and guides them through important security steps.",
+  "folders": [
+   "bitwarden_license/bit-common/src/dirt/reports",
+   "bitwarden_license/bit-common/src/dirt/access-intelligence",
+   "bitwarden_license/bit-web/src/app/dirt/access-intelligence/v2",
+   "bitwarden_license/bit-web/src/app/dirt/access-intelligence/activity",
+   "bitwarden_license/bit-web/src/app/dirt/access-intelligence/*",
+   "bitwarden_license/bit-web/src/app/dirt/access-intelligence/shared",
+   "bitwarden_license/bit-web/src/app/*",
+   "libs/common/src/vault/tasks"
+  ],
+  "key_names": [
+   "ReportLoadingComponent",
+   "ApplicationHealthReportDetail",
+   "OrganizationReportSummary",
+   "SecurityTaskStatus",
+   "AccessIntelligenceCoachmarkComponent",
+   "SecurityTask"
+  ]
+ },
+ {
+  "n": 10,
+  "files": 187,
+  "rule_name": "web / console / organizations",
+  "model_name": "Organization Member Management Tools",
+  "model_does": "This part lets admins view, edit, and assign access rights to people within their organization.",
+  "folders": [
+   "apps/web/src/app/admin-console/organizations/members/components",
+   "apps/web/src/app/admin-console/organizations/collections",
+   "apps/web/src/app/admin-console/organizations/manage",
+   "apps/web/src/app/admin-console/organizations/shared",
+   "apps/web/src/app/admin-console/organizations/members/services",
+   "apps/web/src/app/admin-console/organizations/core",
+   "apps/web/src/app/admin-console/organizations/*",
+   "bitwarden_license/bit-web/src/app/dirt/reports"
+  ],
+  "key_names": [
+   "AvatarIdPipe",
+   "OrganizationUserView",
+   "GroupApiService",
+   "AccessItemType",
+   "AccessItemValue",
+   "AccessItemView"
+  ]
+ },
+ {
+  "n": 11,
+  "files": 185,
+  "rule_name": "components / desktop / accounts",
+  "model_name": "Desktop Account Navigation UI Kit",
+  "model_does": "This part provides the buttons, icons, and menus that let users easily move around their account settings and pinned vault items.",
+  "folders": [
+   "libs/components/src/*",
+   "apps/desktop/src/app/accounts",
+   "libs/components/src/navigation",
+   "apps/desktop/src/app/layout",
+   "libs/vault/src/components/vault-pinned-nav"
+  ],
+  "key_names": [
+   "IconComponent",
+   "BitIconButtonComponent",
+   "SettingDeclaration",
+   "TypographyDirective",
+   "SideNavService",
+   "IconButtonModule"
+  ]
+ },
+ {
+  "n": 12,
+  "files": 176,
+  "rule_name": "browser / popup / tools",
+  "model_name": "Browser Popup Interface and Account Manager",
+  "model_does": "This part builds the pop-up window users see to manage their accounts, switch profiles, and confirm data imports.",
+  "folders": [
+   "apps/browser/src/tools",
+   "apps/browser/src/autofill/popup",
+   "apps/browser/src/auth",
+   "apps/browser/src/platform/popup",
+   "apps/browser/src/popup",
+   "apps/browser/src/vault/popup/settings"
+  ],
+  "key_names": [
+   "PopupPageComponent",
+   "PopupHeaderComponent",
+   "PopOutComponent",
+   "PopupFooterComponent",
+   "CurrentAccountComponent",
+   "AccountSwitcherService"
+  ]
+ },
+ {
+  "n": 13,
+  "files": 168,
+  "rule_name": "auth / angular / models",
+  "model_name": "Master Password and Auth Data Models",
+  "model_does": "This part defines the data structures needed to securely log in and unlock your vault with a master password.",
+  "folders": [
+   "libs/auth/src/angular",
+   "libs/common/src/auth/models",
+   "libs/auth/src/common",
+   "libs/angular/src/auth/password-management",
+   "libs/common/src/key-management/master-password",
+   "libs/common/src/auth/password-prelogin"
+  ],
+  "key_names": [
+   "MasterPasswordAuthenticationData",
+   "InternalMasterPasswordServiceAbstraction",
+   "ForceSetPasswordReason",
+   "MasterPasswordUnlockData",
+   "TokenTwoFactorRequest",
+   "AuthResult"
+  ]
+ },
+ {
+  "n": 14,
+  "files": 164,
+  "rule_name": "tools / send / web",
+  "model_name": "Send Management and Access Control",
+  "model_does": "This part lets users create, configure, and securely access special send messages while handling the necessary authentication and decryption behind the scenes.",
+  "folders": [
+   "libs/tools/send",
+   "apps/web/src/app/tools",
+   "libs/common/src/tools/send",
+   "libs/common/src/auth/send-access"
+  ],
+  "key_names": [
+   "SendView",
+   "SendType",
+   "AuthType",
+   "Send",
+   "SendPolicyService",
+   "SendFormService"
+  ]
+ },
+ {
+  "n": 15,
+  "files": 155,
+  "rule_name": "desktop / platform / main",
+  "model_name": "Desktop Client Core",
+  "model_does": "This part builds and manages the main desktop application window, handles system updates, and controls how the app behaves on different operating systems.",
+  "folders": [
+   "apps/desktop/src/platform",
+   "apps/desktop/src/main",
+   "apps/desktop/src/models",
+   "apps/desktop/src/key-management",
+   "apps/desktop/src/auth",
+   "apps/desktop/native-messaging-test-runner",
+   "apps/desktop/scripts",
+   "apps/desktop/src/services"
+  ],
+  "key_names": [
+   "WindowMain",
+   "isMacAppStore",
+   "isDev",
+   "IMenubarMenu",
+   "SafeShell",
+   "DesktopSettingsService"
+  ]
+ },
+ {
+  "n": 16,
+  "files": 154,
+  "rule_name": "web / auth / core",
+  "model_name": "Web Authentication and Recovery Tools",
+  "model_does": "This part helps users securely log in with biometrics and recover their accounts if they get locked out.",
+  "folders": [
+   "apps/web/src/app/auth/core",
+   "apps/web/src/app/key-management",
+   "apps/web/src/app/layouts",
+   "apps/web/src/app/auth/*",
+   "apps/web/src/app/auth/settings/security",
+   "apps/web/src/app/auth/settings/webauthn-login-settings",
+   "apps/web/src/app/core",
+   "apps/web/src/app/platform"
+  ],
+  "key_names": [
+   "RouterService",
+   "RecoveryWorkingData",
+   "LogRecorder",
+   "RecoveryStep",
+   "WebHeaderComponent",
+   "UserVerificationComponent"
+  ]
+ },
+ {
+  "n": 17,
+  "files": 148,
+  "rule_name": "tools / generator / core",
+  "model_name": "Credential Generator Core",
+  "model_does": "This part creates secure login usernames and passwords for different types of accounts.",
+  "folders": [
+   "libs/tools/generator/components",
+   "libs/tools/generator/extensions",
+   "libs/tools/generator/core/src/types",
+   "libs/tools/generator/core/src/policies",
+   "libs/tools/generator/core/src/metadata",
+   "libs/tools/generator/core/src/strategies",
+   "libs/tools/generator/core/src/data",
+   "libs/tools/generator/core/src/*"
+  ],
+  "key_names": [
+   "CredentialAlgorithm",
+   "CredentialType",
+   "Type",
+   "SemanticLogger",
+   "CredentialGeneratorService",
+   "Profile"
+  ]
+ },
+ {
+  "n": 18,
+  "files": 146,
+  "rule_name": "admin / console / web",
+  "model_name": "Admin Console Policy Management",
+  "model_does": "This part lets administrators view, edit, and save security rules for their organizations directly from the web interface.",
+  "folders": [
+   "libs/common/src/admin-console/models",
+   "apps/web/src/app/admin-console/organizations/policies",
+   "bitwarden_license/bit-web/src/app/admin-console",
+   "libs/common/src/admin-console/services",
+   "libs/common/src/admin-console/abstractions",
+   "libs/common/src/admin-console/enums"
+  ],
+  "key_names": [
+   "BasePolicyEditDefinition",
+   "PolicyCategory",
+   "Organization",
+   "BasePolicyEditComponent",
+   "SimpleTogglePolicyComponent",
+   "PolicyService"
+  ]
+ },
+ {
+  "n": 19,
+  "files": 136,
+  "rule_name": "dirt / browser / auth",
+  "model_name": "Vault Health and Risk Analysis Module",
+  "model_does": "It scans your saved logins to check their security strength and generates a clear report showing which accounts are at risk.",
+  "folders": [
+   "libs/common/src/dirt",
+   "apps/browser/src/dirt",
+   "libs/common/src/auth/*",
+   "libs/common/src/platform/*",
+   "libs/common/src/autofill",
+   "libs/common/src/vault/*",
+   "libs/common/src/types"
+  ],
+  "key_names": [
+   "EventType",
+   "CipherHealthView",
+   "RiskCategory",
+   "VaultHealthReportStatus",
+   "VaultHealthReportView",
+   "HealthScanErrorComponent"
+  ]
+ },
+ {
+  "n": 20,
+  "files": 135,
+  "rule_name": "svg / svgs / assets",
+  "model_name": "Password Manager Card and Importer UI",
+  "model_does": "This part lets users visually browse and select password managers to import their saved data.",
+  "folders": [
+   "libs/assets/src/svg/svgs",
+   "libs/components/src/card",
+   "libs/importer/src/components/import-source-select"
+  ],
+  "key_names": [
+   "BaseCardDirective",
+   "CardContentComponent",
+   "SegmentedCardComponent",
+   "PICKER_FEATURED_PASSWORD_MANAGER_ORDER",
+   "ImportSourceSelectComponent",
+   "SearchFolder"
+  ]
+ },
+ {
+  "n": 21,
+  "files": 129,
+  "rule_name": "platform / services / abstractions",
+  "model_name": "Common Platform Services and Abstractions",
+  "model_does": "This part provides shared tools and rules that help the app understand where it runs and manage its basic settings.",
+  "folders": [
+   "libs/common/src/platform/services",
+   "libs/common/src/platform/abstractions",
+   "libs/common/src/platform/misc",
+   "libs/common/src/platform/server-notifications",
+   "apps/browser/src/platform/ipc",
+   "libs/common/src/platform/ipc",
+   "libs/common/src/platform/enums"
+  ],
+  "key_names": [
+   "Utils",
+   "SdkLoadService",
+   "ConfigService",
+   "PlatformUtilsService",
+   "EnvironmentService",
+   "Region"
+  ]
+ },
+ {
+  "n": 22,
+  "files": 125,
+  "rule_name": "vault / models / services",
+  "model_name": "Vault Core Data Layer",
+  "model_does": "This part safely stores and organizes your passwords and sensitive information so they are ready to use whenever you need them.",
+  "folders": [
+   "libs/common/src/vault/services",
+   "libs/common/src/vault/models/domain",
+   "libs/common/src/vault/models/data",
+   "libs/common/src/vault/abstractions",
+   "libs/common/src/vault/models/api",
+   "libs/common/src/vault/utils",
+   "libs/common/src/vault/notifications",
+   "libs/common/src/vault/models/request"
+  ],
+  "key_names": [
+   "Domain",
+   "Cipher",
+   "conditionalEncString",
+   "encStringFrom",
+   "CipherData",
+   "FolderData"
+  ]
+ },
+ {
+  "n": 23,
+  "files": 119,
+  "rule_name": "angular / auth / vault",
+  "model_name": "Angular UI Components and Services",
+  "model_does": "This part builds the visual interface and logic that displays user notifications, premium features, and billing information within the application.",
+  "folders": [
+   "libs/angular/src/auth/*",
+   "libs/angular/src/vault",
+   "libs/angular/src/*",
+   "libs/angular/src/billing",
+   "libs/angular/src/platform",
+   "libs/angular/src/directives",
+   "libs/angular/src/key-management"
+  ],
+  "key_names": [
+   "NudgeType",
+   "NudgeStatus",
+   "DefaultSingleNudgeService",
+   "JslibModule",
+   "SingleNudgeService",
+   "ViewCacheService"
+  ]
+ },
+ {
+  "n": 24,
+  "files": 111,
+  "rule_name": "form / cipher / vault",
+  "model_name": "Desktop Autofill and Security Form Module",
+  "model_does": "This part helps users securely log in and fill out forms on their computer by managing password ciphers and handling security keys.",
+  "folders": [
+   "libs/vault/src/cipher-form",
+   "apps/desktop/src/autofill",
+   "libs/common/src/desktop-native"
+  ],
+  "key_names": [
+   "CipherFormContainer",
+   "Fido2ModalHeaderComponent",
+   "CipherFormConfig",
+   "Fido2ModalPageComponent",
+   "AutotypeFeatureFlagState",
+   "DesktopFido2UserInterfaceService"
+  ]
+ },
+ {
+  "n": 25,
+  "files": 107,
+  "rule_name": "auth / invite / organization",
+  "model_name": "Shared Auth and Invite Logic",
+  "model_does": "It handles user logins, manages device security, and processes both public and direct organization invitations.",
+  "folders": [
+   "libs/common/src/auth/services",
+   "libs/common/src/auth/organization-invite",
+   "libs/common/src/auth/abstractions",
+   "libs/angular/src/auth/registration",
+   "libs/angular/src/auth/device-management",
+   "libs/angular/src/auth/organization-invite",
+   "apps/web/src/app/auth/organization-invite",
+   "libs/common/src/auth/deep-link-redirect"
+  ],
+  "key_names": [
+   "AccountService",
+   "OpenOrganizationInvite",
+   "DirectOrganizationInvite",
+   "OpenOrgInviteLinkData",
+   "OrganizationInviteService",
+   "DeviceResponse"
+  ]
+ },
+ {
+  "n": 26,
+  "files": 103,
+  "rule_name": "license / bitwarden / web",
+  "model_name": "Provider Management and Billing",
+  "model_does": "This part handles connecting to external service providers, managing user accounts, and processing billing for the organization.",
+  "folders": [
+   "bitwarden_license/bit-web/src/app/providers",
+   "libs/common/src/provider",
+   "bitwarden_license/bit-web/src/app/billing",
+   "libs/common/src/*",
+   "bitwarden_license/bit-web/src/app/dirt/*"
+  ],
+  "key_names": [
+   "ApiService",
+   "Provider",
+   "ProviderApiServiceAbstraction",
+   "ProviderUserType",
+   "ProviderService",
+   "ProviderUserStatusType"
+  ]
+ },
+ {
+  "n": 27,
+  "files": 102,
+  "rule_name": "browser / content / components",
+  "model_name": "Autofill UI Component Library",
+  "model_does": "Provides reusable visual building blocks and design rules to create consistent browser autofill interfaces for users.",
+  "folders": [
+   "apps/browser/src/autofill/content/components/lit-stories",
+   "apps/browser/src/autofill/content/components/icons",
+   "apps/browser/src/autofill/content/components/*",
+   "apps/browser/src/autofill/content/components/notification",
+   "apps/browser/src/autofill/content/components/inline-menu",
+   "apps/browser/src/autofill/content/components/cipher",
+   "apps/browser/src/autofill/content/components/buttons"
+  ],
+  "key_names": [
+   "themes",
+   "spacing",
+   "IconProps",
+   "ruleNames",
+   "buildIconColorRule",
+   "typography"
+  ]
+ },
+ {
+  "n": 28,
+  "files": 96,
+  "rule_name": "vault / browser / popup",
+  "model_name": "Browser Popup Vault Features",
+  "model_does": "This part helps users manage their saved passwords and guides them through new features with helpful on-screen tips.",
+  "folders": [
+   "apps/browser/src/vault/popup/components",
+   "apps/browser/src/vault/popup/services",
+   "libs/vault/src/components/carousel",
+   "apps/browser/src/vault/popup/*",
+   "libs/vault/src/components/coachmark"
+  ],
+  "key_names": [
+   "VaultPopupListTableFiltersService",
+   "VaultPopupAutofillService",
+   "VaultPopupItemsService",
+   "CoachmarkStep",
+   "CoachmarkService",
+   "CoachmarkComponent"
+  ]
+ },
+ {
+  "n": 29,
+  "files": 94,
+  "rule_name": "cli / tools / platform",
+  "model_name": "Command Line Interface Core",
+  "model_does": "This part builds the main command-line tool that lets users interact with the software's vault and send messages.",
+  "folders": [
+   "apps/cli/src/tools",
+   "apps/cli/src/platform",
+   "apps/cli/src/*",
+   "apps/cli/src/commands",
+   "apps/cli/src/vault",
+   "apps/cli/src/models",
+   "apps/cli/src/admin-console",
+   "apps/cli/src/key-management"
+  ],
+  "key_names": [
+   "Response",
+   "CliUtils",
+   "BaseResponse",
+   "MessageResponse",
+   "SendResponse",
+   "CliRestrictedItemTypesService"
+  ]
+ },
+ {
+  "n": 30,
+  "files": 93,
+  "rule_name": "tools / core / generator",
+  "model_name": "Core Integration Engine",
+  "model_does": "It connects third-party vendors to the app by managing their settings, context, and extension details.",
+  "folders": [
+   "libs/common/src/tools/extension",
+   "libs/tools/generator/core/src/engine",
+   "libs/common/src/tools/*",
+   "libs/common/src/tools/state",
+   "libs/common/src/tools/integration",
+   "libs/tools/generator/core/src/integration",
+   "libs/common/src/tools/cryptography"
+  ],
+  "key_names": [
+   "IntegrationRequest",
+   "VendorId",
+   "ApiSettings",
+   "Vendor",
+   "ForwarderContext",
+   "ExtensionMetadata"
+  ]
+ },
+ {
+  "n": 31,
+  "files": 92,
+  "rule_name": "migrations / state",
+  "model_name": "State Migration Manager",
+  "model_does": "It safely updates old user data to match new software versions without losing information.",
+  "folders": [
+   "libs/state/src/state-migrations/migrations",
+   "libs/state/src/state-migrations/*"
+  ],
+  "key_names": [
+   "MigrationHelper",
+   "Migrator",
+   "KeyDefinitionLike",
+   "IRREVERSIBLE",
+   "StateDefinitionLike",
+   "Direction"
+  ]
+ },
+ {
+  "n": 32,
+  "files": 87,
+  "rule_name": "state / core / internal",
+  "model_name": "User State and Storage Core",
+  "model_does": "It manages how user data is organized, stored, and retrieved across the application.",
+  "folders": [
+   "libs/*",
+   "libs/state-internal",
+   "libs/state/src/core",
+   "libs/storage-core"
+  ],
+  "key_names": [
+   "UserId",
+   "UserKeyDefinition",
+   "KeyDefinition",
+   "StorageService",
+   "DeriveDefinition",
+   "GlobalState"
+  ]
+ },
+ {
+  "n": 33,
+  "files": 84,
+  "rule_name": "browser / platform / services",
+  "model_name": "Browser Platform Services",
+  "model_does": "This part connects the browser to the app by handling events, managing icons, and providing core tools for the background and offscreen features.",
+  "folders": [
+   "apps/browser/src/platform/services",
+   "apps/browser/src/platform/*",
+   "apps/browser/src/*",
+   "apps/browser/src/vault/*",
+   "apps/browser/src/platform/browser",
+   "apps/browser/src/platform/badge",
+   "apps/browser/src/platform/storage"
+  ],
+  "key_names": [
+   "BrowserApi",
+   "fromChromeEvent",
+   "BrowserPlatformUtilsService",
+   "OffscreenDocumentService",
+   "BadgeIcon",
+   "devFlagEnabled"
+  ]
+ },
+ {
+  "n": 34,
+  "files": 84,
+  "rule_name": "auth / factor / two",
+  "model_name": "Two-Factor Authentication Manager",
+  "model_does": "This part lets users securely add, remove, and manage their different login verification methods like phone apps, email, and security keys.",
+  "folders": [
+   "libs/common/src/auth/two-factor",
+   "apps/web/src/app/auth/settings/two-factor",
+   "libs/common/src/auth/enums",
+   "libs/common/src/auth/account-switcher",
+   "libs/angular/src/auth/components"
+  ],
+  "key_names": [
+   "TwoFactorProviderType",
+   "TwoFactorService",
+   "TwoFactorAuthenticatorResponse",
+   "TwoFactorDuoResponse",
+   "TwoFactorEmailResponse",
+   "TwoFactorWebAuthnResponse"
+  ]
+ },
+ {
+  "n": 35,
+  "files": 81,
+  "rule_name": "components / menu / chips",
+  "model_name": "Core UI Component Library",
+  "model_does": "Provides reusable building blocks like menus, chips, and tabs to help users interact with the application quickly and consistently.",
+  "folders": [
+   "libs/components/src/chips",
+   "libs/components/src/filter-menu",
+   "libs/components/src/tabs",
+   "libs/components/src/menu",
+   "libs/components/src/overflow-list",
+   "libs/components/src/bulk-actions-bar",
+   "libs/components/src/breadcrumbs"
+  ],
+  "key_names": [
+   "OverflowItemDirective",
+   "OverflowTriggerDirective",
+   "OverflowListDirective",
+   "MenuComponent",
+   "MenuTriggerForDirective",
+   "ChipContentComponent"
+  ]
+ },
+ {
+  "n": 36,
+  "files": 80,
+  "rule_name": "models / export / tools",
+  "model_name": "Bitwarden Vault Export Tools",
+  "model_does": "This part helps users safely download and organize their password manager data into a specific file format.",
+  "folders": [
+   "libs/common/src/models",
+   "libs/tools/export-vault-core",
+   "libs/tools/export-vault-ui",
+   "libs/importer/src/importers/bitwarden"
+  ],
+  "key_names": [
+   "safeGetString",
+   "BaseResponse",
+   "CipherWithIdExport",
+   "FolderWithIdExport",
+   "CollectionWithIdExport",
+   "ExportFormat"
+  ]
+ },
+ {
+  "n": 37,
+  "files": 79,
+  "rule_name": "components / dialog / shared",
+  "model_name": "Core UI Component Library",
+  "model_does": "Provides ready-to-use building blocks like dialogs and toasts to help users interact with the app smoothly.",
+  "folders": [
+   "libs/components/src/dialog",
+   "libs/components/src/shared",
+   "libs/components/src/toast",
+   "libs/components/src/item",
+   "libs/components/src/a11y",
+   "libs/components/src/stepper",
+   "libs/components/src/select",
+   "libs/components/src/tooltip"
+  ],
+  "key_names": [
+   "DialogFooterDirective",
+   "DialogTitleContainerDirective",
+   "DialogRef",
+   "DialogCloseDirective",
+   "SimpleDialogComponent",
+   "IconDirective"
+  ]
+ },
+ {
+  "n": 38,
+  "files": 75,
+  "rule_name": "license / pam / bitwarden",
+  "model_name": "Credential Rotation Management",
+  "model_does": "This part lets admins securely rotate passwords for connected systems while showing loading states and error details.",
+  "folders": [
+   "bitwarden_license/bit-web/src/app/pam/rotation/*",
+   "bitwarden_license/bit-web/src/app/pam/rotation/managed-credentials",
+   "bitwarden_license/bit-web/src/app/pam/rotation/target-systems",
+   "bitwarden_license/bit-web/src/app/pam/rotation/access-connectors",
+   "libs/components/src/skeleton"
+  ],
+  "key_names": [
+   "RotationLoadErrorComponent",
+   "RotationLoadingAnnouncerComponent",
+   "SkeletonComponent",
+   "TargetSystemMethod",
+   "RotationSdkService",
+   "TargetSystemsService"
+  ]
+ },
+ {
+  "n": 39,
+  "files": 68,
+  "rule_name": "web / auth / access",
+  "model_name": "Emergency Access Management Module",
+  "model_does": "This part lets users securely grant or manage temporary access to their accounts for trusted people during emergencies.",
+  "folders": [
+   "apps/web/src/app/*",
+   "apps/web/src/app/auth/emergency-access",
+   "apps/web/src/app/auth/settings/emergency-access",
+   "apps/web/src/connectors",
+   "apps/web/src/app/auth/sso",
+   "apps/web/src/*"
+  ],
+  "key_names": [
+   "SharedModule",
+   "EmergencyAccessType",
+   "EmergencyAccessService",
+   "getQsParam",
+   "EmergencyAccessStatusType",
+   "GranteeEmergencyAccess"
+  ]
+ },
+ {
+  "n": 40,
+  "files": 68,
+  "rule_name": "web / dirt / vault",
+  "model_name": "Admin Console Cipher and Event Reporting",
+  "model_does": "This part helps administrators manage encryption settings and view detailed logs of user actions within the organization.",
+  "folders": [
+   "apps/web/src/app/dirt",
+   "apps/web/src/app/vault/*",
+   "libs/components/src/toggle-group"
+  ],
+  "key_names": [
+   "AdminConsoleCipherFormConfigService",
+   "ToggleGroupComponent",
+   "ToggleComponent",
+   "CipherReportComponent",
+   "EventService",
+   "ReportVariant"
+  ]
+ },
+ {
+  "n": 41,
+  "files": 65,
+  "rule_name": "license / bitwarden / bit",
+  "model_name": "Organization Integration Management",
+  "model_does": "This part lets users connect and manage external tools like secrets managers directly within their organization settings.",
+  "folders": [
+   "bitwarden_license/bit-web/src/app/dirt/organization-integrations",
+   "bitwarden_license/bit-common/src/dirt/organization-integrations",
+   "libs/common/src/enums",
+   "bitwarden_license/bit-web/src/app/secrets-manager/integrations"
+  ],
+  "key_names": [
+   "IntegrationType",
+   "IntegrationStateService",
+   "OrganizationIntegrationServiceName",
+   "Integration",
+   "IntegrationGridComponent",
+   "FilterIntegrationsPipe"
+  ]
+ },
+ {
+  "n": 42,
+  "files": 60,
+  "rule_name": "components / table / utils",
+  "model_name": "Table Building Tools",
+  "model_does": "This part gives developers ready-made pieces to create, sort, and submit data tables quickly.",
+  "folders": [
+   "libs/components/src/table",
+   "libs/components/src/utils",
+   "libs/components/src/async-actions"
+  ],
+  "key_names": [
+   "BitTableV2Component",
+   "SortFn",
+   "SortDirection",
+   "BitColumnComponent",
+   "TableRowRange",
+   "BitSubmitDirective"
+  ]
+ },
+ {
+  "n": 43,
+  "files": 59,
+  "rule_name": "billing / models / abstractions",
+  "model_name": "Billing Data and Logic Layer",
+  "model_does": "It handles all the rules and data needed to manage customer subscriptions and invoices.",
+  "folders": [
+   "libs/common/src/billing/models",
+   "libs/common/src/billing/abstractions",
+   "libs/common/src/billing/services"
+  ],
+  "key_names": [
+   "BillingInvoiceResponse",
+   "BillingTransactionResponse",
+   "BillingApiServiceAbstraction",
+   "PlanResponse",
+   "OrganizationBillingMetadataResponse",
+   "PremiumCheckoutPending"
+  ]
+ },
+ {
+  "n": 44,
+  "files": 56,
+  "rule_name": "key / management / browser",
+  "model_name": "Key Management Vault Timeout System",
+  "model_does": "It automatically locks and unlocks your secure vault to keep your keys safe while allowing convenient access when needed.",
+  "folders": [
+   "libs/common/src/key-management/*",
+   "apps/browser/src/key-management",
+   "libs/unlock",
+   "libs/common/src/key-management/vault-timeout"
+  ],
+  "key_names": [
+   "VaultTimeoutSettingsService",
+   "VaultTimeout",
+   "VaultTimeoutAction",
+   "VaultTimeoutStringType",
+   "LockSource",
+   "AutoUnlockService"
+  ]
+ },
+ {
+  "n": 45,
+  "files": 53,
+  "rule_name": "vault / web / components",
+  "model_name": "Web Vault Browser Interaction Layer",
+  "model_does": "This part lets users open vaults in their web browser, manage collections, and see special access badges directly on the page.",
+  "folders": [
+   "apps/web/src/app/vault/components",
+   "libs/common/src/vault/enums",
+   "apps/web/src/app/vault/services"
+  ],
+  "key_names": [
+   "ManuallyOpenExtensionComponent",
+   "VaultItemEvent",
+   "WebBrowserInteractionService",
+   "ExtensionPageUrls",
+   "AssignCollectionsWebComponent",
+   "VAULT_ROW_LEASE_BADGE"
+  ]
+ },
+ {
+  "n": 46,
+  "files": 42,
+  "rule_name": "components / popover / stories",
+  "model_name": "Popover UI Components and Demo",
+  "model_does": "This part builds reusable pop-up windows and provides a demo page to help users see how they work.",
+  "folders": [
+   "libs/components/src/popover",
+   "libs/components/src/stories",
+   "libs/components/src/layout"
+  ],
+  "key_names": [
+   "PopoverComponent",
+   "KitchenSinkSharedModule",
+   "PopoverAnchorForDirective",
+   "PopoverBaseComponent",
+   "PopoverTriggerForDirective",
+   "PopoverRef"
+  ]
+ },
+ {
+  "n": 47,
+  "files": 38,
+  "rule_name": "key / management / connector",
+  "model_name": "Key Management and SSO Provisioning Tools",
+  "model_does": "This part helps users securely store encryption keys and automatically set up new team members through single sign-on.",
+  "folders": [
+   "libs/common/src/key-management/key-connector",
+   "libs/common/src/auth/sso-jit-provision-finish",
+   "libs/common/src/key-management/sends",
+   "libs/common/src/key-management/encrypted-migrator",
+   "libs/common/src/key-management/keys"
+  ],
+  "key_names": [
+   "MigrationRequirement",
+   "EncryptedMigration",
+   "RotateableKeySet",
+   "SsoJitProvisionFinishService",
+   "SetKeyConnectorKeyRequest",
+   "KeyConnectorDomainConfirmation"
+  ]
+ },
+ {
+  "n": 48,
+  "files": 28,
+  "rule_name": "share / tools / desktop",
+  "model_name": "Shared Unlock and Link Management",
+  "model_does": "This part lets users securely share vault items and manage the unlock process with other devices.",
+  "folders": [
+   "libs/tools/share",
+   "apps/desktop/src/app/services",
+   "libs/common/src/key-management/shared-unlock"
+  ],
+  "key_names": [
+   "ShareLinkService",
+   "SharedUnlockSettingsService",
+   "SharedUnlockPeerService",
+   "ShareItemPresenter",
+   "ShareItemFormComponent",
+   "ShareItemService"
+  ]
+ },
+ {
+  "n": 49,
+  "files": 24,
+  "rule_name": "desktop / guards / auth",
+  "model_name": "Desktop App Security Guards",
+  "model_does": "These rules check your login status and vault lock state to decide which pages you can see.",
+  "folders": [
+   "libs/angular/src/auth/guards",
+   "apps/desktop/src/app/*",
+   "bitwarden_license/bit-desktop"
+  ],
+  "key_names": [
+   "AppComponent",
+   "AppRoutingModule",
+   "OssModule",
+   "authGuard",
+   "unauthGuardFn",
+   "activeAuthGuard"
+  ]
+ },
+ {
+  "n": 50,
+  "files": 23,
+  "rule_name": "components / layout / landing",
+  "model_name": "Landing Page Layout Builder",
+  "model_does": "It lets users easily customize how their landing pages look by adjusting settings like padding, text alignment, and content width.",
+  "folders": [
+   "libs/components/src/landing-layout",
+   "libs/components/src/anon-layout"
+  ],
+  "key_names": [
+   "AnonLayoutWrapperData",
+   "ANON_LAYOUT_DEFAULTS",
+   "LandingContentMaxWidthType",
+   "ContentVerticalPaddingType",
+   "FooterVerticalPaddingType",
+   "HeroTextAlignmentType"
+  ]
+ },
+ {
+  "n": 51,
+  "files": 23,
+  "rule_name": "components / field / form",
+  "model_name": "Form and File Upload Building Blocks",
+  "model_does": "This part gives developers ready-made pieces to create input forms and file upload areas without writing code from scratch.",
+  "folders": [
+   "libs/components/src/form-field",
+   "libs/components/src/file-upload"
+  ],
+  "key_names": [
+   "BitFormFieldComponent",
+   "BitPrefixDirective",
+   "FileNameComponent",
+   "BitCustomInputDirective",
+   "BitFormFieldControlDirective",
+   "BitErrorComponent"
+  ]
+ },
+ {
+  "n": 52,
+  "files": 20,
+  "rule_name": "desktop / browser / cli",
+  "model_name": "The main application tools for desktop, browser, and command line",
+  "model_does": "This part gives users different ways to run and control the software on their computers.",
+  "folders": [
+   "apps/desktop/*",
+   "apps/browser/*",
+   "apps/cli/*"
+  ],
+  "key_names": []
+ },
+ {
+  "n": 53,
+  "files": 20,
+  "rule_name": "web / settings / account",
+  "model_name": "User Account Settings and Avatar Management",
+  "model_does": "This part lets users customize their profile picture and manage their account security settings like email and active sessions.",
+  "folders": [
+   "apps/web/src/app/auth/settings/account",
+   "libs/components/src/avatar"
+  ],
+  "key_names": [
+   "AvatarDefaultColors",
+   "AvatarComponent",
+   "DangerZoneComponent",
+   "ChangeEmailComponent",
+   "DeauthorizeSessionsComponent",
+   "AvatarColor"
+  ]
+ },
+ {
+  "n": 54,
+  "files": 20,
+  "rule_name": "components / form / control",
+  "model_name": "Form Control Building Blocks",
+  "model_does": "This part gives developers ready-made pieces to create interactive form elements like radio buttons and labels for users.",
+  "folders": [
+   "libs/components/src/form-control",
+   "libs/components/src/radio-button"
+  ],
+  "key_names": [
+   "FormControlGroupComponent",
+   "BitHintDirective",
+   "RadioInputComponent",
+   "BitLabelComponent",
+   "FormControlComponent",
+   "FormControlCardComponent"
+  ]
+ },
+ {
+  "n": 55,
+  "files": 17,
+  "rule_name": "console / license / admin",
+  "model_name": "Admin Console Authentication Manager",
+  "model_does": "This part lets administrators view, approve, or deny pending user login requests to keep their organization secure.",
+  "folders": [
+   "bitwarden_license/bit-common/src/admin-console",
+   "bitwarden_license/bit-cli/src/admin-console"
+  ],
+  "key_names": [
+   "OrganizationAuthRequestService",
+   "PendingAuthRequestView",
+   "PendingAuthRequestWithFingerprintView",
+   "ApproveAllCommand",
+   "ApproveCommand",
+   "DenyAllCommand"
+  ]
+ },
+ {
+  "n": 56,
+  "files": 14,
+  "rule_name": "scripts",
+  "model_name": "Legacy Name Migration Helper",
+  "model_does": "It automatically updates old design names to new ones and handles multiple design variations so your team can switch tools without breaking links.",
+  "folders": [
+   "scripts"
+  ],
+  "key_names": [
+   "nightlyToolchain",
+   "BWI_TO_FIGMA",
+   "checkNoBinstall",
+   "FIGMA_VARIANTS",
+   "stableToolchain"
+  ]
+ }
+]

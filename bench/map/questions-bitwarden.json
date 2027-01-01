@@ -1,0 +1,19 @@
+[
+ {"q": "Where is the code that brings in logins exported from another password manager?", "accept": ["libs/importer"]},
+ {"q": "Which part of the browser extension fills usernames and passwords into web pages?", "accept": ["apps/browser/src/autofill"]},
+ {"q": "Where is the feature for sharing some text or a file with someone through a link that expires?", "accept": ["tools/send", "send-ui", "/send/"]},
+ {"q": "Where is unlocking the desktop app with a fingerprint implemented?", "accept": ["biometric"]},
+ {"q": "Where is the code that makes up random strong passwords and passphrases?", "accept": ["tools/generator", "generator"]},
+ {"q": "Which code produces the reports about passwords that were leaked or are too weak?", "accept": ["dirt/reports", "exposed-passwords", "breach-report", "weak-passwords", "password-health", "risk-insights"]},
+ {"q": "Where is the code that upgrades saved settings when a new version changes how they are stored?", "accept": ["state-migrations", "migrat"]},
+ {"q": "Where is the sign-in command of the terminal program?", "accept": ["apps/cli/src/auth"]},
+ {"q": "Where are the screens for the second step of signing in, like a code from an authenticator app?", "accept": ["two-factor"]},
+ {"q": "Which part lets a company manage its members, groups and their access?", "accept": ["admin-console"]},
+ {"q": "Where are plans, invoices and payments handled?", "accept": ["billing"]},
+ {"q": "Where are the reusable buttons, dialogs and tables that all the apps share?", "accept": ["libs/components"]},
+ {"q": "Where is the product for storing API keys and other secrets for machines?", "accept": ["secrets-manager", "bit-sm"]},
+ {"q": "Where is the code that locks the app again after it has not been used for a while?", "accept": ["vault-timeout"]},
+ {"q": "Where does the app keep the data on my device up to date with the server?", "accept": ["platform/sync", "server-notifications", "sync.service", "/sync/"]},
+ {"q": "Where is signing in to websites with a passkey or security key supported in the browser extension?", "accept": ["fido2", "webauthn"]},
+ {"q": "Where is the feature that lets a trusted person get into my account if something happens to me?", "accept": ["emergency-access"]}
+]

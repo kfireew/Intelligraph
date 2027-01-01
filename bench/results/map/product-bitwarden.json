@@ -1,0 +1,418 @@
+{
+ "model": "Qwen 3.5 9B, Q4_K_M, llama.cpp on 4 CPU cores, thinking off, context set to 8192",
+ "intelligraph": "2.3.0",
+ "repository": "bitwarden",
+ "questions_file": "bench/map/questions-bitwarden.json",
+ "note": "The chat as shipped, one run. Hand grading as in the experiment (bench/results/map/bitwarden.json): an answer counts when it sends the reader to the right place. The answers were made before the rule for the added line was narrowed to 'only when the answer names none of the picked folders'; the line was then re-applied to the stored answers by that rule, which needs no model. Seconds were measured while other work used the same cores.",
+ "right_by_hand": 10,
+ "of": 17,
+ "stated_by_the_model": 10,
+ "named_as_the_closest_thing": 0,
+ "only_in_the_added_line": 0,
+ "right_automatic": 13,
+ "questions_that_got_the_area_step": 11,
+ "right_place_in_the_evidence": 15,
+ "model_calls_avg": 2.2,
+ "prompt_tokens_avg": 2777,
+ "questions": [
+  {
+   "q": "Where is the code that brings in logins exported from another password manager?",
+   "accept": [
+    "libs/importer"
+   ],
+   "answer": "The code for exporting logins is located in `libs/common/src/models/export/login.export.ts`, which defines the `LoginExport` class used to structure login data for export. This class includes methods like `toView` and `toDomain` to convert login data into view or domain models.\n\nThe relevant code is:\n```typescript\nexport class LoginExport {\n  static template(): LoginExport {\n    const req = new LoginExport();\n    req.uris = [];\n    req.username = '';\n    req.password = '';\n    req.totp = '';\n    req.httpAuthenticationEnabled = false;\n    req.fido2Credentials = [];\n    return req;\n  }\n  toView(): LoginView {\n    const view = new LoginView();\n    view.uris = this.uris;\n    view.username = this.username;\n    view.password = this.password;\n    view.totp = this.totp;\n    view.httpAuthenticationEnabled = this.httpAuthenticationEnabled;\n    view.fido2Credentials = this.fido2Credentials;\n    return view;\n  }\n  toDomain(): Login {\n    const domain = new Login();\n    domain.uris = this.uris;\n    domain.username = this.username;\n    domain.password = this.password;\n    domain.totp = this.totp;\n    domain.httpAuthenticationEnabled = this.httpAuthenticationEnabled;\n    domain.fido2Credentials = this.fido2Credentials;\n    return domain;\n  }\n  constructor() {\n    this.uris = [];\n    this.username = '';\n    this.password = '';\n    this.totp = '';\n    this.httpAuthenticationEnabled = false;\n    this.fido2Credentials = [];\n  }\n  props: uris, username, password, totp, httpAuthenticationEnabled, fido2Credentials\n}\n```",
+   "areas_picked": [
+    "importer / importers / data",
+    "vault / cipher / components",
+    "models / core / export"
+   ],
+   "picked_folders": [
+    "libs/importer/src/importers/spec-data",
+    "libs/vault/src/components",
+    "libs/common/src/models"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": false,
+   "right_by_hand": false,
+   "how": "not there",
+   "hand_note": "answers about exporting; the importer was among the picked parts but the answer named another of them",
+   "model_calls": 2,
+   "prompt_tokens": 2992,
+   "completion_tokens": 404,
+   "seconds": 179.2
+  },
+  {
+   "q": "Which part of the browser extension fills usernames and passwords into web pages?",
+   "accept": [
+    "apps/browser/src/autofill"
+   ],
+   "answer": "The part of the browser extension that fills usernames and passwords into web pages is the **Autofill** component, specifically the **AutofillOrchestrator** which abstracts the fill logic via the `fillCipher` method at `apps/browser/src/autofill/orchestration/abstractions.ts:66`.\n\nThe **Autofill** folders contain the core logic:\n- `apps/browser/src/autofill/lifecycle`\n- `apps/browser/src/autofill/services`\n- `apps/browser/src/autofill/orchestration`\n\nThe **Overlay** component handles user interactions for filling generated passwords:\n- `apps/browser/src/autofill/overlay/inline-menu/pages/list/autofill-inline-menu-list.ts` contains `handleFillGeneratedPasswordClick` and `handleFillGeneratedPasswordKeyUp`.",
+   "areas_picked": [
+    "autofill / browser / lifecycle",
+    "autofill / browser / components",
+    "browser / popup / vault"
+   ],
+   "picked_folders": [
+    "apps/browser/src/autofill",
+    "apps/browser/src/autofill/content/components",
+    "apps/browser/src/vault/popup"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 3,
+   "prompt_tokens": 4433,
+   "completion_tokens": 223,
+   "seconds": 174.5
+  },
+  {
+   "q": "Where is the feature for sharing some text or a file with someone through a link that expires?",
+   "accept": [
+    "tools/send",
+    "send-ui",
+    "/send/"
+   ],
+   "answer": "The feature for sharing text or files via an expiring link is implemented in the `ShareLink` interface located at `libs/tools/share/src/services/share-link.service.ts:49-56`. This interface defines the structure for active share links, including an `expiresAt` field and a `oneTimeShare` flag. The expiration logic is handled by the `expired` getter in `libs/common/src/tools/send/models/view/send.view.ts:78-83`, which checks if the `expirationDate` is in the past.",
+   "areas_picked": [],
+   "picked_folders": [],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 2,
+   "prompt_tokens": 1317,
+   "completion_tokens": 131,
+   "seconds": 67.4
+  },
+  {
+   "q": "Where is unlocking the desktop app with a fingerprint implemented?",
+   "accept": [
+    "biometric"
+   ],
+   "answer": "Unlocking the desktop app with a fingerprint is implemented in the `unlockWithDesktop` method of `BackgroundBrowserBiometricsService` at `apps/browser/src/key-management/biometrics/background-browser-biometrics.service.ts:114-135`. This method communicates with the desktop app via IPC to retrieve and validate the user's biometric key.\n\nThe implementation details are:\n- It calls `ipcRequestUnlockBiometrics` to get the user key from the desktop app.\n- It validates the key using `this.keyService().validateUserKey`.\n- It is invoked by `BackgroundBrowserBiometricsService.unlockWithBiometricsForUser` at line 92.\n\nThe underlying desktop native implementation is found in `apps/desktop/desktop_native/napi/src/biometrics.rs:62-72`, where the `unlock` function handles the actual biometric system interaction.",
+   "areas_picked": [],
+   "picked_folders": [],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": false,
+   "how": "not there",
+   "hand_note": "the browser extension's side of unlocking through the desktop app, not the desktop app's own code (as in the experiment)",
+   "model_calls": 2,
+   "prompt_tokens": 1452,
+   "completion_tokens": 202,
+   "seconds": 88.7
+  },
+  {
+   "q": "Where is the code that makes up random strong passwords and passphrases?",
+   "accept": [
+    "tools/generator",
+    "generator"
+   ],
+   "answer": "The code for generating random strong passwords and passphrases is located in the `libs/tools/generator/core/src/strategies` folder. Specifically, `PasswordGeneratorStrategy` handles passwords and `PassphraseGeneratorStrategy` handles passphrases.\n\n- **Passwords**: `libs/tools/generator/core/src/strategies/password-generator-strategy.ts` (line 20)\n- **Passphrases**: `libs/tools/generator/core/src/strategies/passphrase-generator-strategy.ts` (line 22)\n- **Random character utility**: `apps/browser/src/autofill/utils/index.ts` (line 28)\n\nWhere to look, picked from the map of the repository: `libs/common/src/vault`, `libs/common/src/models`, `libs/importer/src/importers`.",
+   "areas_picked": [
+    "vault / models / services",
+    "models / core / export",
+    "importer / importers / components"
+   ],
+   "picked_folders": [
+    "libs/common/src/vault",
+    "libs/common/src/models",
+    "libs/importer/src/importers"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 3,
+   "prompt_tokens": 4361,
+   "completion_tokens": 170,
+   "seconds": 155.1
+  },
+  {
+   "q": "Which code produces the reports about passwords that were leaked or are too weak?",
+   "accept": [
+    "dirt/reports",
+    "exposed-passwords",
+    "breach-report",
+    "weak-passwords",
+    "password-health",
+    "risk-insights"
+   ],
+   "answer": "The code that produces reports about leaked or weak passwords is primarily the `WeakPasswordsReportComponent` class located at `apps/web/src/app/dirt/reports/pages/weak-passwords-report.component.ts:36-242`. This component uses the `PasswordHealthService.auditPasswordLeaks$` method (found at `bitwarden_license/bit-common/src/dirt/reports/risk-insights/services/domain/password-health.service.ts:27-43`) to identify exposed passwords, which in turn calls `AuditService.passwordLeaked` to check for leaks.",
+   "areas_picked": [
+    "bit / bitwarden / license",
+    "bit / bitwarden / integrations",
+    "models / core / export"
+   ],
+   "picked_folders": [
+    "bitwarden_license/bit-cli/src/secrets-manager",
+    "bitwarden_license/bit-web/src/app/dirt/organization-integrations",
+    "libs/common/src/models"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 3,
+   "prompt_tokens": 4371,
+   "completion_tokens": 156,
+   "seconds": 151.1
+  },
+  {
+   "q": "Where is the code that upgrades saved settings when a new version changes how they are stored?",
+   "accept": [
+    "state-migrations",
+    "migrat"
+   ],
+   "answer": "_Note: \"saved settings\" was read as CatchallSettingsComponent.saveSettings._\n\nThe code that handles saving settings is located in `libs/tools/generator/components/src/catchall-settings.component.ts`, specifically within the `CatchallSettingsComponent` class. The `saveSettings` property is a `Subject<string>` initialized at line 104, and it is used in the `save` method at line 106 to emit the site data via `this.saveSettings.next(site)`.",
+   "areas_picked": [],
+   "picked_folders": [],
+   "right_place_in_the_evidence": false,
+   "right_automatic": false,
+   "right_by_hand": false,
+   "how": "not there",
+   "hand_note": "\"saved settings\" was read as a method saveSettings, so the parts of the repository were not asked for",
+   "model_calls": 2,
+   "prompt_tokens": 1235,
+   "completion_tokens": 107,
+   "seconds": 56.0
+  },
+  {
+   "q": "Where is the sign-in command of the terminal program?",
+   "accept": [
+    "apps/cli/src/auth"
+   ],
+   "answer": "The sign-in command is located in `apps/cli/src/auth/commands/login.command.ts` at line 55, as referenced by the `Program` class in `apps/cli/src/program.ts`.\n\nThe closest evidence points to the `LoginCommand` usage within the `Program` class registration logic.",
+   "areas_picked": [
+    "cli / tools / platform",
+    "state / core / internal",
+    "admin / console / key"
+   ],
+   "picked_folders": [
+    "apps/cli/src/tools",
+    "libs",
+    "libs/admin-console"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 2,
+   "prompt_tokens": 2685,
+   "completion_tokens": 73,
+   "seconds": 81.8
+  },
+  {
+   "q": "Where are the screens for the second step of signing in, like a code from an authenticator app?",
+   "accept": [
+    "two-factor"
+   ],
+   "answer": "The screens for the second step of signing in, such as entering a code from an authenticator app, are located in the `TwoFactorSetupAuthenticatorComponent` class at `apps/web/src/app/auth/settings/two-factor/two-factor-setup-authenticator.component.ts:78-287`. This component handles the logic for processing the response from the authenticator app, including methods like `processGetResponse` and `applyAuthenticatorDetails`.",
+   "areas_picked": [
+    "auth / factor / two",
+    "web / auth / core",
+    "web / auth / access"
+   ],
+   "picked_folders": [
+    "libs/common/src/auth/two-factor",
+    "apps/web/src/app/auth/core",
+    "apps/web/src/app"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": false,
+   "how": "not there",
+   "hand_note": "the screen that sets two-step login up, not the screens shown while signing in (as in the experiment)",
+   "model_calls": 3,
+   "prompt_tokens": 4090,
+   "completion_tokens": 130,
+   "seconds": 126.2
+  },
+  {
+   "q": "Which part lets a company manage its members, groups and their access?",
+   "accept": [
+    "admin-console"
+   ],
+   "answer": "The part that lets a company manage its members, groups, and their access is the admin console, specifically the organization management section. This is evidenced by the `GroupAddDialogComponent` which manages member access items for groups within the organization management flow.\n\nThe relevant code path is:\n- `apps/web/src/app/admin-console/organizations/manage/group-add-edit/group-add-dialog.component.ts:55-59` where `members$` is defined to fetch member access items.\n- The flow includes `loadOrganizationUser`, `readonlyGroupDetails$`, and `mapCollectionToAccessItemView` for managing access.",
+   "areas_picked": [],
+   "picked_folders": [],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 2,
+   "prompt_tokens": 2105,
+   "completion_tokens": 154,
+   "seconds": 84.5
+  },
+  {
+   "q": "Where are plans, invoices and payments handled?",
+   "accept": [
+    "billing"
+   ],
+   "answer": "Plans, invoices, and payments are handled in the `@bitwarden/billing` package located at `libs/billing`.\n\nThe repository structure lists `@bitwarden/billing (libs/billing)` among the key packages, indicating this is the dedicated module for billing-related functionality.",
+   "areas_picked": [],
+   "picked_folders": [],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 2,
+   "prompt_tokens": 1624,
+   "completion_tokens": 86,
+   "seconds": 61.0
+  },
+  {
+   "q": "Where are the reusable buttons, dialogs and tables that all the apps share?",
+   "accept": [
+    "libs/components"
+   ],
+   "answer": "_Note: \"apps share\" was read as AppShare._\n\nThe reusable buttons, dialogs, and tables are located in the `libs/components` directory, specifically within `libs/components/src/navigation`, `libs/components/src/dialog`, and `libs/components/src/table`.\n\n- **Buttons**: Found in `libs/components/src/navigation` (e.g., `BitIconButtonComponent`) and `libs/components/src/dialog` (e.g., `BitFormButtonDirective`).\n- **Dialogs**: Located in `libs/components/src/dialog` (e.g., `DialogTitleContainerDirective`, `DialogFooterDirective`).\n- **Tables**: Located in `libs/components/src/table` (e.g., `BitTableV2Component`, `BitColumnComponent`).",
+   "areas_picked": [
+    "components / navigation / layout",
+    "components / dialog / utils",
+    "components / table"
+   ],
+   "picked_folders": [
+    "libs/components/src",
+    "libs/components/src/dialog",
+    "libs/components/src/table"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 2,
+   "prompt_tokens": 2779,
+   "completion_tokens": 147,
+   "seconds": 105.3
+  },
+  {
+   "q": "Where is the product for storing API keys and other secrets for machines?",
+   "accept": [
+    "secrets-manager",
+    "bit-sm"
+   ],
+   "answer": "The repository does not contain a specific product named for storing API keys and secrets for machines, but it includes a `SmAccessPolicyStore` class in `bitwarden_license/bit-cli/src/secrets-manager/access/sm-access-policies.ts:241` that manages access policies for machine accounts and secrets. Additionally, the `key-management` folders in `apps/web/src/app/key-management` and `apps/browser/src/key-management` handle key management logic.",
+   "areas_picked": [
+    "bit / bitwarden / license",
+    "web / dirt / key",
+    "key / management / browser"
+   ],
+   "picked_folders": [
+    "bitwarden_license/bit-common/src/dirt/reports",
+    "apps/web/src/app/dirt",
+    "libs/common/src/key-management"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": false,
+   "how": "not there",
+   "hand_note": "says there is no such product, then names a class of it: not counted, by the experiment's rule",
+   "model_calls": 2,
+   "prompt_tokens": 3115,
+   "completion_tokens": 104,
+   "seconds": 105.6
+  },
+  {
+   "q": "Where is the code that locks the app again after it has not been used for a while?",
+   "accept": [
+    "vault-timeout"
+   ],
+   "answer": "The code that locks the app after inactivity is located in `apps/web/src/app/app.component.ts` at line 31, where the constant `IdleTimeout` is defined.\n\nThe relevant code is:\n```typescript\nconst IdleTimeout = 60000 * 10; // 10 minutes\n```\n\nThis constant is used at line 301 in the same file to trigger the locking behavior. The `Lock` icon component found in `apps/browser/src/autofill/content/components/icons/lock.ts` is a visual element used in autofill contexts and is not responsible for the app locking logic.",
+   "areas_picked": [],
+   "picked_folders": [],
+   "right_place_in_the_evidence": false,
+   "right_automatic": false,
+   "right_by_hand": false,
+   "how": "not there",
+   "hand_note": "a constant for the idle time, not the code that locks",
+   "model_calls": 2,
+   "prompt_tokens": 1631,
+   "completion_tokens": 154,
+   "seconds": 80.0
+  },
+  {
+   "q": "Where does the app keep the data on my device up to date with the server?",
+   "accept": [
+    "platform/sync",
+    "server-notifications",
+    "sync.service",
+    "/sync/"
+   ],
+   "answer": "The provided evidence does not contain specific code showing where the app keeps data on the device to stay up to date with the server. The closest relevant information is the `Server` class in `apps/desktop/desktop_native/core/src/ipc/server.rs:54-60`, which defines an IPC server for client connections, and the `StorageService` key mentioned in the `state` folder map, which likely handles data persistence.\n\nWhere to look, picked from the map of the repository: `libs`, `libs/state/src/state-migrations`, `libs/common/src/platform/services`.",
+   "areas_picked": [
+    "state / core / internal",
+    "migrations / state",
+    "platform / services / abstractions"
+   ],
+   "picked_folders": [
+    "libs",
+    "libs/state/src/state-migrations",
+    "libs/common/src/platform/services"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": false,
+   "right_by_hand": false,
+   "how": "not there",
+   "hand_note": "no answer; the picked parts were not the right ones",
+   "model_calls": 2,
+   "prompt_tokens": 2830,
+   "completion_tokens": 98,
+   "seconds": 96.1
+  },
+  {
+   "q": "Where is signing in to websites with a passkey or security key supported in the browser extension?",
+   "accept": [
+    "fido2",
+    "webauthn"
+   ],
+   "answer": "_Note: \"security key\" was read as AuthWebRouteSegment.SecurityKeys._\n\nThe browser extension supports signing in with passkeys via the FIDO2 autofill service located in `apps/browser/src/autofill/fido2`. Security keys are referenced as a route segment in `AuthWebRouteSegment.SecurityKeys` within `apps/web/src/app/auth/constants/auth-web-route.constant.ts:16`.\n\nThe relevant folders are:\n- `apps/browser/src/autofill/fido2`\n- `apps/browser/src/autofill/lifecycle`\n- `apps/browser/src/autofill/services`\n- `apps/browser/src/autofill/orchestration`\n- `apps/browser/src/autofill/overlay`",
+   "areas_picked": [
+    "autofill / browser / lifecycle",
+    "browser / popup / vault",
+    "browser / popup / tools"
+   ],
+   "picked_folders": [
+    "apps/browser/src/autofill",
+    "apps/browser/src/vault/popup",
+    "apps/browser/src/tools"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 2,
+   "prompt_tokens": 2900,
+   "completion_tokens": 148,
+   "seconds": 108.1
+  },
+  {
+   "q": "Where is the feature that lets a trusted person get into my account if something happens to me?",
+   "accept": [
+    "emergency-access"
+   ],
+   "answer": "The feature is located in the `AccountRecoveryTrustComponent` class, which handles trust for account recovery. It is defined at `libs/key-management-ui/src/trust/account-recovery-trust.component.ts:62`.\n\nThe relevant folders containing this feature are:\n- `apps/web/src/app/auth/emergency-access`\n- `apps/web/src/app/auth/settings/emergency-access`\n- `libs/key-management-ui/src/trust`",
+   "areas_picked": [
+    "web / auth / access",
+    "bit / bitwarden / integrations",
+    "dirt / browser / auth"
+   ],
+   "picked_folders": [
+    "apps/web/src/app",
+    "bitwarden_license/bit-web/src/app/dirt/organization-integrations",
+    "apps/browser/src/dirt"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "hand_note": "names a wrong class first, then the right folders",
+   "model_calls": 2,
+   "prompt_tokens": 3288,
+   "completion_tokens": 102,
+   "seconds": 106.0
+  }
+ ]
+}

@@ -1,0 +1,156 @@
+@import "tailwindcss";
+
+/* ── Palette ─────────────────────────────────────────────────────────────
+   Every colour in the UI comes from these variables. Dark is the default;
+   <html data-theme="light"> switches the set (see hooks/useTheme.js). */
+:root {
+  color-scheme: dark;
+  --bg: #0e1013;
+  --panel: #14161a;
+  --raised: #1b1e24;
+  --hover: #22262d;
+  --border: #272b32;
+  --border-strong: #3a404a;
+  --fg: #e7e9ec;
+  --muted: #a0a7b1;
+  --subtle: #808893;
+  --accent: #3568d4;
+  --accent-hover: #4175e0;
+  --accent-text: #7aa7ff;
+  --accent-soft: rgba(86, 136, 240, 0.14);
+  --on-accent: #ffffff;
+  --ok: #4cc38a;
+  --ok-soft: rgba(76, 195, 138, 0.13);
+  --warn: #e0a440;
+  --warn-soft: rgba(224, 164, 64, 0.13);
+  --danger: #f0716b;
+  --danger-soft: rgba(240, 113, 107, 0.13);
+  --code: #0a0c0e;
+  --overlay: rgba(0, 0, 0, 0.6);
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --panel: #f6f7f9;
+  --raised: #eef0f3;
+  --hover: #e6e9ed;
+  --border: #dde1e6;
+  --border-strong: #c2c8d1;
+  --fg: #1a1d21;
+  --muted: #535b65;
+  --subtle: #69717b;
+  --accent: #2f62d0;
+  --accent-hover: #2755b8;
+  --accent-text: #2456c4;
+  --accent-soft: rgba(47, 98, 208, 0.1);
+  --on-accent: #ffffff;
+  --ok: #1a7f4e;
+  --ok-soft: rgba(26, 127, 78, 0.1);
+  --warn: #946000;
+  --warn-soft: rgba(148, 96, 0, 0.1);
+  --danger: #c5362f;
+  --danger-soft: rgba(197, 54, 47, 0.08);
+  --code: #f4f5f7;
+  --overlay: rgba(20, 24, 30, 0.4);
+  --shadow: 0 12px 32px rgba(20, 24, 30, 0.14);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-hover: var(--hover);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-code: var(--code);
+  --color-overlay: var(--overlay);
+  --shadow-pop: var(--shadow);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-bg text-fg font-sans text-sm antialiased;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+
+  input[type="range"],
+  input[type="radio"] {
+    accent-color: var(--accent);
+  }
+}
+
+/* ── Rendered Markdown (chat answers, documentation pages) ── */
+@layer components {
+  .markdown {
+    @apply text-sm leading-relaxed text-fg;
+    overflow-wrap: break-word;
+  }
+  .markdown > :first-child { margin-top: 0; }
+  .markdown > :last-child { margin-bottom: 0; }
+  .markdown p { @apply my-3; }
+  .markdown h1 { @apply mt-8 mb-3 text-xl font-semibold tracking-tight; }
+  .markdown h2 { @apply mt-8 mb-3 pb-1.5 text-base font-semibold border-b border-border; }
+  .markdown h3 { @apply mt-6 mb-2 text-sm font-semibold; }
+  .markdown h4,
+  .markdown h5,
+  .markdown h6 { @apply mt-5 mb-2 text-[13px] font-semibold text-muted; }
+  .markdown ul { @apply my-3 pl-5 list-disc; }
+  .markdown ol { @apply my-3 pl-5 list-decimal; }
+  .markdown li { @apply my-1; }
+  .markdown li > ul,
+  .markdown li > ol { @apply my-1; }
+  .markdown li::marker { color: var(--subtle); }
+  .markdown a { @apply text-accent-text underline underline-offset-2; text-decoration-color: color-mix(in srgb, var(--accent-text) 40%, transparent); }
+  .markdown a:hover { text-decoration-color: currentColor; }
+  .markdown strong { @apply font-semibold; }
+  .markdown hr { @apply my-6 border-border; }
+  .markdown blockquote { @apply my-3 pl-3 border-l-2 border-border-strong text-muted; }
+  .markdown :not(pre) > code {
+    @apply px-1 py-0.5 rounded bg-raised font-mono text-[0.9em];
+    overflow-wrap: break-word;
+  }
+  .markdown table { @apply w-full text-[13px] border-collapse; }
+  .markdown th { @apply px-3 py-2 text-left text-xs font-semibold text-muted bg-panel border-b border-border whitespace-nowrap; }
+  .markdown td { @apply px-3 py-2 align-top border-b border-border; }
+  .markdown tr:last-child td { border-bottom: 0; }
+  .markdown img { max-width: 100%; }
+}

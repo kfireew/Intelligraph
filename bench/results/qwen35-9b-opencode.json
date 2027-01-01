@@ -1,0 +1,597 @@
+{
+ "model": "Qwen 3.5 9B, Q4_K_M GGUF, llama.cpp server, 16384-token window, thinking off, 4 CPU cores",
+ "note": "opencode 1.19.6; arms: plain = stock agent without the MCP server, intelligraph = stock agent with it, lean = the lean agent with it. One run per cell.",
+ "runs": [
+  {
+   "task": "locate",
+   "arm": "plain",
+   "correct": true,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 837,
+   "peak_context_tokens": 8164,
+   "seconds": 468.5,
+   "tool_calls": [
+    {
+     "tool": "grep",
+     "input": {
+      "pattern": "isInvisiblySmallElement"
+     },
+     "status": "completed",
+     "output_tokens": 836
+    }
+   ],
+   "answer": "/packages/element/src/sizeHelpers.ts"
+  },
+  {
+   "task": "locate",
+   "arm": "intelligraph",
+   "correct": true,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 590,
+   "peak_context_tokens": 8836,
+   "seconds": 269.2,
+   "tool_calls": [
+    {
+     "tool": "glob",
+     "input": {
+      "pattern": "**/*isInvisiblySmallElement*"
+     },
+     "status": "completed",
+     "output_tokens": 3
+    },
+    {
+     "tool": "grep",
+     "input": {
+      "pattern": "isInvisiblySmallElement",
+      "include": "**/*.{js,ts,tsx,jsx,c,cc,cpp,h,hpp}"
+     },
+     "status": "completed",
+     "output_tokens": 585
+    }
+   ],
+   "answer": "/packages/element/src/sizeHelpers.ts"
+  },
+  {
+   "task": "signature",
+   "arm": "intelligraph",
+   "correct": true,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 498,
+   "peak_context_tokens": 8693,
+   "seconds": 71.4,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_find",
+     "input": {
+      "query": "bindBindingElement",
+      "kind": "function"
+     },
+     "status": "completed",
+     "output_tokens": 498
+    }
+   ],
+   "answer": "The parameter names of `bindBindingElement` in order are:\n\n1. `arrow`\n2. `hoveredElement`\n3. `mode`\n4. `startOrEnd`\n5. `scene`\n6. `zoom`\n7. `focusPoint` (optional)\n8. `shouldSnapToOutline` (default: `true`)\n9. `isMidpointSnappingEnabled` (default: `true`)"
+  },
+  {
+   "task": "read-body",
+   "arm": "intelligraph",
+   "correct": true,
+   "status": "ok",
+   "steps": 3,
+   "tool_output_tokens": 834,
+   "peak_context_tokens": 9158,
+   "seconds": 131.3,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_find",
+     "input": {
+      "query": "getBoundTextMaxWidth"
+     },
+     "status": "completed",
+     "output_tokens": 234
+    },
+    {
+     "tool": "intelligraph_show",
+     "input": {
+      "target": "getBoundTextMaxWidth"
+     },
+     "status": "completed",
+     "output_tokens": 599
+    }
+   ],
+   "answer": "When the container is an arrow element, the function returns:\n\n```\nMath.max(ARROW_LABEL_WIDTH_FRACTION * width, minWidth)\n```\n\nWhere `minWidth` is defined as:\n```\n(boundTextElement?.fontSize ?? DEFAULT_FONT_SIZE) * ARROW_LABEL_FONT_SIZE_TO_MIN_WIDTH_RATIO\n```"
+  },
+  {
+   "task": "usages-function",
+   "arm": "intelligraph",
+   "correct": true,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 2697,
+   "peak_context_tokens": 12814,
+   "seconds": 329.6,
+   "tool_calls": [
+    {
+     "tool": "glob",
+     "input": {
+      "pattern": "**/*.{ts,tsx,js,jsx}",
+      "path": "."
+     },
+     "status": "completed",
+     "output_tokens": 2101
+    },
+    {
+     "tool": "grep",
+     "input": {
+      "pattern": "encryptData",
+      "path": "."
+     },
+     "status": "completed",
+     "output_tokens": 594
+    }
+   ],
+   "answer": "Based on the grep results, the source files (excluding tests) that use the `encryptData` function are:\n\n1. `excalidraw-app/data/firebase.ts`\n2. `excalidraw-app/components/ExportToExcalidrawPlus.tsx`\n3. `excalidraw-app/collab/Portal.tsx`\n4. `packages/excalidraw/data/encode.ts`"
+  },
+  {
+   "task": "usages-common-word",
+   "arm": "intelligraph",
+   "correct": true,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 247,
+   "peak_context_tokens": 8336,
+   "seconds": 65.2,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_usages",
+     "input": {
+      "symbol": "rough",
+      "tests": false
+     },
+     "status": "completed",
+     "output_tokens": 246
+    }
+   ],
+   "answer": "Here are the 5 non-test source files that import `rough`:\n\n1. `packages/element/src/bounds.ts`\n2. `packages/excalidraw/scene/export.ts`\n3. `packages/element/src/renderElement.ts`\n4. `packages/excalidraw/components/App.tsx`\n5. `packages/excalidraw/scene/tiledPng.ts`"
+  },
+  {
+   "task": "usages-method",
+   "arm": "intelligraph",
+   "correct": true,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 252,
+   "peak_context_tokens": 8387,
+   "seconds": 77.3,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_usages",
+     "input": {
+      "symbol": "AppViewport.translate",
+      "tests": false
+     },
+     "status": "completed",
+     "output_tokens": 251
+    }
+   ],
+   "answer": "Here are the source files that call `AppViewport.translate`:\n\n1. `packages/excalidraw/components/App.tsx`\n2. `packages/excalidraw/components/App.wheel.ts`\n3. `packages/excalidraw/wysiwyg/textWysiwyg.tsx`\n4. `packages/excalidraw/components/App.pan.ts`\n5. `packages/excalidraw/components/App.text.ts`\n6. `packages/excalidraw/components/Minimap/minimap-controller.chunk.ts`"
+  },
+  {
+   "task": "impact",
+   "arm": "intelligraph",
+   "correct": false,
+   "status": "ok",
+   "steps": 3,
+   "tool_output_tokens": 2508,
+   "peak_context_tokens": 12528,
+   "seconds": 350.8,
+   "tool_calls": [
+    {
+     "tool": "glob",
+     "input": {
+      "pattern": "**/*.ts",
+      "path": "."
+     },
+     "status": "completed",
+     "output_tokens": 2108
+    },
+    {
+     "tool": "grep",
+     "input": {
+      "pattern": "getBoundTextMaxWidth",
+      "include": "*.ts",
+      "path": "."
+     },
+     "status": "completed",
+     "output_tokens": 399
+    }
+   ],
+   "answer": "Based on the grep results, I can see that `getBoundTextMaxWidth` is called in the following **non-test source files**:\n\n1. `packages/element/src/newElement.ts`\n2. `packages/element/src/resizeElements.ts`\n3. `packages/element/src/renderElement.ts`\n4. `packages/element/src/textElement.ts`\n\nNote: The file `packages/excalidraw/tests/element/textElement.test.ts` is a test file and should be excluded."
+  },
+  {
+   "task": "locate",
+   "arm": "lean",
+   "correct": true,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 225,
+   "peak_context_tokens": 4545,
+   "seconds": 203.4,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_find",
+     "input": {
+      "query": "isInvisiblySmallElement",
+      "kind": "function"
+     },
+     "status": "completed",
+     "output_tokens": 224
+    }
+   ],
+   "answer": "The function `isInvisiblySmallElement` is defined in `packages/element/src/sizeHelpers.ts` at line 56."
+  },
+  {
+   "task": "signature",
+   "arm": "lean",
+   "correct": true,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 498,
+   "peak_context_tokens": 4986,
+   "seconds": 61.7,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_find",
+     "input": {
+      "query": "bindBindingElement"
+     },
+     "status": "completed",
+     "output_tokens": 498
+    }
+   ],
+   "answer": "Based on the result at `packages/element/src/binding.ts:1272`, the parameter names of `bindBindingElement` in order are:\n\n1. `arrow`\n2. `hoveredElement`\n3. `mode`\n4. `startOrEnd`\n5. `scene`\n6. `zoom`\n7. `focusPoint` (optional)\n8. `shouldSnapToOutline` (optional, default `true`)\n9. `isMidpointSnappingEnabled` (optional, default `true`)"
+  },
+  {
+   "task": "read-body",
+   "arm": "lean",
+   "correct": true,
+   "status": "ok",
+   "steps": 3,
+   "tool_output_tokens": 834,
+   "peak_context_tokens": 5445,
+   "seconds": 92.1,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_find",
+     "input": {
+      "query": "getBoundTextMaxWidth"
+     },
+     "status": "completed",
+     "output_tokens": 234
+    },
+    {
+     "tool": "intelligraph_show",
+     "input": {
+      "target": "getBoundTextMaxWidth"
+     },
+     "status": "completed",
+     "output_tokens": 599
+    }
+   ],
+   "answer": "When the container is an arrow element, `getBoundTextMaxWidth` returns:\n\n```\nMath.max(ARROW_LABEL_WIDTH_FRACTION * width, minWidth)\n```\n\nwhere `minWidth` is:\n```\n(boundTextElement?.fontSize ?? DEFAULT_FONT_SIZE) * ARROW_LABEL_FONT_SIZE_TO_MIN_WIDTH_RATIO\n```"
+  },
+  {
+   "task": "usages-function",
+   "arm": "lean",
+   "correct": true,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 207,
+   "peak_context_tokens": 4569,
+   "seconds": 61.6,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_usages",
+     "input": {
+      "symbol": "encryptData",
+      "tests": false
+     },
+     "status": "completed",
+     "output_tokens": 206
+    }
+   ],
+   "answer": "The function `encryptData` is used in 4 source files:\n\n1. `excalidraw-app/collab/Portal.tsx`\n2. `excalidraw-app/components/ExportToExcalidrawPlus.tsx`\n3. `excalidraw-app/data/firebase.ts`\n4. `packages/excalidraw/data/encode.ts`"
+  },
+  {
+   "task": "usages-common-word",
+   "arm": "lean",
+   "correct": false,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 247,
+   "peak_context_tokens": 4640,
+   "seconds": 58.8,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_usages",
+     "input": {
+      "symbol": "rough",
+      "repo": "<checkout dir>",
+      "tests": false
+     },
+     "status": "completed",
+     "output_tokens": 246
+    }
+   ],
+   "answer": "The non-test source files that import `rough` are:\n\n1. `packages/element/src/bounds.ts` (3 usages)\n2. `packages/excalidraw/scene/export.ts` (2 usages)\n3. `packages/excalidraw/components/App.tsx` (1 usage)\n4. `packages/excalidraw/scene/tiledPng.ts` (1 usage)"
+  },
+  {
+   "task": "usages-method",
+   "arm": "lean",
+   "correct": true,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 252,
+   "peak_context_tokens": 4712,
+   "seconds": 64.4,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_usages",
+     "input": {
+      "symbol": "AppViewport.translate",
+      "tests": false
+     },
+     "status": "completed",
+     "output_tokens": 251
+    }
+   ],
+   "answer": "Based on the search results, here are the source files (not tests) that call the `translate` method of the class `AppViewport`:\n\n1. **packages/excalidraw/components/App.tsx** (6 calls)\n2. **packages/excalidraw/wysiwyg/textWysiwyg.tsx** (2 calls)\n3. **packages/excalidraw/components/App.wheel.ts** (3 calls)\n4. **packages/excalidraw/components/App.pan.ts** (1 call)\n5. **packages/excalidraw/components/App.text.ts** (1 call)\n6. **packages/excalidraw/components/Minimap/minimap-controller.chunk.ts** (1 call)"
+  },
+  {
+   "task": "impact",
+   "arm": "lean",
+   "correct": true,
+   "status": "ok",
+   "steps": 3,
+   "tool_output_tokens": 408,
+   "peak_context_tokens": 4952,
+   "seconds": 82.6,
+   "tool_calls": [
+    {
+     "tool": "intelligraph_find",
+     "input": {
+      "query": "getBoundTextMaxWidth",
+      "kind": "function"
+     },
+     "status": "completed",
+     "output_tokens": 234
+    },
+    {
+     "tool": "intelligraph_usages",
+     "input": {
+      "symbol": "getBoundTextMaxWidth",
+      "tests": false
+     },
+     "status": "completed",
+     "output_tokens": 172
+    }
+   ],
+   "answer": "The following 6 source files (excluding tests) contain calls to `getBoundTextMaxWidth` that would need to be updated:\n\n1. `packages/element/src/textElement.ts`\n2. `packages/element/src/resizeElements.ts`\n3. `packages/element/src/newElement.ts`\n4. `packages/element/src/renderElement.ts`\n5. `packages/excalidraw/components/ConvertElementTypePopup.tsx`\n6. `packages/excalidraw/wysiwyg/textWysiwyg.tsx`"
+  },
+  {
+   "task": "signature",
+   "arm": "plain",
+   "correct": true,
+   "status": "ok",
+   "steps": 3,
+   "tool_output_tokens": 1740,
+   "peak_context_tokens": 9740,
+   "seconds": 204.4,
+   "tool_calls": [
+    {
+     "tool": "grep",
+     "input": {
+      "pattern": "bindBindingElement",
+      "include": "*.{ts,tsx,js,jsx}"
+     },
+     "status": "completed",
+     "output_tokens": 1419
+    },
+    {
+     "tool": "read",
+     "input": {
+      "filePath": "packages/element/src/binding.ts",
+      "offset": 1272,
+      "limit": 30
+     },
+     "status": "completed",
+     "output_tokens": 319
+    }
+   ],
+   "answer": "The parameter names of `bindBindingElement` are:\n\n1. `arrow`\n2. `hoveredElement`\n3. `mode`\n4. `startOrEnd`\n5. `scene`\n6. `zoom`\n7. `focusPoint` (optional)\n8. `shouldSnapToOutline` (optional, default: `true`)\n9. `isMidpointSnappingEnabled` (optional, default: `true`)"
+  },
+  {
+   "task": "read-body",
+   "arm": "plain",
+   "correct": true,
+   "status": "ok",
+   "steps": 3,
+   "tool_output_tokens": 1176,
+   "peak_context_tokens": 8843,
+   "seconds": 122.0,
+   "tool_calls": [
+    {
+     "tool": "grep",
+     "input": {
+      "pattern": "getBoundTextMaxWidth",
+      "include": "*.ts*"
+     },
+     "status": "completed",
+     "output_tokens": 596
+    },
+    {
+     "tool": "read",
+     "input": {
+      "filePath": "packages/element/src/textElement.ts",
+      "offset": 679,
+      "limit": 50
+     },
+     "status": "completed",
+     "output_tokens": 579
+    }
+   ],
+   "answer": "When the container is an arrow element, the function returns:\n\n```\nMath.max(ARROW_LABEL_WIDTH_FRACTION * width, minWidth)\n```\n\nwhere `minWidth` is:\n```\n(boundTextElement?.fontSize ?? DEFAULT_FONT_SIZE) * ARROW_LABEL_FONT_SIZE_TO_MIN_WIDTH_RATIO\n```"
+  },
+  {
+   "task": "usages-function",
+   "arm": "plain",
+   "correct": false,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 81,
+   "peak_context_tokens": 7239,
+   "seconds": 43.9,
+   "tool_calls": [
+    {
+     "tool": "grep",
+     "input": {
+      "pattern": "encryptData\\(",
+      "include": "*.ts"
+     },
+     "status": "completed",
+     "output_tokens": 80
+    }
+   ],
+   "answer": "Two source files use `encryptData`:\n\n1. `excalidraw-app/data/firebase.ts`\n2. `packages/excalidraw/data/encode.ts`"
+  },
+  {
+   "task": "usages-common-word",
+   "arm": "plain",
+   "correct": false,
+   "status": "ok",
+   "steps": 6,
+   "tool_output_tokens": 1514,
+   "peak_context_tokens": 9503,
+   "seconds": 207.7,
+   "tool_calls": [
+    {
+     "tool": "grep",
+     "input": {
+      "pattern": "from ['\"]rough['\"]",
+      "path": "packages/sloppy/src"
+     },
+     "status": "completed",
+     "output_tokens": 3
+    },
+    {
+     "tool": "grep",
+     "input": {
+      "pattern": "import.*from.*['\"][^'\"]*rough[^'\"]*['\"]",
+      "path": "packages/sloppy/src"
+     },
+     "status": "completed",
+     "output_tokens": 3
+    },
+    {
+     "tool": "grep",
+     "input": {
+      "pattern": "from ['\"]\\./rough['\"]|from ['\"].*rough['\"]|from ['\"]@excalidraw/.*rough['\"]",
+      "path": "packages/sloppy/src"
+     },
+     "status": "completed",
+     "output_tokens": 33
+    },
+    {
+     "tool": "bash",
+     "input": {
+      "command": "grep -r \"from ['\\\"]\\./rough['\\\"]\" packages/sloppy/src/ --include=\"*.ts\" | grep -v test"
+     },
+     "status": "completed",
+     "output_tokens": 15
+    },
+    {
+     "tool": "bash",
+     "input": {
+      "command": "grep -r \"rough\" packages/sloppy/src/ --include=\"*.ts\" | grep -v test | grep -v \"^Binary\""
+     },
+     "status": "completed",
+     "output_tokens": 1452
+    },
+    {
+     "tool": "bash",
+     "input": {
+      "command": "grep -r \"import.*rough\" packages/sloppy/src/ --include=\"*.ts\" | grep -v test | grep -v \"^Binary\""
+     },
+     "status": "completed",
+     "output_tokens": 2
+    }
+   ],
+   "answer": "Based on my search, I found that the constant `rough` is defined in `packages/sloppy/src/rough.ts` and is exported (not imported) in `packages/sloppy/src/index.ts`. \n\nThe search results show that no other source files (excluding tests) **import** `rough` from `rough.ts`. The other files that contain \"rough\" are:\n- Files with comments referencing roughjs\n- Files that use the `roughness` property (which is a different concept from the `rough` constant)\n\n**Answer:** No source files (excluding tests) import the `rough` constant from `rough.ts`."
+  },
+  {
+   "task": "usages-method",
+   "arm": "plain",
+   "correct": false,
+   "status": "ok",
+   "steps": 3,
+   "tool_output_tokens": 2610,
+   "peak_context_tokens": 10816,
+   "seconds": 229.4,
+   "tool_calls": [
+    {
+     "tool": "grep",
+     "input": {
+      "pattern": "translate\\(",
+      "path": ".",
+      "include": "*.ts"
+     },
+     "status": "completed",
+     "output_tokens": 1474
+    },
+    {
+     "tool": "grep",
+     "input": {
+      "pattern": "\\.translate\\(",
+      "path": ".",
+      "include": "*.ts"
+     },
+     "status": "completed",
+     "output_tokens": 1135
+    }
+   ],
+   "answer": "Based on the grep results, the source files that call the `translate` method of the `AppViewport` class (identified by the pattern `app.viewport.translate` or `this.app.viewport.translate` or `viewport.translate`) are:\n\n1. `packages/excalidraw/components/App.wheel.ts`\n2. `packages/excalidraw/components/Minimap/minimap-controller.chunk.ts`\n3. `packages/excalidraw/components/App.pan.ts`\n4. `packages/excalidraw/components/App.text.ts`"
+  },
+  {
+   "task": "impact",
+   "arm": "plain",
+   "correct": true,
+   "status": "ok",
+   "steps": 2,
+   "tool_output_tokens": 1604,
+   "peak_context_tokens": 10093,
+   "seconds": 234.3,
+   "tool_calls": [
+    {
+     "tool": "bash",
+     "input": {
+      "command": "find . -type f -name \"*.ts\" -o -name \"*.js\" -o -name \"*.tsx\" -o -name \"*.jsx\" | head -50"
+     },
+     "status": "completed",
+     "output_tokens": 1029
+    },
+    {
+     "tool": "bash",
+     "input": {
+      "command": "grep -rn \"getBoundTextMaxWidth\" . --include=\"*.ts\" --include=\"*.js\" --include=\"*.tsx\" --include=\"*.jsx\" | grep -v test | grep -v __tests__"
+     },
+     "status": "completed",
+     "output_tokens": 573
+    }
+   ],
+   "answer": "Here are all the non-test source files that call `getBoundTextMaxWidth`:\n\n1. `packages/element/src/textElement.ts` (lines 117, 145, 218, 302)\n2. `packages/element/src/renderElement.ts` (line 1001)\n3. `packages/element/src/resizeElements.ts` (lines 318, 862)\n4. `packages/element/src/newElement.ts` (line 599)\n5. `packages/excalidraw/wysiwyg/textWysiwyg.tsx` (line 913)\n6. `packages/excalidraw/components/ConvertElementTypePopup.tsx` (line 379)"
+  }
+ ]
+}

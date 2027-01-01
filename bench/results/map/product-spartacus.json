@@ -1,0 +1,441 @@
+{
+ "model": "Qwen 3.5 9B, Q4_K_M, llama.cpp on 4 CPU cores, thinking off, context set to 8192",
+ "intelligraph": "2.3.0",
+ "repository": "spartacus",
+ "questions_file": "bench/map/questions-spartacus.json",
+ "note": "The chat as shipped, one run. Hand grading as in the experiment (bench/results/map/spartacus.json): an answer counts when it sends the reader to the right place. The answers were made before the rule for the added line was narrowed to 'only when the answer names none of the picked folders'; the line was then re-applied to the stored answers by that rule, which needs no model. Seconds were measured while other work used the same cores.",
+ "right_by_hand": 16,
+ "of": 17,
+ "stated_by_the_model": 13,
+ "named_as_the_closest_thing": 2,
+ "only_in_the_added_line": 1,
+ "right_automatic": 15,
+ "questions_that_got_the_area_step": 16,
+ "right_place_in_the_evidence": 16,
+ "model_calls_avg": 2.5,
+ "prompt_tokens_avg": 3472,
+ "questions": [
+  {
+   "q": "Where is the code for a store employee helping a shopper by acting on their behalf?",
+   "accept": [
+    "feature-libs/asm",
+    "/asm/"
+   ],
+   "answer": "The repository does not contain code for a store employee helping a shopper by acting on their behalf. The closest relevant evidence is the `STORE` constant defined in `core-libs/schematics/src/shared/constants.ts:50`, which is simply a string literal used for identification.\n\nWhere to look, picked from the map of the repository: `feature-libs/asm/customer-360`, `feature-libs/asm`, `feature-libs/customer-ticketing`.",
+   "areas_picked": [
+    "360 / asm / customer",
+    "asm / feature / core",
+    "customer / feature / ticketing"
+   ],
+   "picked_folders": [
+    "feature-libs/asm/customer-360",
+    "feature-libs/asm",
+    "feature-libs/customer-ticketing"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "only in the line the chat adds",
+   "hand_note": "the model wrote that the repository has no such code; the right folder is in the line the chat adds",
+   "model_calls": 2,
+   "prompt_tokens": 3352,
+   "completion_tokens": 68,
+   "seconds": 96.9
+  },
+  {
+   "q": "Where can a shopper keep a basket for later and come back to it?",
+   "accept": [
+    "saved-cart"
+   ],
+   "answer": "A shopper can keep a basket for later using the \"Save for Later\" feature, implemented via `SaveForLaterComponent` at `feature-libs/cart/base/components/save-for-later/save-for-later.component.ts:29-65`. This functionality is also accessible through the `CartDetailsComponent` method `saveForLater` at `feature-libs/cart/base/components/cart-details/cart-details.component.ts:110-120`.",
+   "areas_picked": [
+    "cart / feature / core",
+    "cart / feature / saved",
+    "base / cart / feature"
+   ],
+   "picked_folders": [
+    "feature-libs/cart/quick-order",
+    "feature-libs/cart/saved-cart",
+    "feature-libs/cart/base"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": false,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "hand_note": "names Save for Later, the neighbouring feature; counted as in the experiment",
+   "model_calls": 3,
+   "prompt_tokens": 3214,
+   "completion_tokens": 127,
+   "seconds": 110.8
+  },
+  {
+   "q": "Where is the list of products a shopper likes and wants to remember?",
+   "accept": [
+    "wish-list"
+   ],
+   "answer": "The list of products a shopper likes and wants to remember is located in the `feature-libs/cart/wish-list` folder. The repository does not use the word \"shopper,\" but the `wish-list` feature is the closest match for storing liked products.",
+   "areas_picked": [
+    "cart / feature / core",
+    "cart / feature / saved",
+    "feature / profile / user"
+   ],
+   "picked_folders": [
+    "feature-libs/cart/quick-order",
+    "feature-libs/cart/saved-cart",
+    "feature-libs/user/profile"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 3,
+   "prompt_tokens": 3275,
+   "completion_tokens": 85,
+   "seconds": 101.4
+  },
+  {
+   "q": "Where is the page that helps a shopper find the nearest physical shop?",
+   "accept": [
+    "storefinder"
+   ],
+   "answer": "The page helping a shopper find the nearest physical shop is located in the `feature-libs/storefinder` folder, specifically within the `feature / storefinder / core` path. Key components include `StoreFinderService`, `StoreFinderMapComponent`, and `StoreFinderStoreDescriptionComponent`.",
+   "areas_picked": [
+    "feature / storefinder / core",
+    "feature / in / pickup",
+    "core / storefront / cms"
+   ],
+   "picked_folders": [
+    "feature-libs/storefinder",
+    "feature-libs/pickup-in-store",
+    "core-libs/storefront/cms-structure/page"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 3,
+   "prompt_tokens": 4097,
+   "completion_tokens": 97,
+   "seconds": 127.2
+  },
+  {
+   "q": "Where is the feature for collecting an online order at a shop instead of having it delivered?",
+   "accept": [
+    "pickup-in-store"
+   ],
+   "answer": "The feature for collecting an online order at a shop is located in the `feature-libs/pickup-in-store` folder, which contains components and models for pickup options and store addresses.\n\nKey locations include:\n- `feature-libs/pickup-in-store/core` and `feature-libs/pickup-in-store/components` for the core logic and UI.\n- `feature-libs/pickup-in-store/root/models` for the `PickupOption` interface.\n- `feature-libs/pickup-in-store/components/container` for the main container component.",
+   "areas_picked": [
+    "feature / storefinder / core",
+    "feature / in / pickup",
+    "checkout / feature / base"
+   ],
+   "picked_folders": [
+    "feature-libs/storefinder",
+    "feature-libs/pickup-in-store",
+    "feature-libs/checkout"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 2,
+   "prompt_tokens": 3002,
+   "completion_tokens": 130,
+   "seconds": 108.0
+  },
+  {
+   "q": "Where can a business buyer add many products at once by typing their codes?",
+   "accept": [
+    "quick-order"
+   ],
+   "answer": "_Note: \"many products\" was read as ProductScrollComponent.maxProducts._\n\nA business buyer can add many products at once by typing their codes using the quick-order feature, located in the `feature-libs/cart/quick-order` folder. The test helper function `addManyProductsToTheList` in `projects/storefrontapp-e2e-cypress/cypress/helpers/b2b/b2b-quick-order.ts:92-97` demonstrates this by iterating through product codes and adding them to the list.\n\nThe relevant code path is:\n- `feature-libs/cart/quick-order` (feature folder)\n- `projects/storefrontapp-e2e-cypress/cypress/helpers/b2b/b2b-quick-order.ts:92-97` (test helper showing the logic)",
+   "areas_picked": [
+    "cart / feature / core",
+    "base / checkout / feature",
+    "cart / feature / saved"
+   ],
+   "picked_folders": [
+    "feature-libs/cart/quick-order",
+    "feature-libs/checkout/base",
+    "feature-libs/cart/saved-cart"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 2,
+   "prompt_tokens": 2911,
+   "completion_tokens": 162,
+   "seconds": 111.1
+  },
+  {
+   "q": "Where does a manager approve or reject purchases made by their staff?",
+   "accept": [
+    "order-approval"
+   ],
+   "answer": "The repository does not contain the words \"purchases\" or \"staff,\" so there is no code for a manager to approve or reject purchases made by staff. The closest relevant functionality found is in the `feature-libs/organization/order-approval` folder, which handles order approvals.",
+   "areas_picked": [
+    "approval / feature / order",
+    "administration / components / feature",
+    "administration / components / feature"
+   ],
+   "picked_folders": [
+    "feature-libs/organization/order-approval",
+    "feature-libs/organization/administration/components"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "named by the model as the closest thing",
+   "hand_note": "says the words are not in the repository, then names the right folder as the closest thing; counted as in the experiment",
+   "model_calls": 3,
+   "prompt_tokens": 3336,
+   "completion_tokens": 88,
+   "seconds": 102.1
+  },
+  {
+   "q": "Where is the code that lets a customer build a product from options, with rules about which options go together?",
+   "accept": [
+    "product-configurator"
+   ],
+   "answer": "The code for building a product from options with rules is located in the `feature-libs/product-configurator/rulebased` folder, specifically within the `core` and `components` subdirectories.\n\nThe relevant folders are:\n- `feature-libs/product-configurator/rulebased/components`\n- `feature-libs/product-configurator/rulebased/core`\n- `feature-libs/product-configurator/common`\n\nThe `CreateConfigurationSuccess` class at `feature-libs/product-configurator/rulebased/core/state/actions/configurator.action.ts:121` handles the finalization of a built configuration, indicating the logic for assembling options resides in this rule-based configurator module.",
+   "areas_picked": [
+    "configurator / feature / product",
+    "feature / product / future",
+    "core / product / store"
+   ],
+   "picked_folders": [
+    "feature-libs/product-configurator",
+    "feature-libs/product",
+    "core-libs/core/src/product/store"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 2,
+   "prompt_tokens": 3269,
+   "completion_tokens": 151,
+   "seconds": 116.7
+  },
+  {
+   "q": "Where is the code that lets a shopper ask the seller for a special price offer before ordering?",
+   "accept": [
+    "feature-libs/quote"
+   ],
+   "answer": "The code for a shopper asking a seller for a special price offer is located in the `feature-libs/quote` folder, specifically within the `feature-libs/quote/components` directory, as indicated by the MAP. The repository defines a `Price` interface in `core-libs/core/src/model/product.model.ts:68-75` which supports `value` and `formattedValue` properties, and this interface is used in `feature-libs/quote/root/model/quote.model.ts` to model quote data. Additionally, the `ExtendedOrderEntry` interface in `integration-libs/cpq-quote/cpq-quote-discount/components/cpq-quote/cpq-quote-offer.component.ts:15-17` extends order entries to include `cpqDiscounts`, suggesting the mechanism for handling special offers.",
+   "areas_picked": [
+    "feature / quote / components",
+    "feature / profile / user",
+    "billing / feature / subscription"
+   ],
+   "picked_folders": [
+    "feature-libs/quote",
+    "feature-libs/user/profile",
+    "feature-libs/subscription-billing"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 2,
+   "prompt_tokens": 3394,
+   "completion_tokens": 178,
+   "seconds": 125.3
+  },
+  {
+   "q": "Where is the code that renders pages on the server before sending them to the browser?",
+   "accept": [
+    "setup/ssr",
+    "/ssr/"
+   ],
+   "answer": "The code that renders pages on the server before sending them to the browser is located in the `core-libs/setup/ssr` folder, specifically within the `optimized-engine` and `logger` subdirectories. Key components include the `OptimizedSsrEngine` which handles rendering logic and the `ExpressServerLogger` which manages logging for server-side rendering.\n\nThe specific files and methods identified are:\n- `core-libs/setup/ssr/optimized-engine/optimized-ssr-engine.ts` containing the `shouldRender` method.\n- `core-libs/setup/ssr/logger/loggers/express-server-logger.ts` defining the `ExpressServerLogger` interface used for server-side rendering logs.\n- `core-libs/storefront/cms-structure/services/cms-components.service.ts` containing the `shouldRender` method for component rendering.",
+   "areas_picked": [
+    "core / storefront / cms",
+    "core / storefront / routing",
+    "core / cms / state"
+   ],
+   "picked_folders": [
+    "core-libs/storefront/cms-structure/page",
+    "core-libs/core/src/routing",
+    "core-libs/core/src/state"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 3,
+   "prompt_tokens": 4363,
+   "completion_tokens": 207,
+   "seconds": 165.6
+  },
+  {
+   "q": "Where do shoppers open a support request and follow its replies?",
+   "accept": [
+    "customer-ticketing"
+   ],
+   "answer": "The provided evidence does not contain code for opening support requests or following replies. The closest relevant information found is a folder structure under `feature-libs/customer-ticketing` which likely contains the ticketing functionality.\n\nLikely folders:\n- `feature-libs/customer-ticketing/components`\n- `feature-libs/customer-ticketing/core`\n- `feature-libs/customer-ticketing/occ`",
+   "areas_picked": [
+    "customer / feature / ticketing",
+    "feature / profile / user",
+    "user / core / account"
+   ],
+   "picked_folders": [
+    "feature-libs/customer-ticketing",
+    "feature-libs/user/profile",
+    "core-libs/core/src/auth/user-auth"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "named by the model as the closest thing",
+   "hand_note": "says the evidence has no code for it, then lists the right folders as likely; counted like the one above",
+   "model_calls": 2,
+   "prompt_tokens": 3264,
+   "completion_tokens": 92,
+   "seconds": 106.1
+  },
+  {
+   "q": "Where can a shopper enlarge a product picture to see details?",
+   "accept": [
+    "image-zoom"
+   ],
+   "answer": "A shopper can enlarge a product picture using the `ProductImageZoomTriggerComponent` located at `feature-libs/product/image-zoom/components/product-image-zoom/product-image-zoom-trigger/product-image-zoom-trigger.component.ts:40-95`. This component provides the `triggerZoom` method (line 63) which launches the zoom dialog via `ProductImageZoomDialogComponent`. The actual zoomed view is rendered by `ProductImageZoomViewComponent` at `feature-libs/product/image-zoom/components/product-image-zoom/product-image-zoom-view/product-image-zoom-view.component.ts:73-429`.",
+   "areas_picked": [
+    "feature / product / future",
+    "components / core / shared",
+    "core / storefront / cms"
+   ],
+   "picked_folders": [
+    "feature-libs/product",
+    "core-libs/storefront/shared/components",
+    "core-libs/storefront/cms-structure/page"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 2,
+   "prompt_tokens": 4095,
+   "completion_tokens": 139,
+   "seconds": 140.9
+  },
+  {
+   "q": "Where is the code that shows cheaper prices when buying larger quantities?",
+   "accept": [
+    "bulk-pricing"
+   ],
+   "answer": "The code that shows cheaper prices when buying larger quantities is located in `feature-libs/product/bulk-pricing/core/services/bulk-pricing.service.ts` at line 64, specifically within the `BulkPricingService.calculateDiscount` method.\n\nThe relevant files and methods are:\n- `feature-libs/product/bulk-pricing/core/services/bulk-pricing.service.ts:64-80` containing the `calculateDiscount` method.\n- `feature-libs/product/bulk-pricing/core/model/bulk-price.model.ts:15` defining the `BulkPrice.discount` property.\n- `feature-libs/product/bulk-pricing/core/model/bulk-price.model.ts:14` defining the `BulkPrice.formattedDiscount` property.",
+   "areas_picked": [
+    "feature / product / future",
+    "core / product / store",
+    "cds / integration / merchandising"
+   ],
+   "picked_folders": [
+    "feature-libs/product",
+    "core-libs/core/src/product/store",
+    "integration-libs/cds"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 3,
+   "prompt_tokens": 4188,
+   "completion_tokens": 193,
+   "seconds": 156.6
+  },
+  {
+   "q": "Where is an order set up to repeat automatically every week or month?",
+   "accept": [
+    "replenishment"
+   ],
+   "answer": "An order is set up to repeat automatically every week or month in the `feature-libs/checkout/scheduled-replenishment` folder, specifically within the `CheckoutScheduleReplenishmentOrderComponent`.\n\nThe component uses the following properties and methods to configure the schedule:\n- `recurrencePeriod.WEEKLY` and `recurrencePeriod.MONTHLY` are defined in `feature-libs/order/root/model/scheduled-replenishment.model.ts` (lines 9 and 10).\n- The component exposes `isWeekly` and `isMonthly` properties in `feature-libs/checkout/scheduled-replenishment/components/checkout-schedule-replenishment-order/checkout-schedule-replenishment-order.component.ts` (lines 58 and 59).\n- The `changeRepeatDays` method (lines 130-155) handles the logic for selecting specific days of the week.",
+   "areas_picked": [
+    "checkout / feature / base",
+    "billing / feature / subscription",
+    "base / checkout / feature"
+   ],
+   "picked_folders": [
+    "feature-libs/checkout",
+    "feature-libs/subscription-billing",
+    "feature-libs/checkout/base"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 3,
+   "prompt_tokens": 4029,
+   "completion_tokens": 234,
+   "seconds": 163.0
+  },
+  {
+   "q": "Where can a shopper upload a file with a list of products to fill the basket, or download the basket as a file?",
+   "accept": [
+    "import-export"
+   ],
+   "answer": "A shopper can upload a file to fill the basket using the `FileUploadComponent` located at `core-libs/storefront/shared/components/form/file-upload/file-upload.component.ts:37-104`. This component is specifically used in the import-to-cart feature, found in `feature-libs/cart/import-export/components/import-to-cart/import-entries-dialog/import-entries-form/import-entries-form.component.html:22`. The evidence does not contain specific code for downloading the basket as a file.\n\nAlso in the usage list: `core-libs/storefront/shared/components/chat-messaging/messaging/messaging.component.ts:56`, `feature-libs/cart/import-export/components/import-to-cart/import-entries-dialog/import-to-new-saved-cart-form/import-to-new-saved-cart-form.component.html:24`, `core-libs/storefront/shared/components/chat-messaging/messaging/messaging.component.html:208`, `core-libs/storefront/shared/components/form/file-upload/file-upload.module.ts:22`, `feature-libs/customer-ticketing/components/details/customer-ticketing-reopen/customer-ticketing-reopen-dialog/customer-ticketing-reopen-dialog.component.html:58`, `feature-libs/customer-ticketing/components/list/customer-ticketing-create/customer-ticketing-create-dialog/customer-ticketing-create-dialog.component.html:152`, `feature-libs/cart/import-export/components/import-to-cart/import-entries-dialog/import-entries-form/import-entries-form.component.ts:50`, `feature-libs/cart/import-export/components/import-to-cart/import-entries-dialog/import-to-new-saved-cart-form/import-to-new-saved-cart-form.component.ts:57`, `feature-libs/customer-ticketing/components/details/customer-ticketing-reopen/customer-ticketing-reopen-dialog/customer-ticketing-reopen-dialog.component.ts:36`, `feature-libs/customer-ticketing/components/list/customer-ticketing-create/customer-ticketing-create-dialog/customer-ticketing-create-dialog.component.ts:63`.",
+   "areas_picked": [
+    "cart / feature / core",
+    "cart / feature / saved",
+    "base / checkout / feature"
+   ],
+   "picked_folders": [
+    "feature-libs/cart/quick-order",
+    "feature-libs/cart/saved-cart",
+    "feature-libs/checkout/base"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 3,
+   "prompt_tokens": 4405,
+   "completion_tokens": 143,
+   "seconds": 150.0
+  },
+  {
+   "q": "Where is the code that adds the library to an existing project with a command and updates projects to new versions?",
+   "accept": [
+    "schematics"
+   ],
+   "answer": "_Note: \"new versions\" was read as NEW_VERSION._\n\nThe provided evidence does not contain code that adds a library to an existing project via a command or updates projects to new versions. The closest relevant item found is the `NEW_VERSION` constant located at `tools/breaking-changes/common.ts:12`, which is used within the `tools/breaking-changes` directory.",
+   "areas_picked": [],
+   "picked_folders": [],
+   "right_place_in_the_evidence": false,
+   "right_automatic": false,
+   "right_by_hand": false,
+   "how": "not there",
+   "hand_note": "\"new versions\" was read as the constant NEW_VERSION, so the parts of the repository were not asked for",
+   "model_calls": 2,
+   "prompt_tokens": 1475,
+   "completion_tokens": 97,
+   "seconds": 62.2
+  },
+  {
+   "q": "Where does a company manage its departments, budgets and spending limits for its buyers?",
+   "accept": [
+    "organization/administration"
+   ],
+   "answer": "The repository does not contain the words \"departments\" or \"spending\" as requested. The closest evidence indicates that a company manages its budgets and cost centers through the `feature-libs/organization/administration/components/budget` and `feature-libs/organization/administration/components/cost-center` folders.",
+   "areas_picked": [
+    "administration / components / feature",
+    "administration / components / feature",
+    "administration / feature / organization"
+   ],
+   "picked_folders": [
+    "feature-libs/organization/administration/components",
+    "feature-libs/organization/administration"
+   ],
+   "right_place_in_the_evidence": true,
+   "right_automatic": true,
+   "right_by_hand": true,
+   "how": "stated by the model",
+   "model_calls": 3,
+   "prompt_tokens": 3352,
+   "completion_tokens": 98,
+   "seconds": 110.6
+  }
+ ]
+}

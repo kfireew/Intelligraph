@@ -1,0 +1,789 @@
+{
+ "model": "Qwen 3.5 9B Q4_K_M, llama.cpp on 4 CPU cores, thinking off, 8k window setting",
+ "repository": "bitwarden",
+ "intelligraph": "2.2.0",
+ "areas": {
+  "code_files": 6360,
+  "folders": 369,
+  "areas": 56,
+  "build_seconds_no_model": 0.7,
+  "naming_by_model": {
+   "calls": 56,
+   "seconds": 747,
+   "prompt_tokens": 11715,
+   "completion_tokens": 1811
+  }
+ },
+ "arms": {
+  "A": {
+   "what": "today's chat",
+   "evidence_holds_the_right_place": 11,
+   "of": 17,
+   "evidence_tokens_avg": 1015,
+   "answers_right_automatic_check": 10,
+   "answers_right_read_by_hand": 7,
+   "prompt_tokens_avg": 1188,
+   "seconds_avg": 54
+  },
+  "G": {
+   "what": "+ areas picked by the model from the list (names by rule, no model at index time)",
+   "evidence_holds_the_right_place": 17,
+   "of": 17,
+   "evidence_tokens_avg": 1305,
+   "answers_right_automatic_check": 14,
+   "answers_right_read_by_hand": 11,
+   "prompt_tokens_avg": 1407,
+   "seconds_avg": 66
+  },
+  "F": {
+   "what": "+ areas picked by the model from the list (names and one sentence written by the model at index time)",
+   "evidence_holds_the_right_place": 16,
+   "of": 17,
+   "evidence_tokens_avg": 1415,
+   "answers_right_automatic_check": 14,
+   "answers_right_read_by_hand": 12,
+   "prompt_tokens_avg": 1468,
+   "seconds_avg": 76
+  },
+  "D": {
+   "what": "graphify's `query` output as the evidence",
+   "evidence_holds_the_right_place": 4,
+   "of": 17,
+   "evidence_tokens_avg": 1288,
+   "answers_right_automatic_check": 5,
+   "answers_right_read_by_hand": 2,
+   "prompt_tokens_avg": 1389,
+   "seconds_avg": 57
+  },
+  "B": {
+   "what": "+ areas found by word matching (names by rule)",
+   "evidence_holds_the_right_place": 14,
+   "of": 17,
+   "evidence_tokens_avg": 1289
+  },
+  "C": {
+   "what": "+ areas found by word matching (names by the model)",
+   "evidence_holds_the_right_place": 13,
+   "of": 17,
+   "evidence_tokens_avg": 1410
+  },
+  "E": {
+   "what": "+ graphify's clusters found by word matching, named by the model",
+   "evidence_holds_the_right_place": 14,
+   "of": 17,
+   "evidence_tokens_avg": 1289
+  }
+ },
+ "questions": [
+  {
+   "q": "Where is the code that brings in logins exported from another password manager?",
+   "accept": [
+    "libs/importer"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The code for handling logins exported from another password manager is located in the `LoginExport` class at `libs/common/src/models/export/login.export.ts:11`. This class defines the structure for imported logins, including properties for URIs, usernames, passwords, and TOTP."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The code for exporting logins is located in `libs/common/src/models/export/login.export.ts`, which defines the `LoginExport` class used for generating export data. The specific importers for external password managers like Keeper and LastPass are found in `libs/importer/src/importers/keeper` and `libs/importer/src/importers/lastpass` respectively."
+    },
+    "D": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain code that imports or processes logins exported from another password manager. The closest relevant items found are `FillCipherPolicy` and `SeveralLogins`, which relate to autofill and login data structures but do not show import logic for external exports."
+    },
+    "F": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The code that handles importing logins from other password managers is located in the **Password Importer Data Models** section, specifically within the `libs/importer/src/importers` directory. This area defines how to read and display various password file formats.\n\nThe specific folders containing this logic are:\n- `libs/importer/src/importers/lastpass`\n- `libs/importer/src/importers/spec-data/onepassword-1pux`\n- `libs/importer/src/importers/spec-data/password-depot-xml`\n\nThe UI component that allows users to visually select these sources is found in `libs/importer/src/components/import-source-select`."
+    }
+   },
+   "picked": {
+    "model_names": [
+     8,
+     20,
+     36
+    ],
+    "rule_names": [
+     1,
+     8,
+     9
+    ]
+   }
+  },
+  {
+   "q": "Which part of the browser extension fills usernames and passwords into web pages?",
+   "accept": [
+    "apps/browser/src/autofill"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The part of the browser extension that fills usernames and passwords is the autofill system, specifically the `AutofillInlineMenuList` class located at `apps/browser/src/autofill/overlay/inline-menu/pages/list/autofill-inline-menu-list.ts`. This class handles user interactions to trigger fills, such as `handleFillGeneratedPasswordClick` (line 492) and `handleFillGeneratedPasswordKeyUp` (line 508), which communicate fill commands to the parent process.\n\nThe core logic for filling a cipher into a tab is abstracted in the `AutofillOrchestrator.fillCipher` method at `apps/browser/src/autofill/orchestration/abstractions.ts:66`. Additionally, the `PamFillCipherPolicy` class at `bitwarden_license/bit-browser/src/pam/pam-fill-cipher-policy.ts` manages specific policies for filling ciphers, including handling revealed logins."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The part of the browser extension that fills usernames and passwords into web pages is the **Autofill** module, specifically the **AutofillOrchestrator** which abstracts the fill logic and the **AutofillInlineMenuList** which handles user interactions to trigger fills.\n\nThe core fill operation is defined in:\n- `apps/browser/src/autofill/orchestration/abstractions.ts:66` with the method `fillCipher(options: AutoFillOptions): Promise<FillResult>`.\n\nUser interactions to trigger fills, such as clicking a generated password button, are handled in:\n- `apps/browser/src/autofill/overlay/inline-menu/pages/list/autofill-inline-menu-list.ts:492-501` via `handleFillGeneratedPasswordClick`, which posts a `fillGeneratedPassword` command to the parent."
+    },
+    "D": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not identify the specific part of the browser extension that fills usernames and passwords into web pages. The evidence lists various utility files related to platform detection (e.g., `platform-utils.main.ts`) and WebAuthn API handling (e.g., `webauthn.rs`), but it does not contain the code or description for an autofill or password injection mechanism."
+    },
+    "F": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The part of the browser extension that fills usernames and passwords into web pages is the **Autofill Core Logic**, specifically located in the `apps/browser/src/autofill` directory. This section scans web pages to find forms and automatically fills in saved personal details like names, addresses, and passwords.\n\nKey components include:\n- `apps/browser/src/autofill/orchestration`: Contains the `AutofillOrchestrator` which manages the filling process.\n- `apps/browser/src/autofill/overlay`: Handles UI interactions for filling, such as `AutofillInlineMenuList` which manages click and keyup events for generated passwords.\n- `apps/browser/src/autofill/services`: Manages password ciphers and security keys for secure login."
+    }
+   },
+   "picked": {
+    "model_names": [
+     5,
+     24,
+     27
+    ],
+    "rule_names": [
+     5,
+     27,
+     28
+    ]
+   }
+  },
+  {
+   "q": "Where is the feature for sharing some text or a file with someone through a link that expires?",
+   "accept": [
+    "tools/send",
+    "send-ui",
+    "/send/",
+    "tools/share"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The feature for sharing text or files via an expiring link is managed by the `ShareLinkService` class located at `libs/tools/share/src/services/share-link.service.ts:62-307`. This service handles the creation and management of share links, including their expiration logic, as indicated by the `expiresAt` property in the `ShareLink` interface (`libs/tools/share/src/services/share-link.service.ts:53`)."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The feature for sharing text or files via an expiring link is located in the `ShareLinkService` at `libs/tools/share/src/services/share-link.service.ts:62-307`. This service manages share links and includes methods like `createShareLink` and `deleteLink`. The `ShareLink` interface at `libs/tools/share/src/services/share-link.service.ts:49-56` defines the structure of these links, including an `expiresAt` field."
+    },
+    "D": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain the specific feature for sharing text or files via an expiring link. The closest relevant items found are components related to requesting access to ciphers, such as `request-access-form.component.ts` and `request-window-fields.component.ts`, which handle access requests rather than direct sharing via expiring links."
+    },
+    "F": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The feature for sharing text or files via an expiring link is located in the **Shared Unlock and Link Management** section, specifically within the `ShareLinkService` at `libs/tools/share/src/services/share-link.service.ts:62-307`. This service manages the creation and lifecycle of share links, including expiration logic, as evidenced by the `ShareLink` interface which includes an `expiresAt` field at `libs/tools/share/src/services/share-link.service.ts:49-56`."
+    }
+   },
+   "picked": {
+    "model_names": [
+     14,
+     48,
+     36
+    ],
+    "rule_names": [
+     14,
+     36,
+     48
+    ]
+   }
+  },
+  {
+   "q": "Where is unlocking the desktop app with a fingerprint implemented?",
+   "accept": [
+    "biometric"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": true,
+     "answer": "The implementation for unlocking the desktop app with a fingerprint is located in the `unlockWithDesktop` method of the `BackgroundBrowserBiometricsService` class at `apps/browser/src/key-management/biometrics/background-browser-biometrics.service.ts:114-135`. This method is invoked by `unlockWithBiometricsForUser` at line 92 of the same file."
+    },
+    "G": {
+     "right_by_hand": false,
+     "right_automatic": true,
+     "answer": "Unlocking the desktop app with a fingerprint is implemented in the method `BackgroundBrowserBiometricsService.unlockWithDesktop` located at `apps/browser/src/key-management/biometrics/background-browser-biometrics.service.ts:114-135`. This method communicates with the desktop app via IPC to retrieve and validate the user's key."
+    },
+    "D": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain information about where unlocking the desktop app with a fingerprint is implemented. The closest relevant information found is a list of project nodes and file paths, such as `apps/desktop/electron-builder.json` and `libs/components/src/a11y/router-focus-manager.mdx`, but no specific code or logic regarding fingerprint unlocking is mentioned."
+    },
+    "F": {
+     "right_by_hand": false,
+     "right_automatic": true,
+     "answer": "Unlocking the desktop app with a fingerprint is implemented in the `BackgroundBrowserBiometricsService.unlockWithDesktop` method located at `apps/browser/src/key-management/biometrics/background-browser-biometrics.service.ts:114-135`. This method requests the user key via IPC from the desktop app and validates it. It is called by `unlockWithBiometricsForUser` at line 92 of the same file."
+    }
+   },
+   "picked": {
+    "model_names": [
+     16,
+     24,
+     49
+    ],
+    "rule_names": [
+     15,
+     49,
+     52
+    ]
+   }
+  },
+  {
+   "q": "Where is the code that makes up random strong passwords and passphrases?",
+   "accept": [
+    "tools/generator",
+    "generator"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The code for generating random passwords and passphrases is located in `libs/tools/generator/core/src/strategies/passphrase-generator-strategy.ts` for passphrases and `apps/browser/src/autofill/utils/index.ts` for random character strings.\n\n- Passphrases: `PassphraseGeneratorStrategy` class at `libs/tools/generator/core/src/strategies/passphrase-generator-strategy.ts:22-58` generates passphrases composed of random words.\n- Random strings: `generateRandomChars` function at `apps/browser/src/autofill/utils/index.ts:28-40` generates random strings using `globalThis.crypto.getRandomValues`.\n- Abstract interface: `CipherFormGenerationService.generatePassword` at `libs/vault/src/cipher-form/abstractions/cipher-form-generation.service.ts:8` defines the abstract method for generating random passwords."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The code for generating random passwords and passphrases is located in `libs/tools/generator/core/src/strategies/passphrase-generator-strategy.ts` for passphrases and `apps/browser/src/autofill/utils/index.ts` for random character strings.\n\n- Passphrases are generated by the `PassphraseGeneratorStrategy` class found at `libs/tools/generator/core/src/strategies/passphrase-generator-strategy.ts:22-58`.\n- Random character strings are generated by the `generateRandomChars` function at `apps/browser/src/autofill/utils/index.ts:28-40`.\n- The abstract method for generating passwords is defined in `CipherFormGenerationService.generatePassword` at `libs/vault/src/cipher-form/abstractions/cipher-form-generation.service.ts:8`."
+    },
+    "D": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain the specific code for generating random strong passwords or passphrases. The closest finding is a node named `passwords` located in `src=apps/desktop/src/platform/preload.ts loc=L42`, which appears to be a reference or module related to password handling but does not display the generation logic itself."
+    },
+    "F": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The code for generating random strong passwords and passphrases is located in the **Credential Generator Core** section, specifically within the `PassphraseGeneratorStrategy` class and related services.\n\n*   **Passphrases**: The `PassphraseGeneratorStrategy` class at `libs/tools/generator/core/src/strategies/passphrase-generator-strategy.ts:22-58` generates passphrases composed of random words.\n*   **Random Passwords**: The abstract method `CipherFormGenerationService.generatePassword` at `libs/vault/src/cipher-form/abstractions/cipher-form-generation.service.ts:8` defines the interface for generating random passwords.\n*   **Random Character Generation**: The function `generateRandomChars` at `apps/browser/src/autofill/utils/index.ts:28-40` creates random strings of characters using the Web Crypto API."
+    }
+   },
+   "picked": {
+    "model_names": [
+     17,
+     38,
+     5
+    ],
+    "rule_names": [
+     17,
+     30,
+     47
+    ]
+   }
+  },
+  {
+   "q": "Which code produces the reports about passwords that were leaked or are too weak?",
+   "accept": [
+    "dirt/reports",
+    "exposed-passwords",
+    "breach-report",
+    "weak-passwords",
+    "password-health",
+    "risk-insights"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The code that produces reports about leaked or weak passwords involves `WeakPasswordsReportComponent` (apps/web/src/app/dirt/reports/pages/weak-passwords-report.component.ts:36) and `PasswordHealthService.auditPasswordLeaks$` (bitwarden_license/bit-common/src/dirt/reports/risk-insights/services/domain/password-health.service.ts:27). These components utilize `AuditService.passwordLeaked` (libs/common/src/services/audit.service.ts:68) to check for exposed passwords and `WeakPasswordsReportComponent.findWeakPasswords` (apps/web/src/app/dirt/reports/pages/weak-passwords-report.component.ts:131) to identify weak ones."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The code that produces reports about leaked or weak passwords is primarily `WeakPasswordsReportComponent` located at `apps/web/src/app/dirt/reports/pages/weak-passwords-report.component.ts:36-242`. This component uses `PasswordHealthService.auditPasswordLeaks$` (found at `bitwarden_license/bit-common/src/dirt/reports/risk-insights/services/domain/password-health.service.ts:27-43`) to identify exposed passwords and `AuditService.passwordLeaked` (found at `libs/common/src/services/audit.service.ts:68-72`) to check password exposure status."
+    },
+    "D": {
+     "right_by_hand": false,
+     "right_automatic": true,
+     "answer": "The provided evidence does not identify the specific code that produces reports about leaked or weak passwords. It lists various report-related modules and components, such as `reports.module.ts` and `reports-home.component.ts`, but does not show the logic for generating password-specific reports. The closest relevant items are the report modules and components found in the traversal, such as `reports.module.ts` at `src=apps/web/src/app/dirt/reports/reports.module.ts loc=L1`."
+    },
+    "F": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The code that produces reports about leaked or weak passwords is primarily the `WeakPasswordsReportComponent` class located at `apps/web/src/app/dirt/reports/pages/weak-passwords-report.component.ts:36`. This component uses the `PasswordHealthService.auditPasswordLeaks$` method (found at `bitwarden_license/bit-common/src/dirt/reports/risk-insights/services/domain/password-health.service.ts:27`) to identify exposed passwords by calling `AuditService.passwordLeaked`.\n\nKey components and methods involved:\n- **WeakPasswordsReportComponent**: The main UI component for displaying weak password reports.\n- **PasswordHealthService.auditPasswordLeaks$**: The service method that iterates through ciphers to find exposed passwords.\n- **AuditService.passwordLeaked**: The underlying service method that checks if a specific password has been leaked."
+    }
+   },
+   "picked": {
+    "model_names": [
+     19,
+     9,
+     38
+    ],
+    "rule_names": [
+     8,
+     9,
+     41
+    ]
+   }
+  },
+  {
+   "q": "Where is the code that upgrades saved settings when a new version changes how they are stored?",
+   "accept": [
+    "state-migrations",
+    "migrat"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "_Note: \"saved settings\" was read as CatchallSettingsComponent.saveSettings._\n\nThe code that handles saving settings is located in `libs/tools/generator/components/src/catchall-settings.component.ts:104`, where `CatchallSettingsComponent.saveSettings` is defined as a `Subject<string>`. This subject is used to emit updates when settings are saved, as seen in the `save` method at line 106.\n\nThe evidence does not contain specific logic for upgrading saved settings when a new version changes their storage format. The closest relevant code is the `saveSettings` subject and its usage in the `CatchallSettingsComponent` class."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "_Note: \"saved settings\" was read as CatchallSettingsComponent.saveSettings._\n\nThe code that upgrades saved settings when a new version changes how they are stored is located in the `migrations` folders: `libs/state/src/state-migrations/migrations` and `libs/state/src/state-migrations`. These directories contain the logic for state migrations, including classes like `MigrationHelper` and `Migrator` which handle version changes.\n\nThe `CatchallSettingsComponent.saveSettings` property found at `libs/tools/generator/components/src/catchall-settings.component.ts:104` is a subject used to emit settings data but does not contain the upgrade logic itself."
+    },
+    "D": {
+     "right_by_hand": false,
+     "right_automatic": true,
+     "answer": "The provided evidence does not contain the specific code that upgrades saved settings when a new version changes their storage format. The closest relevant items found are `DesktopSettingsService` at `apps/desktop/src/platform/services/desktop-settings.service.ts` and `VersionService` at `apps/web/src/app/platform/version.service.ts`, which likely handle settings and versioning respectively, but the migration logic itself is not visible in this list."
+    },
+    "F": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "_Note: \"saved settings\" was read as CatchallSettingsComponent.saveSettings._\n\nThe code that upgrades saved settings when a new version changes how they are stored is located in the State Migration Manager, specifically within the folders `libs/state/src/state-migrations/migrations` and `libs/state/src/state-migrations`. This component safely updates old user data to match new software versions without losing information.\n\nThe `CatchallSettingsComponent.saveSettings` property found at `libs/tools/generator/components/src/catchall-settings.component.ts:104` is a `Subject<string>` used to emit settings changes, but it is not the code responsible for version-based upgrades."
+    }
+   },
+   "picked": {
+    "model_names": [
+     31,
+     56,
+     21
+    ],
+    "rule_names": [
+     31,
+     32,
+     21
+    ]
+   }
+  },
+  {
+   "q": "Where is the sign-in command of the terminal program?",
+   "accept": [
+    "apps/cli/src/auth"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The sign-in command is located in `apps/cli/src/auth/commands/login.command.ts` at line 55, referenced as `LoginCommand`. This command is registered within the `Program` class in `apps/cli/src/program.ts`, which extends `BaseProgram` and manages authentication-related commands including login and logout."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The sign-in command is located at `apps/cli/src/auth/commands/login.command.ts:55`. It is referenced by the `Program` class in `apps/cli/src/program.ts` which lists `LoginCommand` among its registered commands."
+    },
+    "D": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The sign-in command is located at `src/apps/cli/src/auth/commands/login.command.ts`.\n\nThe closest relevant node in the evidence is:\n- `NODE LoginCommand [src=apps/cli/src/auth/commands/login.command.ts loc=L55 community=667]`\n- `NODE login.command.ts [src=apps/cli/src/auth/commands/login.command.ts loc=L1 community=67]`"
+    },
+    "F": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The sign-in command is located at `apps/cli/src/auth/commands/login.command.ts:55`. It is referenced by the `Program` class in `apps/cli/src/program.ts:27`, which registers various authentication commands including `LoginCommand`."
+    }
+   },
+   "picked": {
+    "model_names": [
+     29,
+     52,
+     16
+    ],
+    "rule_names": [
+     29,
+     52,
+     36
+    ]
+   }
+  },
+  {
+   "q": "Where are the screens for the second step of signing in, like a code from an authenticator app?",
+   "accept": [
+    "two-factor"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": true,
+     "answer": "The screens for the second step of signing in, such as entering a code from an authenticator app, are handled by the `TwoFactorSetupAuthenticatorComponent` located at `apps/web/src/app/auth/settings/two-factor/two-factor-setup-authenticator.component.ts:78-287`. This component manages the token input and verification process, with methods like `validateTokenControl` and `submit` handling the user's input."
+    },
+    "G": {
+     "right_by_hand": false,
+     "right_automatic": true,
+     "answer": "The screens for the second step of signing in, such as entering a code from an authenticator app, are located in the `TwoFactorSetupAuthenticatorComponent` class at `apps/web/src/app/auth/settings/two-factor/two-factor-setup-authenticator.component.ts:78-287`. This component handles the logic for processing the token and applying authenticator details, including methods like `processGetResponse` and `applyAuthenticatorDetails`."
+    },
+    "D": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain the specific screens or code for the second step of signing in (e.g., an authenticator app code entry screen). The evidence lists files related to autofill orchestration and WebAuthn settings, but does not show the UI components for the multi-step login flow.\n\nThe closest relevant items found are:\n- `src/apps/web/src/app/auth/core/views/credential-create-options.view.ts`\n- `src/apps/web/src/app/auth/settings/webauthn-login-settings/create-credential-dialog/create-credential-dialog.component.ts`"
+    },
+    "F": {
+     "right_by_hand": false,
+     "right_automatic": true,
+     "answer": "The screens for the second step of signing in, such as entering a code from an authenticator app, are handled by the `TwoFactorSetupAuthenticatorComponent` located at `apps/web/src/app/auth/settings/two-factor/two-factor-setup-authenticator.component.ts`. This component manages the user verification token and processes responses from the authenticator app.\n\nThe relevant methods and properties within this component include:\n- `requireUserVerificationToken` (line 89)\n- `auth` (line 145)\n- `processGetResponse` (line 203)\n- `props` which includes `userVerificationToken` and `qrScript`"
+    }
+   },
+   "picked": {
+    "model_names": [
+     16,
+     34,
+     25
+    ],
+    "rule_names": [
+     34,
+     16,
+     23
+    ]
+   }
+  },
+  {
+   "q": "Which part lets a company manage its members, groups and their access?",
+   "accept": [
+    "admin-console"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The part that lets a company manage its members, groups, and their access is the admin console, specifically the organization management section. This is evidenced by the `GroupAddDialogComponent` which handles member access items for groups within the organization management flow.\n\nThe relevant component is:\n- `apps/web/src/app/admin-console/organizations/manage/group-add-edit/group-add-dialog.component.ts:55-59` which defines `members$` to manage group member access."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The part that lets a company manage its members, groups, and their access is the `admin-console/organizations` section, specifically within the `manage` and `members` folders.\n\nKey components and services identified include:\n- `apps/web/src/app/admin-console/organizations/manage` for managing groups and access.\n- `apps/web/src/app/admin-console/organizations/members/components` and `apps/web/src/app/admin-console/organizations/members/services` for member management.\n- `GroupApiService` and `AccessItemType` as key identifiers for access logic.\n- `GroupAddDialogComponent` which uses `members$` to handle member access items."
+    },
+    "D": {
+     "right_by_hand": false,
+     "right_automatic": true,
+     "answer": "The provided evidence does not identify a specific part that manages members, groups, and access. It only lists three nodes related to \"Groups\" or \"groups\" in different files: `src/libs/components/src/form-field/multi-select.stories.ts`, `src/libs/components/src/button/button.mdx`, and `src/apps/web/src/app/admin-console/organizations/collections/vault.component.stories.ts`."
+    },
+    "F": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The part that lets a company manage its members, groups, and their access is the **Organization Member Management Tools**. This section allows admins to view, edit, and assign access rights to people within their organization.\n\nIt includes the following folders and key components:\n- Folders: `apps/web/src/app/admin-console/organizations/members/components`, `apps/web/src/app/admin-console/organizations/collections`, `apps/web/src/app/admin-console/organizations/manage`, `apps/web/src/app/admin-console/organizations/shared`, `apps/web/src/app/admin-console/organizations/members/services`\n- Key names: `AvatarIdPipe`, `OrganizationUserView`, `GroupApiService`, `AccessItemType`, `AccessItemValue`"
+    }
+   },
+   "picked": {
+    "model_names": [
+     10,
+     6,
+     47
+    ],
+    "rule_names": [
+     10,
+     18,
+     39
+    ]
+   }
+  },
+  {
+   "q": "Where are plans, invoices and payments handled?",
+   "accept": [
+    "billing"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": true,
+     "answer": "The provided evidence does not contain specific information about where plans, invoices, and payments are handled. The closest relevant finding is the `@bitwarden/billing` package listed in the repository structure, which likely contains the code for these financial operations."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "Plans, invoices, and payments are handled in the `billing` directory structure, specifically within `apps/web/src/app/billing` and `libs/billing`.\n\nKey locations include:\n- **Plans**: `apps/web/src/app/billing/organizations` and `apps/web/src/app/billing/individual` (folders containing `PlanResponse` models).\n- **Invoices**: `apps/web/src/app/billing` (folders containing `BillingInvoiceResponse` models).\n- **Payments**: `apps/web/src/app/billing/payment` (containing `EnterPaymentMethodComponent`).\n\nThese areas are supported by shared billing logic in `apps/web/src/app/billing/shared` and `libs/common/src/billing`."
+    },
+    "D": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "Plans, invoices, and payments are handled in the `create-client-dialog.component.ts` file, specifically within the `CreateClientDialogComponent` class. This component is referenced in `create-client-dialog.component.stories.ts` and interacts with `WebProviderService` for provider-related logic.\n\nThe relevant code paths are:\n- `src/bitwarden_license/bit-web/src/app/providers/clients/create-client-dialog.component.ts`\n- `src/bitwarden_license/bit-web/src/app/providers/services/web-provider.service.ts`"
+    },
+    "F": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "Plans, invoices, and payments are handled in the Billing Management Module, Provider Management and Billing, and Billing Data and Logic Layer sections of the repository.\n\n*   **Billing Management Module**: Located in `apps/web/src/app/billing/`, this module handles billing tasks for organizations and individuals, including setting up payment methods, managing trial periods, and generating invoices.\n*   **Provider Management and Billing**: Located in `bitwarden_license/bit-web/src/app/providers` and `bitwarden_license/bit-web/src/app/billing`, this section manages connections to external service providers and processes billing for the organization.\n*   **Billing Data and Logic Layer**: Located in `libs/common/src/billing/`, this layer handles the rules and data needed to manage customer subscriptions and invoices."
+    }
+   },
+   "picked": {
+    "model_names": [
+     7,
+     26,
+     43
+    ],
+    "rule_names": [
+     7,
+     26,
+     43
+    ]
+   }
+  },
+  {
+   "q": "Where are the reusable buttons, dialogs and tables that all the apps share?",
+   "accept": [
+    "libs/components"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "_Note: \"apps share\" was read as AppShare._\n\nThe codebase does not contain a single shared location for reusable buttons, dialogs, and tables. Instead, components like `collection-dialog.component.ts` define types such as `ButtonType` locally within specific files like `apps/web/src/app/admin-console/organizations/shared/components/collection-dialog/collection-dialog.component.ts:91`. The term \"AppShare\" refers to a protobuf message type used for data sharing, not a UI component library."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "_Note: \"apps share\" was read as AppShare._\n\nThe reusable buttons, dialogs, and tables shared by all apps are located in the `libs/components` directory, specifically within `libs/components/src/dialog`, `libs/components/src/table`, and `libs/components/src/menu`.\n\n- **Dialogs**: `libs/components/src/dialog` contains components like `SimpleDialogComponent` and directives such as `DialogCloseDirective`.\n- **Tables**: `libs/components/src/table` includes `BitTableV2Component` and related sorting utilities.\n- **Buttons/Menus**: `libs/components/src/menu` and `libs/components/src/chips` provide shared menu and chip components.\n\nThe term \"AppShare\" found in the evidence refers to a specific protobuf message type in `libs/importer/src/importers/keeper/access/generated/api-request_pb.ts`, not a shared UI component library."
+    },
+    "D": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The reusable components, including buttons, dialogs, and tables, are located in the `libs/vault` and `libs/components` directories.\n\nSpecifically, the evidence points to:\n*   **Tables**: `src/libs/vault/src/components/vault-items-table/` (e.g., `vault-items-table.component.ts`)\n*   **Dialogs**: `src/libs/vault/src/components/bulk-action-dialogs/` (e.g., `bulk-move-dialog.component.ts`)\n*   **Buttons/Links**: `src/libs/components/src/link/` (e.g., `link.component.ts`)"
+    },
+    "F": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "_Note: \"apps share\" was read as AppShare._\n\nThe repository does not contain a shared location for reusable buttons, dialogs, and tables across all apps. The evidence shows these components are located in the `libs/components` directory, which serves as a Core UI Component Library.\n\n*   **Reusable Buttons, Dialogs, and Tables** are found in:\n    *   `libs/components/src/chips`, `libs/components/src/filter-menu`, `libs/components/src/tabs`, `libs/components/src/menu`, `libs/components/src/overflow-list` (for interaction blocks).\n    *   `libs/components/src/dialog`, `libs/components/src/shared`, `libs/components/src/toast` (for dialogs and toasts).\n    *   `libs/components/src/table`, `libs/components/src/utils`, `libs/components/src/async-actions` (for table building tools).\n\nThe term \"AppShare\" found in the evidence refers to a specific data type (`Authentication.AppShare`) used in API requests, not a shared codebase location."
+    }
+   },
+   "picked": {
+    "model_names": [
+     35,
+     37,
+     42
+    ],
+    "rule_names": [
+     35,
+     37,
+     42
+    ]
+   }
+  },
+  {
+   "q": "Where is the product for storing API keys and other secrets for machines?",
+   "accept": [
+    "secrets-manager",
+    "bit-sm"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The product for storing API keys and other secrets for machines is the `SmAccessPolicyStore` class located at `bitwarden_license/bit-cli/src/secrets-manager/access/sm-access-policies.ts:241`. This class manages access policies for projects, machine accounts, and secrets.\n\nThe closest relevant evidence found is the `SmAccessPolicyStore` class definition and its methods for handling machine accounts and secrets."
+    },
+    "G": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The product for storing API keys and other secrets for machines is the Secrets Manager, located in the `bitwarden_license/bit-cli/src/secrets-manager` folder. This is confirmed by the `SmAccessPolicyStore` class at `bitwarden_license/bit-cli/src/secrets-manager/access/sm-access-policies.ts:241`, which manages access policies for \"machine accounts\" and secrets."
+    },
+    "D": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not identify a specific product for storing API keys and secrets. It lists a `StorageService` at `src=libs/storage-core/src/storage.service.ts loc=L20` and mentions `keys` and `partialKeys` within `default-state.service.ts`, but does not confirm their use for machine secrets.\n\nThe closest relevant items found are:\n- `StorageService` at `src=libs/storage-core/src/storage.service.ts loc=L20`\n- `keys` and `partialKeys` nodes within `src=libs/state-internal/src/legacy/default-state.service.ts`"
+    },
+    "F": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The product for storing API keys and other secrets is the **Secrets Manager Backend Services**, located in the following folders:\n- `bitwarden_license/bit-cli/src/secrets-manager`\n- `bitwarden_license/bit-web/src/app/secrets-manager/service-accounts`\n- `bitwarden_license/bit-web/src/app/secrets-manager/shared`\n- `bitwarden_license/bit-sm/src/shared`\n- `bitwarden_license/bit-web/src/app/secrets-manager/projects`\n\nThis section allows users to securely store, manage, and access organization secrets through organized projects and service accounts."
+    }
+   },
+   "picked": {
+    "model_names": [
+     4,
+     36,
+     41
+    ],
+    "rule_names": [
+     1,
+     2,
+     4
+    ]
+   }
+  },
+  {
+   "q": "Where is the code that locks the app again after it has not been used for a while?",
+   "accept": [
+    "vault-timeout"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The code that locks the app after inactivity is located in `apps/web/src/app/app.component.ts` at line 31, where `IdleTimeout` is defined as 10 minutes. This constant is used at line 301 to trigger the locking mechanism.\n\nThe relevant code is:\n```typescript\nconst IdleTimeout = 60000 * 10; // 10 minutes\n```"
+    },
+    "G": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The code that locks the app after inactivity is located in `apps/web/src/app/app.component.ts` and `apps/desktop/src/app/app.component.ts`, where the `IdleTimeout` constant is defined and used to trigger the lock.\n\nThe specific locations are:\n- `apps/web/src/app/app.component.ts:31` defines `const IdleTimeout = 60000 * 10; // 10 minutes`.\n- `apps/desktop/src/app/app.component.ts:79` defines the same constant.\n- Both files use this constant to manage the idle timeout logic."
+    },
+    "D": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain the code that locks the app after inactivity. The closest relevant information found is a list of application components and services, such as `I18nService` and `StorageCardComponent`, but none of the listed nodes explicitly reference app locking or timeout logic."
+    },
+    "F": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The code that defines the idle timeout duration is located at `apps/web/src/app/app.component.ts:31` and `apps/desktop/src/app/app.component.ts:79`, where it is set to 10 minutes (`const IdleTimeout = 60000 * 10;`).\n\nThe logic to lock the app after this timeout is likely implemented in `apps/web/src/app/app.component.ts` around line 301, where the `IdleTimeout` constant is used. The `ServerNotificationsService.disconnectFromInactivity` method at `libs/common/src/platform/server-notifications/server-notifications.service.ts:29` appears to be the abstract interface for handling inactivity events that trigger the lock."
+    }
+   },
+   "picked": {
+    "model_names": [
+     44,
+     49,
+     13
+    ],
+    "rule_names": [
+     44,
+     47,
+     33
+    ]
+   }
+  },
+  {
+   "q": "Where does the app keep the data on my device up to date with the server?",
+   "accept": [
+    "platform/sync",
+    "server-notifications",
+    "sync.service",
+    "/sync/"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain information about where the app keeps data on the device to stay up to date with the server. The closest relevant findings are a `Data` interface defining file entry types and an IPC server class handling client connections, but neither specifies a synchronization storage location."
+    },
+    "G": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain information about where the app keeps data on the device to stay up to date with the server. The closest relevant items found are IPC server structures and data interfaces, which describe communication and data formats but not the specific storage location for synchronization."
+    },
+    "D": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain information about where the app keeps data on the device to stay up to date with the server. The evidence lists IPC server components and message handling logic but does not describe data synchronization or storage locations."
+    },
+    "F": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain specific information about where the app keeps data on the device to stay up to date with the server. The closest relevant information describes the \"Vault Core Data Layer\" which safely stores passwords and sensitive information, and the \"User State and Storage Core\" which manages how user data is organized and retrieved."
+    }
+   },
+   "picked": {
+    "model_names": [
+     22,
+     32,
+     31
+    ],
+    "rule_names": [
+     33,
+     21,
+     22
+    ]
+   }
+  },
+  {
+   "q": "Where is signing in to websites with a passkey or security key supported in the browser extension?",
+   "accept": [
+    "fido2",
+    "webauthn"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "_Note: \"security key\" was read as AuthWebRouteSegment.SecurityKeys._\n\nThe browser extension supports signing in with a security key via the route segment defined in `AuthWebRouteSegment.SecurityKeys` at `apps/web/src/app/auth/constants/auth-web-route.constant.ts:16`. A Passkey icon component is implemented in `apps/browser/src/autofill/content/components/icons/passkey.ts:7-26`, but the provided evidence does not specify the exact location where passkey or security key authentication is executed."
+    },
+    "G": {
+     "right_by_hand": false,
+     "right_automatic": true,
+     "answer": "_Note: \"security key\" was read as AuthWebRouteSegment.SecurityKeys._\n\nSigning in with a passkey or security key is supported in the browser extension's autofill functionality, specifically within the FIDO2 and passkey-related code paths. The passkey icon is defined in `apps/browser/src/autofill/content/components/icons/passkey.ts:7-26`, and security keys are referenced via the route constant `AuthWebRouteSegment.SecurityKeys` in `apps/web/src/app/auth/constants/auth-web-route.constant.ts:16`."
+    },
+    "D": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain information about where signing in with passkeys or security keys is supported. The closest relevant item found is a node named `Supported` located at `src/libs/common/src/platform/misc/support-status.ts loc=L22 community=41`, but the text does not specify which features or websites it covers."
+    },
+    "F": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "_Note: \"security key\" was read as AuthWebRouteSegment.SecurityKeys._\n\nSigning in with a passkey is supported in the browser extension via the autofill content components, specifically using the `Passkey` icon defined at `apps/browser/src/autofill/content/components/icons/passkey.ts:7`. Security key support is managed within the \"Desktop Autofill and Security Form Module,\" which handles security keys for desktop login and form filling."
+    }
+   },
+   "picked": {
+    "model_names": [
+     34,
+     24,
+     16
+    ],
+    "rule_names": [
+     5,
+     12,
+     44
+    ]
+   }
+  },
+  {
+   "q": "Where is the feature that lets a trusted person get into my account if something happens to me?",
+   "accept": [
+    "emergency-access"
+   ],
+   "answers": {
+    "A": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The feature is implemented in the `AccountRecoveryTrustComponent` class located at `libs/key-management-ui/src/trust/account-recovery-trust.component.ts:62`. This component handles the logic for trusted account recovery."
+    },
+    "G": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The feature is located in the `AccountRecoveryTrustComponent` class, which handles trust setup for account recovery. It is defined at `libs/key-management-ui/src/trust/account-recovery-trust.component.ts:62`.\n\nThe component manages the recovery trust flow with the following methods:\n- `constructor` at line 67\n- `ngOnInit` at line 75\n- `submit` at line 96\n- `open` at line 108\n\nIt interacts with services like `LegacyCompatKeyService` to handle fingerprints and `DialogService` for user interactions."
+    },
+    "D": {
+     "right_by_hand": false,
+     "right_automatic": false,
+     "answer": "The provided evidence does not contain information about a feature for trusted persons to access an account in case of emergency. The closest relevant items found are `AccountService` and `AuthenticationStatus`, which relate to account management and login states but do not describe the specific emergency access feature."
+    },
+    "F": {
+     "right_by_hand": true,
+     "right_automatic": true,
+     "answer": "The feature is located in the **Emergency Access Management Module**, which allows users to securely grant temporary access to trusted people during emergencies. It is implemented in the folders `apps/web/src/app/auth/emergency-access` and `apps/web/src/app/auth/settings/emergency-access`."
+    }
+   },
+   "picked": {
+    "model_names": [
+     39,
+     25,
+     16
+    ],
+    "rule_names": [
+     39,
+     25,
+     16
+    ]
+   }
+  }
+ ],
+ "picking": {
+  "list with model-written name and sentence": {
+   "picked_areas_name_the_right_place": 15,
+   "of": 17,
+   "prompt_tokens_avg": 1766,
+   "seconds_avg": 51
+  },
+  "list with names by rule + 3 folders each": {
+   "picked_areas_name_the_right_place": 15,
+   "of": 17,
+   "prompt_tokens_avg": 1793,
+   "seconds_avg": 51
+  }
+ },
+ "note": "Hand grading: an answer counts when it sends the reader to the right place as its answer; 'the evidence does not show this, the closest is X' does not count even when X is right. 'libs/tools/share' (sharing vault items through Send) was accepted for the question about sharing through an expiring link. Arm E was not run to answers. graphify 0.8.38, built without a model; its report is 114,148 tokens with 2,239 unnamed communities."
+}

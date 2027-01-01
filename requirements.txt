@@ -1,0 +1,8 @@
+# The pod (backend/app.py). The `intelligraph` package itself needs nothing but Python 3.8+.
+flask>=3.0
+requests>=2.31
+cryptography>=43.0
+# Graph builders the pod runs on each project. Optional: without them projects
+# still get the built-in index (chat, docs, snapshot sync); only the extra layers are missing.
+graphifyy>=0.8
+code-review-graph>=2.3.0
